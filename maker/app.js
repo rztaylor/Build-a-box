@@ -1,7 +1,7 @@
 // The page: reads the controls, sends the framed images to the engine in a
-// worker, and saves the result. What the parts are is in parts.js, showing and
-// listing them in preview.js, and the size of the printer's bed in bed.js. Nothing
-// leaves this computer.
+// worker, and saves the result. Whether a box can be made is decided in checks.js.
+// What the parts are is in parts.js, showing and listing them in preview.js, and the
+// size of the printer's bed in bed.js. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
 const STORE = 'pen-holder-maker', SHELF = 'box-maker-designs', BEFORE = 'box-maker-before', BEDSIZE = 'box-maker-bed';
@@ -20,7 +20,7 @@ let set = copy(DEFAULTS);
 const { fit, behind, ...PER_PICTURE } = Object.fromEntries(SETTINGS.filter(s => s.each).map(s => [s.name, s.initial]));
 const PER_IMAGE = { ...PER_PICTURE, panX: 0.5, panY: 0.5 }, PER_FACE = { ...PER_IMAGE, fit, behind };
 const { list: PATTERNS, height: patternHeight } = makePatterns();
-const { sizes: measures, lidRoom, onSide, sides: SIDES } = makeBoxParts();
+const boxParts = makeBoxParts(), { sizes: measures, sides: SIDES } = boxParts, checks = makeChecks(boxParts);
 const faces = Object.fromEntries(SIDES.map(s => [s, { ...PER_FACE, fit: set.fit || 'fill', behind: set.behind || '#ffffff', picture: null, name: '', label: '', id: 0, overrides: {}, order: [], key: '', out: null, result: null }]));
 for (const k in PER_FACE) if (!['fit', 'behind'].includes(k)) delete set[k];
 let tab = 'box', wall = 'front', side = 'front', pictures = 0, made = null, pending = null, PARTS = [];
@@ -184,37 +184,8 @@ function drawBox() {
   $('recrop').onclick = () => { Object.assign(face(), { zoom: 1, panX: 0.5, panY: 0.5 }); fillIn(); later(); };
 }
 
-const isPattern = style => style in PATTERNS;
-function problem() { // what is wrong, and the controls that could put it right
-  const at = (ids, text) => ({ ids: ids.split(' '), text });
-  for (const { name: id } of SETTINGS.filter(s => s.type === 'number' && (!s.when || RULES[s.when](set)))) {
-    if (!$(id).checkValidity() && !$(id).validity.stepMismatch || !Number.isFinite(home(id)[id])) return at(id, `Choose a number from ${$(id).min} to ${$(id).max}.`);
-  }
-  if (!set.inks.some(f => f.on)) return at('inks', 'Tick at least one filament.');
-  const b = boxOf(), z = measures(b), run = s => onSide(b, s).run;
-  if (b.columns % 1 || b.rows % 1) return at('columns', 'The number of sections must be whole.');
-  if (Math.min(z.sectionWidth, z.sectionDepth) < 12) return set.dividers ? at('columns width divider', 'The sections would be less than 12 mm across. Use fewer, or a bigger box.') : at('width wall', 'There would be less than 12 mm of room inside. Make the box bigger or its walls thinner.');
-  if (b.floor + b.raise > b.height - b.lid - 10) return b.raise ? at('raise height', 'The raised front row is nearly as high as the box. Raise it less.') : at('floor height', 'The floor is nearly as high as the box. Make it thinner.');
-  if (b.dividerHeight !== null && set.dividers && b.columns * b.rows > 1 && b.dividerHeight <= b.raise) return at('dividerHeight raise', 'The dividers would not reach above the raised front row. Make them taller or raise it less.');
-  if (b.lid && b.wall < 3) return at('lid wall', 'A sliding lid needs outer walls at least 3 mm thick. Those are under Box dimensions, Fine-tune.');
-  if (b.lid && b.depth < 30) return at('lid depth', 'A sliding lid needs a box at least 30 mm deep on the outside.');
-  if (b.lid && b.walls.front === 'plate' && b.frame - b.lid < 2) return at('lid lidThickness frame', 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.');
-  if (b.text) {
-    const t = lettering(), room = lidRoom(b);
-    if (t && (t.width > room.width || t.height > room.height)) return at('lidText width', room.height < 3 ? 'The box is not deep enough for text on its lid.' : `The text is ${number(t.width)} × ${number(t.height)} mm, but the lid has room for ${number(room.width)} × ${number(room.height)} mm. Make the text smaller.`);
-    if (b.lid + b.text.depth < 0.8) return at('lidTextStyle lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.');
-  }
-  for (const s of plated()) {
-    const o = opening(s);
-    if (Math.min(o.width, o.height) < 20) return at('gallery width', `The frame leaves too little room for the ${s} picture. Make the frame narrower, the box bigger, or give that wall another style.`);
-  }
-  const ribbed = SIDES.filter(s => set.walls[s] === 'ribs'), patterned = SIDES.filter(s => isPattern(set.walls[s]));
-  if (ribbed.length && b.ribPitch < b.ribWidth + 0.4) return at('ribPitch', 'The ribs run into each other. Space them further apart.');
-  if (ribbed.some(s => b.ribWidth > run(s) - 8)) return at('ribWidth width', 'The ribs are too wide for this box.');
-  if (patterned.length && b.pattern.line > b.pattern.size * 0.7) return at('patternLine', 'The pattern’s lines are too wide for its size. Make them thinner or the pattern bigger.');
-  if (patterned.some(s => run(s) < 20)) return at('gallery width', 'The box is too small for a pattern on every wall chosen.');
-  return null;
-}
+// The first thing wrong with the box: the reason, and the controls that could put it right.
+const problem = () => checks.faults(set, lettering())[0] || null;
 let wrong = null, changed = '';
 // Puts the reason beside the control concerned, in the open section if it is
 // there, marks that section in the list, and fades the preview, which is old.
@@ -223,7 +194,8 @@ function explain() {
   document.querySelectorAll('[aria-describedby=why]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
   document.body.classList.toggle('stale', !!wrong);
   if (!wrong) { $('why')?.remove(); return; }
-  const panelOf = id => $(id).closest('.panel'), id = wrong.ids.includes(changed) ? changed : wrong.ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
+  const panelOf = id => $(id).closest('.panel'), away = id => $(id).closest('[hidden]:not(.panel)'); // away: not for the wall being worked on
+  const id = [changed, ...wrong.ids].find(id => wrong.ids.includes(id) && !away(id)) || wrong.ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
   const place = $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
   if (folded) folded.open = true;
   if ($('why')?.textContent !== wrong.text || place.nextElementSibling !== $('why')) { // once, so it is read out once
@@ -385,7 +357,7 @@ function fillIn() {
   if (!inkOf(set.lidInk)) set.lidInk = '';
   for (const id of FIELDS) $(id).type === 'checkbox' ? $(id).checked = home(id)[id] : $(id).value = home(id)[id];
   $('name').textContent = face().label;
-  notes(); inks(); drawBox(); drawGallery();
+  notes(); inks(); drawBox(); drawGallery(); offers();
 }
 function notes() {
   const t = onLayer(set.thickness, 2), s = onLayer(set.step);
@@ -393,12 +365,9 @@ function notes() {
   for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall);
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
-  for (const [k, least, most] of [['width', 50, 400], ['depth', 20, 400], ['height', 40, 400]]) { // the same limits on the box either way
-    const less = set.sizeBy === 'inside' ? more[k] : 0;
-    $(k).min = Math.max(1, Math.floor(least - less)); $(k).max = Math.ceil(most - less);
-  }
+  for (const s of SETTINGS.filter(s => s.name in more)) [$(s.name).min, $(s.name).max] = limitsOf(set, s);
   $('boxNote').textContent = fits ? `${set.sizeBy === 'inside' ? `The outside of its walls is ${by(k => b[k])}` : `Inside, it is ${by(k => b[k] - more[k])}`}. With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
-  const tall = b.height - more.height, high = `${number(tall)} mm high${b.raise ? ` (${number(tall - b.raise)} mm in the raised front row)` : ''}`;
+  const high = `${number(z.sectionHeight)} mm high${b.raise ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
   $('insideNote').textContent = !fits ? '' : `${whole > 1 ? `${whole} sections, each` : 'One open space,'} ${number(z.sectionWidth)} × ${number(z.sectionDepth)} mm and ${high}.`;
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
@@ -407,6 +376,19 @@ function notes() {
   $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.` : '';
   $('snapped').textContent = Number.isFinite(t + s) ? `Prints as ${number(t)} mm plus ${number(s)} mm per colour, so every filament change lands exactly between two layers. Use the same height for your first layer.` : '';
 }
+// What cannot be chosen for the box as it is, each with what it would need. Not
+// `disabled`, so that the keyboard still reaches it and its reason is read out.
+function offers() {
+  const tell = (control, line, needs, text) => {
+    control.setAttribute('aria-disabled', !!needs); line.hidden = !needs; line.textContent = needs && text;
+    if (needs) control.setAttribute('aria-describedby', line.id); else if (control.getAttribute('aria-describedby') === line.id) control.removeAttribute('aria-describedby');
+  };
+  for (const b of $('gallery').children) { const needs = checks.styleNeeds(set, [wall], b.dataset.style); tell(b, b.lastChild, needs, `Needs ${needs}`); }
+  const every = checks.styleNeeds(set, SIDES, set.walls[wall]), lid = set.lid ? '' : checks.lidNeeds(set); // one that is on can always be taken off
+  tell($('everyWall'), $('everyNeeds'), every, `To have this style on every wall, the box needs ${every}.`);
+  tell($('lid'), $('lidNeeds'), lid, `A sliding lid does not fit. The box needs ${lid}.`);
+}
+const offered = control => control.getAttribute('aria-disabled') !== 'true';
 function summaries() {
   const b = boxOf(), n = b.columns * b.rows, put = (id, text) => { $('sum-' + id).textContent = text; };
   put('box', `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`);
@@ -426,7 +408,7 @@ let drawn = '';
 function now() { $('styleName').textContent = STYLES[set.walls[wall]]; $('styleNow').getContext('2d').drawImage($('gallery').querySelector(`[data-style=${set.walls[wall]}] canvas`), 0, 0); }
 function drawGallery() {
   const hex = (inkOf(set.boxInk) || set.inks[0]).hex, W = 156, H = 104, perMm = 4, key = hex + set.patternSwap;
-  if (!$('gallery').children.length) $('gallery').innerHTML = Object.entries(STYLES).map(([id, name]) => `<button data-style="${id}"><canvas width="${W}" height="${H}"></canvas>${name}</button>`).join('');
+  if (!$('gallery').children.length) $('gallery').innerHTML = Object.entries(STYLES).map(([id, name]) => `<button data-style="${id}" aria-labelledby="style-${id}"><canvas width="${W}" height="${H}"></canvas><span id="style-${id}">${name}</span><span class="needs" id="needs-${id}"></span></button>`).join('');
   for (const b of $('gallery').children) b.setAttribute('aria-pressed', b.dataset.style === set.walls[wall]);
   for (const b of document.querySelectorAll('[data-wall]')) b.setAttribute('aria-pressed', b.dataset.wall === wall);
   const canvasOf = id => $('gallery').querySelector(`[data-style=${id}] canvas`).getContext('2d');
@@ -488,7 +470,7 @@ document.querySelector('.side').addEventListener('input', e => {
     if (['fit', 'behind'].includes(t.id)) set[t.id] = t.value; // the next visit starts with the same choice
     if (['fit', 'zoom', 'behind'].includes(t.id)) face().overrides = {};
     if (['width', 'depth', 'height', 'frame', 'gap', 'lid', 'lidThickness', ...set.sizeBy === 'inside' ? ['wall', 'floor'] : []].includes(t.id)) for (const s of SIDES) faces[s].overrides = {};
-    notes(); drawBox();
+    notes(); offers(); drawBox();
     if (t.id === 'patternSwap' || t.id === 'boxInk') drawGallery();
     if (t.id === 'boxInk' || t.id === 'lidInk') { keep(); listParts(); return; }
   } else if (t.dataset.match) face().overrides[t.dataset.match] = t.value;
@@ -501,8 +483,8 @@ document.querySelector('.side').addEventListener('input', e => {
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-move]'), d = e.target.closest('[data-drop]');
   const w = e.target.closest('[data-wall]'), style = e.target.closest('[data-style]'), p = e.target.closest('[data-plate]'), go = e.target.closest('[data-go]');
-  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); faceWall(); } explain(); }
-  if (style) restyle(style.dataset.style, [wall]);
+  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); offers(); faceWall(); } explain(); }
+  if (style && offered(style)) restyle(style.dataset.style, [wall]);
   if (p) choose(p.dataset.plate);
   if (go) { if (go.dataset.go === 'picture' && set.walls[wall] === 'plate') choose(wall); openTab(go.dataset.go, true); }
   const { result } = face();
@@ -515,7 +497,8 @@ document.addEventListener('click', e => {
 $('add').onclick = () => { set.inks.push({ id: 'f' + Date.now(), name: 'New filament', hex: '#c8372d', on: true }); fillIn(); keep(); later(); };
 $('rematch').onclick = () => { face().overrides = {}; run(); };
 $('reorder').onclick = () => { face().order = []; run(); };
-$('everyWall').onclick = () => restyle(set.walls[wall], SIDES);
+$('everyWall').onclick = () => { if (offered($('everyWall'))) restyle(set.walls[wall], SIDES); };
+$('lid').onclick = e => { if (!offered(e.target)) e.preventDefault(); }; // which leaves the switch off
 $('reset').onclick = () => { set.inks = copy(DEFAULTS.inks); rematchAll(); fillIn(); keep(); later(); };
 $('lidText').onfocus = () => { preview.openSection('lid'); viewer?.look(0, 1.1); }; // see the lid from above
 $('toParts').onclick = () => preview.open(true);

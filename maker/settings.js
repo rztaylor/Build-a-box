@@ -22,7 +22,7 @@ const SETTINGS = (() => {
     choice('sizeBy', 'Measured on the', 'outside', 'measure', { options: [['outside', 'Outside'], ['inside', 'Inside']] }),
     number('width', 'Width (mm)', 160, 50, 400, 1, 'size'),
     number('depth', 'Depth (mm)', 80, 20, 400, 1, 'size'),
-    number('height', 'Height (mm)', 100, 40, 400, 1, 'size'),
+    number('height', 'Height (mm)', 100, 12, 400, 1, 'size'),
     number('wall', 'Outer walls (mm)', 4, 0.8, 20, 0.2, 'boxFine'),
     number('floor', 'Floor (mm)', 4, 0.6, 20, 0.2, 'boxFine'),
     choice('boxInk', 'Colour', 'f5', 'boxInk'),
@@ -101,6 +101,12 @@ const wholeLayers = (set, v, least = 1) => Math.round(Math.max(least, Math.round
 const lidThickness = set => set.lid ? wholeLayers(set, set.lidThickness) : 0;
 // How much bigger the outside is than the inside.
 const allowance = set => ({ width: 2 * set.wall, depth: 2 * set.wall, height: set.floor + lidThickness(set) });
+// The least and the most a setting may be. The size of the box has the same limits,
+// to the whole mm, whether it is typed in as the outside or the inside.
+function limitsOf(set, { name, min, max }) {
+  const less = set.sizeBy === 'inside' ? allowance(set)[name] : undefined;
+  return less === undefined ? [min, max] : [Math.max(1, Math.floor(min - less)), Math.ceil(max - less)];
+}
 // Everything about the box in one object, as makeBoxParts takes it. Its size is
 // always the outside of its walls, whichever way it was typed in.
 function boxFrom(set) {

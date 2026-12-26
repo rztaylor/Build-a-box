@@ -1,0 +1,182 @@
+// The check of the rules that say whether a box can be made, run by check.mjs: that
+// what the page starts with can be made, that each rule gives its reason beside the
+// right controls, and that a wall style or a lid is refused only when the box is too
+// small for it, with the size that would do.
+// It is given the maker's own functions and says what is wrong, if anything.
+import { deepStrictEqual as same, ok, match } from 'node:assert';
+
+export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
+  const every = style => ({ front: style, right: style, back: style, left: style });
+  const plain = changes => ({ ...defaults, walls: every('plain'), dividers: false, ...changes }); // 160 × 80 × 100 mm
+  const first = (set, letters) => faults(set, letters)[0], fine = set => same(faults(set), []);
+  const patterns = styles.filter(s => !['plain', 'ribs', 'plate'].includes(s)), words = { width: 30, height: 8 };
+  const heightIn = needs => Number(/height of ([\d.]+) mm/.exec(needs)?.[1]);
+
+  // A case for each rule: the settings, the control its reason goes beside when
+  // nothing better is known, and some of its words.
+  const CASES = [
+    [{ width: NaN }, 'width', /number from 50 to 400/],
+    [{ height: 11 }, 'height', /number from 12 to 400/],
+    [{ sizeBy: 'inside', height: 7 }, 'height', /number from 8 to 396/],
+    [{ inks: [] }, 'inks', /filament/],
+    [{ dividers: true, columns: 2.5 }, 'columns', /whole/],
+    [{ dividers: true, columns: 20 }, 'columns', /sections would be less than 12 mm/],
+    [{ depth: 20, wall: 5 }, 'depth', /less than 12 mm of room.*thinner/],
+    [{ sizeBy: 'inside', depth: 10, wall: 5 }, 'depth', /less than 12 mm of room inside. Make the box bigger.$/], // thinner walls would not help
+    [{ dividers: true, columns: 1, rows: 7 }, 'rows', /sections would be less than 12 mm/],
+    [{ height: 12, floor: 8 }, 'floor', /height of 13 mm, to leave 5 mm/],
+    [{ height: 12, floor: 5, lid: true }, 'lid', /height of 13 mm, to leave 5 mm/],
+    ...[{}, { lid: true }].map(more => [{ sizeBy: 'inside', height: 4, floor: 8, ...more }, 'height', /^The box needs a height of 5 mm inside, to leave 5 mm of room\.$/]),
+    [{ sizeBy: 'inside', height: 14, floor: 8, dividers: true, raise: 10 }, 'raise', /Raise it less, or give the box a height of 15 mm inside/],
+    [{ height: 12, dividers: true, raise: 4 }, 'raise', /height of 13 mm, to leave 5 mm/],
+    [{ dividers: true, fullDividers: false, dividerHeight: 20, raise: 20 }, 'dividerHeight', /above the raised/],
+    [{ lid: true, wall: 2 }, 'lid', /walls at least 3 mm/],
+    [{ lid: true, depth: 29 }, 'lid', /30 mm deep/],
+    [{ lid: true, lidThickness: 6, walls: { ...every('plain'), front: 'plate' } }, 'lid', /2 mm wider/],
+    [{ lid: true, lidText: 'TOO LONG' }, 'lidText', /room for 145.8 × 53.9 mm/, { width: 200, height: 8 }],
+    [{ lid: true, depth: 30, lidText: 'HI' }, 'lidText', /room for/, words],
+    [{ lid: true, lidThickness: 2, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 1.4 }, 'lidTextStyle', /0.8 mm of lid/, words],
+    [{ height: 30, walls: { ...every('plain'), left: 'plate' } }, 'gallery', /left faceplate needs a height of 34.6 mm/],
+    [{ depth: 30, walls: { ...every('plain'), left: 'plate' } }, 'gallery', /left faceplate needs a depth of 34.6 mm/],
+    [{ walls: every('ribs'), ribPitch: 3 }, 'ribPitch', /run into each other/],
+    [{ walls: every('ribs'), ribWidth: 50, ribPitch: 60, depth: 50 }, 'ribWidth', /too wide/],
+    [{ walls: { ...every('plain'), left: 'ribs' }, ribWidth: 50, ribPitch: 60, depth: 50 }, 'ribWidth', /too wide/],
+    [{ walls: every('dots'), patternLine: 10 }, 'patternLine', /too wide/],
+    [{ height: 20, walls: { ...every('plain'), back: 'dots' } }, 'gallery', /pattern on the back wall needs a height of 20.4 mm/],
+    [{ sizeBy: 'inside', depth: 12, wall: 3.8, walls: { ...every('plain'), right: 'dots' } }, 'gallery', /right wall needs a depth of 12.4 mm inside/],
+  ];
+
+  const tests = {
+    'the starting settings and every ready-made box can be made': () => {
+      for (const { name, set } of [{ name: 'the start', set: {} }, ...PRESETS]) same(faults({ ...defaults, ...set }, words), [], name);
+    },
+    'each rule gives its own reason, and no other': () => {
+      for (const [changes, id, reason, letters] of CASES) {
+        const found = faults(plain(changes), letters), note = JSON.stringify([changes, found]);
+        ok(found.length, `nothing is wrong with ${note}`);
+        same(found[0].ids[0], id, note); match(found[0].text, reason);
+        same(new Set(found.map(f => f.text)).size, 1, note);
+      }
+      const names = SETTINGS.map(s => s.name).concat('inks', 'gallery');
+      for (const [changes, , , letters] of CASES) for (const f of faults(plain(changes), letters)) for (const id of f.ids) ok(names.includes(id), `there is no control called ${id}`);
+    },
+    'a reason names a control in sight, whichever wall is being worked on': () => { // those of one style are not
+      for (const [changes] of CASES.filter(([c]) => c.walls)) for (const f of faults(plain(changes))) ok(['gallery', 'width', 'depth', 'lid'].some(id => f.ids.includes(id)), `${f.ids}`);
+    },
+    'only what would help is suggested': () => {
+      const { ids, text } = first(plain({ sizeBy: 'inside', depth: 12, wall: 3.8, walls: { ...every('plain'), right: 'dots' } })); // too narrow for any repeat
+      ok(!ids.includes('patternSize') && !/smaller/.test(text), text);
+    },
+    'the direction that is short is the one named, not the other': () => {
+      const named = (changes, letters) => ['width', 'depth'].filter(id => first(plain(changes), letters).ids.includes(id));
+      same(named({ walls: every('ribs'), ribWidth: 50, ribPitch: 60, depth: 50 }), ['depth']);
+      same(named({ walls: every('ribs'), ribWidth: 50, ribPitch: 60, width: 50 }), ['width']);
+      same(named({ lid: true, lidText: 'HI' }, { width: 20, height: 60 }), ['depth']);
+      same(named({ lid: true, lidText: 'HI' }, { width: 200, height: 8 }), ['width']);
+    },
+    'what is just enough is allowed': () => {
+      fine(plain({ sizeBy: 'inside', depth: 12, wall: 15.4 })); // 12 mm of room, but for rounding, and so on below
+      fine(plain({ walls: every('ribs'), ribWidth: 4.2, ribPitch: 4.6 }));
+      fine(plain({ walls: every('ribs'), ribWidth: 12.4, ribPitch: 20, depth: 20.4 }));
+      fine(plain({ walls: every('dots'), patternSize: 12, patternLine: 8.4 }));
+      fine(plain({ lid: true, lidThickness: 3, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 2.2 }));
+      fine(plain({ lid: true, lidThickness: 6.2, frame: 8.2, walls: { ...every('plain'), front: 'plate' } }));
+    },
+    'every setting that the words offer to change is named, so that the reason can go beside it': () => {
+      const ids = (changes, letters) => first(plain(changes), letters).ids;
+      ok(ids({ walls: every('dots'), patternLine: 10 }).includes('patternSize'));
+      ok(ids({ lid: true, lidText: 'HI' }, { width: 200, height: 8 }).includes('lidTextSize'));
+      same(faults(plain({ lid: true, lidText: 'HI', depth: 20 }), words).at(-1).ids, ['lidText', 'depth']); // no letters are small enough
+      ok(ids({ lid: true, lidThickness: 2, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 1.4 }, words).includes('lidTextDepth'));
+      const depth = patternSize => ids({ height: 12, walls: every('dots'), patternSize }).includes('patternDepth');
+      same([depth(12), depth(30)], [true, false]); // a repeat that big is cut off however flat it is
+    },
+    'the most basic reason comes first': () => {
+      same(faults(plain({ height: 12, floor: 25, walls: every('plate') })).map(f => f.ids[0]), ['floor', 'floor', 'gallery', 'gallery', 'gallery', 'gallery']);
+    },
+    'a reason about the height can go beside the height, and beside whatever else would help': () => {
+      const ids = changes => first(plain(changes)).ids;
+      for (const changes of [{ height: 12, floor: 8 }, { height: 12, floor: 5, lid: true }, { height: 12, walls: every('plate') }, { height: 12, walls: every('dots') }]) ok(ids(changes).includes('height'));
+      ok(ids({ height: 12, walls: every('plate') }).includes('frame'));
+      ok(ids({ height: 21, lid: true, walls: { ...every('plain'), front: 'dots' } }).includes('lid'));
+    },
+    'the lowest box is 12 mm high, plain or with ribs, with or without a lid': () => {
+      for (const style of ['plain', 'ribs']) for (const lid of [false, true]) fine(plain({ height: 12, lid, walls: every(style) }));
+      for (const style of [...patterns, 'plate']) ok(first(plain({ height: 12, walls: every(style) })), style);
+    },
+    'the size a style is said to need is enough, and any less is not': () => {
+      const least = [];
+      for (const sizeBy of ['outside', 'inside']) for (const more of [{}, { gap: 0.35 }, { frame: 9.5, gap: 1 }, { patternSize: 4, patternDepth: 0.2 }, { patternSize: 7.5, patternDepth: 2.1 }, { floor: 1.4, lid: true }]) for (const wall of ['front', 'left']) for (const style of ['plate', 'dots']) {
+        const set = plain({ sizeBy, height: sizeBy === 'inside' ? 10 : 12, floor: 2, ...more }), needs = styleNeeds(set, [wall], style), chosen = { ...set.walls, [wall]: style }, high = heightIn(needs);
+        if (!needs) { fine({ ...set, walls: chosen }); continue; }
+        same(needs, `a height of ${high} mm${sizeBy === 'inside' ? ' inside' : ''} for a ${style === 'plate' ? `${set.frame} mm frame` : `${set.patternSize} mm repeat`}`);
+        same(styleNeeds({ ...set, height: high }, [wall], style), ''); fine({ ...set, height: high, walls: chosen });
+        ok(styleNeeds({ ...set, height: high - 0.02 }, [wall], style)); ok(first({ ...set, height: high - 0.02, walls: chosen }));
+        if (sizeBy === 'outside') least.push(high);
+      }
+      ok(least.includes(34.6) && least.includes(20.4) && least.includes(23.4), `${least}`); // those of the samples in check.mjs
+    },
+    'every pattern may be used on every wall from 40 mm high, as before': () => {
+      for (const patternSize of [4, 12, 80]) for (const patternDepth of [0.2, 4]) for (const lid of [false, true]) fine(plain({ height: 40, lid, lidThickness: 8, walls: every('waves'), patternSize, patternDepth, patternLine: 0.8 }));
+    },
+    'only the size of the wall refuses a style, not a fault somewhere else': () => {
+      const faulty = [{ inks: [] }, { floor: 20, height: 24 }, { lid: true, wall: 2 }, { walls: { ...every('plain'), right: 'plate' }, depth: 30 }, { ribPitch: 1 }, { patternLine: 20 }, { width: NaN }];
+      for (const changes of faulty) for (const style of ['plain', 'ribs', 'dots']) same(styleNeeds(plain(changes), ['front'], style), '', JSON.stringify(changes));
+      same(styleNeeds(plain({ height: 12 }), sides, 'plain'), '');
+    },
+    'a style for every wall must fit them all': () => {
+      const set = plain({ height: 30, depth: 30, walls: { ...every('plain'), front: 'plate' } });
+      same(styleNeeds(set, ['front'], 'plate'), 'a height of 34.6 mm for a 7 mm frame');
+      same(styleNeeds(set, sides, 'plate'), 'a height of 34.6 mm and a depth of 34.6 mm for a 7 mm frame');
+      same([styleNeeds({ ...set, height: 35 }, ['front'], 'plate'), styleNeeds({ ...set, height: 35 }, sides, 'plate')], ['', 'a depth of 34.6 mm for a 7 mm frame']);
+    },
+    'a lid is refused when the box is too small for it, and says what would do': () => {
+      same(lidNeeds(plain({ height: 12 })), '');
+      same(lidNeeds(plain({ height: 12, floor: 5 })), 'a height of 13 mm for a 3 mm lid');
+      same(lidNeeds(plain({ depth: 25, wall: 2 })), 'a depth of 30 mm and outer walls 3 mm thick (under Box dimensions, Fine-tune)');
+      same(lidNeeds(plain({ height: 21, walls: every('dots') })), 'a height of 23.4 mm for a 3 mm lid'); // the front wall is lower under a lid
+      const front = style => ({ ...every('plain'), front: style });
+      same(lidNeeds(plain({ height: 30, walls: front('plate') })), ''); // but not the opening of its faceplate
+      ok(!first(plain({ height: 30, lid: true, walls: front('plate') })).ids.includes('lidThickness'));
+      same(lidNeeds(plain({ sizeBy: 'inside', depth: 20, wall: 1 })), 'a depth of 24 mm inside and outer walls 3 mm thick (under Box dimensions, Fine-tune)'); // with those walls
+      same(lidNeeds(plain({ height: 12, depth: 25, floor: 6, wall: 2 })), 'a height of 14 mm for a 3 mm lid, a depth of 30 mm and outer walls 3 mm thick (under Box dimensions, Fine-tune)');
+      same(lidNeeds(plain({ sizeBy: 'inside', depth: 25, wall: 1 })), 'outer walls 3 mm thick (under Box dimensions, Fine-tune)');
+      fine(plain({ sizeBy: 'inside', depth: 24, wall: 3, lid: true }));
+      for (const [height, floor] of [[13, 5], [12, 4]]) fine(plain({ height, floor, lid: true }));
+      same(lidNeeds(plain({ lidText: 'X', lidThickness: 6, walls: every('plate') })), ''); // the lid's own settings put these right
+    },
+    'measured on the inside, no height is too low for a lid that would do without one': () => {
+      for (const more of [{ height: 4 }, { height: 5 }, { height: 12, walls: every('dots') }, { height: 14, dividers: true, raise: 12 }]) same(lidNeeds(plain({ sizeBy: 'inside', floor: 8, lidThickness: 8, ...more })), '');
+      const { ids } = first(plain({ sizeBy: 'inside', height: 12, floor: 2, lid: true, walls: { ...every('plain'), front: 'dots' } }));
+      ok(ids.includes('patternSize') && !ids.includes('lidThickness'), `${ids}`);
+    },
+    'what a size is for comes straight after it, and reads well': () => {
+      same(lidNeeds(plain({ height: 12, floor: 12, lidThickness: 8, depth: 25 })), 'a height of 25 mm for an 8 mm lid and a depth of 30 mm');
+      same(styleNeeds(plain({ width: 50, depth: 30, height: 30, frame: 20 }), sides, 'plate'), 'a height of 60.6 mm, a width of 60.6 mm and a depth of 60.6 mm for a 20 mm frame');
+      const article = frame => / for (an? [\d.]+)/.exec(styleNeeds(plain({ height: 12, frame }), ['front'], 'plate'))[1];
+      same([7, 8, 8.5, 10, 11, 11.5, 18, 21].map(article), ['a 7', 'an 8', 'an 8.5', 'a 10', 'an 11', 'an 11.5', 'an 18', 'a 21']);
+      ok(/ for an 80 mm/.test(styleNeeds(plain({ height: 12, patternSize: 80 }), ['front'], 'dots')));
+    },
+    'whatever is offered as a way out of a lack of room helps on its own': () => {
+      const least = Object.fromEntries(SETTINGS.map(s => [s.name, s.min])), box = plain({ height: 14, depth: 25, floor: 8, wall: 2, lidThickness: 6, frame: 9, patternSize: 16, patternDepth: 2, raise: 12 });
+      const says = { raise: /Raise it less/, floor: /floor.*thinner/, lidThickness: /lid thinner/, frame: /frame narrower/, patternSize: /pattern smaller/ };
+      const kinds = ['inside', 'outside'].flatMap(sizeBy => [false, true].flatMap(lid => [false, true].flatMap(dividers => ['plain', 'dots', 'plate'].map(style => ({ ...box, sizeBy, lid, dividers, walls: every(style) })))));
+      for (const set of kinds) for (const { ids, text, needs, wall } of faults(set).filter(f => f.needs)) {
+        const [size] = Object.keys(needs), lacks = now => { const f = faults(now).find(f => f.wall === wall && f.needs?.[size]); return f ? f.needs[size] - boxFrom(now)[size] : 0; };
+        for (const id of ids.filter(id => id !== 'gallery')) {
+          const change = id === 'lid' ? false : ['width', 'depth', 'height', 'wall'].includes(id) ? set[id] + 1 : least[id];
+          ok(lacks({ ...set, [id]: change }) < lacks(set) - 1e-6, `${id} does not help, ${set.sizeBy}: ${text}`);
+        }
+        for (const id in says) ok(!says[id].test(text) || ids.includes(id), `${id} is not among ${ids}, ${set.sizeBy}: ${text}`);
+      }
+    },
+    'the inside can be typed in for any box the outside can': () => {
+      const [height] = SETTINGS.filter(s => s.name === 'height');
+      for (const [floor, lid] of [[0.6, false], [4, false], [7, false], [4, true]]) {
+        const outside = plain({ height: 12, floor, lid }), inside = { ...outside, sizeBy: 'inside', width: 152, depth: 72, height: 12 - floor - (lid ? 3 : 0) };
+        fine(outside); fine(inside); ok(limitsOf(inside, height)[0] <= inside.height);
+      }
+    },
+  };
+  return Object.entries(tests).flatMap(([name, test]) => { try { test(); return []; } catch (e) { return [`${name}: ${e.message}`]; } });
+}

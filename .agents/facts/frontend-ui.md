@@ -39,11 +39,23 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
 2. If it needs a new place, add an element with that `data-slot` to `maker/index.html`. If it needs a new rule, add it to `RULES`.
 3. If it changes the box, pass it on in `boxFrom` in the same file, and add a sample to `scripts/check.mjs`.
-4. If it can clash with another setting, add the reason to `problem()` in `maker/app.js`, naming the controls concerned.
+4. If it can clash with another setting, add the rule to `faults()` in `maker/checks.js`, with its reason and the controls concerned, and a case for it to `scripts/check-rules.mjs`. A control of one wall style is hidden while another wall is worked on, so name one that is in sight too, such as `gallery`. Each control named, and each way out the reason offers, must help on its own. Mark a fault that the lid causes with `lid`, so that the lid is refused for it.
+5. Think of both ways of measuring. Measured on the inside, the box grows by its walls, floor and lid, so making those thinner leaves no more room, and a lid takes none.
 
 - A feature that is switched off shows its switch and nothing else.
 - `when` decides whether a setting is checked. A note, heading or group that should show only for the wall being worked on uses a rule ending in `Here`, with `data-when`.
 - When the box cannot be made, the reason goes under the control just changed, the section is marked "Needs a change", and the preview fades because it is out of date. From another section, the status line gives the reason and a link to it.
+
+## What cannot be chosen
+
+- A wall style that is too big for its wall, or a lid that does not fit the box, is greyed out and says what the box would need. It is worked out by asking `maker/checks.js` about the settings with that change made, so there is no second set of rules.
+- Only the size of the box counts. A clash with the style's own settings, or the lid's, is allowed: once it is chosen those settings show, and the reason goes beside them. A fault somewhere else in the design greys nothing out.
+- Sizes are given the way the box is measured, inside or outside, so they can be typed in as they are.
+- The size needed can depend on a setting that is out of sight until the thing is chosen: the lid's thickness, the width of the frame or the size of a pattern's repeat. The line then says what that is now, as in “for a 12 mm repeat”. To use a smaller one on a very low box, make the box higher, choose the style, change its setting and lower the box again.
+- Greyed out is `aria-disabled` with the reason as its description, not `disabled`, so the keyboard reaches it and it is read out.
+- Use this style on every wall is greyed out if any wall cannot take it. It does not skip walls.
+- Nothing already chosen is changed. If the height is lowered under a style or a lid, that stays, and the reason goes beside the height. A lid that is on can always be taken off.
+- The least heights, with the starting settings: 12 mm for plain walls, ribs and a lid, 20.4 mm for patterns (23.4 mm in front, under a lid) and 34.6 mm for faceplates. They follow from the rules and change with the floor, lid, frame, gap and pattern.
 
 ## Ready-made boxes and saved designs
 

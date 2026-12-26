@@ -82,6 +82,18 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
         ok(near([low[0] + high[0], low[1], high[2]], [W, H - 3, front]) && low[0] >= rim - click - 1e-3 && low[2] > -D + rim && low[2] < -D + rim + 1, `the lid is at ${low} to ${high}`);
       }
     },
+    'a lid and the rims that hold it are the same on a low box as on a high one': () => {
+      const above = (height, lid) => { // where the box is, from the lid's underside up
+        const p = partsOf({ lid, height }).find(p => p.key === 'box').mesh.positions, list = new Set();
+        for (let i = 0; i < p.length; i += 3) if (p[i + 2] > height - lid - 1e-3) list.add([p[i], p[i + 1], p[i + 2] - height].map(v => Math.round(v * 1e3) / 1e3 + 0).join());
+        return [...list].sort();
+      };
+      for (const lid of [2, 3, 6]) {
+        const low = partsOf({ lid, height: 15 }), high = partsOf({ lid });
+        same(above(15, lid), above(H, lid));
+        for (const key of ['lid', 'fitTest']) same(low.find(p => p.key === key).mesh.positions, high.find(p => p.key === key).mesh.positions);
+      }
+    },
     'the box and its lid are drawn in their own colours': () => {
       same(['box', 'lid', 'cap'].map(key => joined.find(p => p.key === key).look.levels[0].hex), [colours.box, colours.lid, colours.box]);
     },

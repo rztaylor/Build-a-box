@@ -1,0 +1,132 @@
+// Whether a box can be made from the settings: every rule that says it cannot, with
+// the reason in words and the controls that could put it right. The same rules say
+// what a wall style or a lid would need before it can be chosen. No page code here,
+// and no geometry: the sizes of the box come from makeBoxParts. The settings, their
+// limits, when each applies and the box they describe come from settings.js, by its
+// SETTINGS, limitsOf, RULES, allowance and boxFrom.
+//
+//   sizes, lidRoom, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lidRoom, onSide, sides }) {
+  // The least room above the floor, and above a raised front row. It is enough for a
+  // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
+  const ROOM = 5;
+  // A patterned wall must show one whole repeat standing out in full. This much of a
+  // wall is enough for any size of repeat, though: how much of a big one shows is a
+  // matter of taste, and every wall 40 mm high has it, even under the thickest lid.
+  const ENOUGH = 24;
+  const number = v => String(Math.round(v * 100) / 100);
+  // How much too small something is, if at all. Less than can be measured is not.
+  const lack = (has, least) => least - has > 1e-6 ? least - has : 0;
+
+  const SPOKEN = ['height', 'width', 'depth']; // the order sizes are given in
+  // What the box needs, as sizes to type in. `needs` has them for the outside, and
+  // `why` may have what a size is for, to go straight after it. If it needs thicker
+  // walls, those add to the outside of a box measured inside, and may even be enough.
+  function inWords(set, needs, why = {}) {
+    const less = set.sizeBy === 'inside' ? allowance({ ...set, ...needs.wall && { wall: needs.wall } }) : {}, typed = k => needs[k] - (less[k] || 0);
+    const each = SPOKEN.filter(k => k in needs && lack(set[k], typed(k))).map(k => `a ${k} of ${number(Math.ceil(typed(k) * 100 - 1e-4) / 100)} mm${k in less ? ' inside' : ''}${why[k] || ''}`);
+    if (needs.wall) each.push(`outer walls ${needs.wall} mm thick (under Box dimensions, Fine-tune)`);
+    const last = each.pop();
+    return each.length ? `${each.join(', ')} and ${last}` : last;
+  }
+
+  // Everything wrong with the settings, the most basic first, as only the first is
+  // shown. `letters` has the width and height of the text on the lid, if it has any.
+  //   ids     the controls that could put it right, by id, the likeliest first. Each
+  //           must help on its own
+  //   text    the reason, in words
+  //   needs   the least width, depth, height or wall that would do, if that is what
+  //           is wrong. Sizes are those of the outside of the box
+  //   wall    the wall whose style is at fault, if it is one
+  //   lid     true if it would not be wrong, or not as wrong, without the lid
+  function faults(set, letters) {
+    const found = [], check = (bad, ids, text, more) => { if (bad) found.push({ ids: ids.split(' '), text, ...more }); };
+    for (const s of SETTINGS.filter(s => s.type === 'number' && (!s.when || RULES[s.when](set)))) {
+      const [least, most] = limitsOf(set, s), v = set[s.name];
+      check(!Number.isFinite(v) || v < least || v > most, s.name, `Choose a number from ${least} to ${most}.`);
+    }
+    check(!set.inks.some(f => f.on), 'inks', 'Tick at least one filament.');
+    const b = boxFrom(set), z = sizes(b), run = s => onSide(b, s).run, along = s => ['front', 'back'].includes(s) ? 'width' : 'depth';
+    check(b.columns % 1 || b.rows % 1, 'columns', 'The number of sections must be whole.');
+    // Measured inside, the box grows by its walls, floor and lid, so making those
+    // thinner leaves no more room. `taking` is what does take room from the height.
+    const outside = set.sizeBy !== 'inside', lid = b.lid > 0;
+    const taking = [b.raise && 'raise', ...outside ? [lid && 'lid', 'floor', lid && 'lidThickness'] : []].filter(Boolean), underLid = taking.includes('lid');
+    const undivided = sizes({ ...b, columns: 1, rows: 1 });
+    for (const [size, count, across] of [['width', 'columns', 'sectionWidth'], ['depth', 'rows', 'sectionDepth']]) {
+      const cramped = lack(undivided[across], 12); // however few the sections
+      check(cramped, size + (outside ? ' wall' : ''), `There would be less than 12 mm of room inside. Make the box bigger${outside ? ' or its walls thinner' : ''}.`);
+      check(!cramped && lack(z[across], 12), `${count} ${size} divider`, 'The sections would be less than 12 mm across. Use fewer, or a bigger box.');
+    }
+    const shallow = lack(z.raisedHeight, ROOM), deeper = { height: b.height + shallow }, enough = `${inWords(set, deeper)}, to leave ${ROOM} mm of room`;
+    const shallowText = {
+      raise: `The raised front row is nearly as high as the box. Raise it less, or give the box ${enough} above it.`,
+      lid: `With this lid, the box needs ${enough} inside. Make it higher, or its floor or lid thinner.`,
+      floor: `The floor is nearly as high as the box. Make it thinner, or give the box ${enough} above it.`,
+    };
+    check(shallow, [...taking, 'height'].join(' '), shallowText[taking[0]] || `The box needs ${enough}.`, { needs: deeper, lid: underLid });
+    check(b.dividerHeight !== null && set.dividers && b.columns * b.rows > 1 && b.dividerHeight <= b.raise, 'dividerHeight raise', 'The dividers would not reach above the raised front row. Make them taller or raise it less.');
+    check(b.lid && b.wall < 3, 'lid wall', 'A sliding lid needs outer walls at least 3 mm thick. Those are under Box dimensions, Fine-tune.', { needs: { wall: 3 }, lid });
+    check(b.lid && b.depth < 30, 'lid depth', 'A sliding lid needs a box at least 30 mm deep on the outside.', { needs: { depth: 30 }, lid });
+    check(b.lid && b.walls.front === 'plate' && lack(b.frame - b.lid, 2), 'lid lidThickness frame', 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.', { lid });
+    if (b.text) {
+      const space = lidRoom(b), over = letters ? [letters.width > space.width && 'width', letters.height > space.height && 'depth'].filter(Boolean) : [];
+      const shallow = space.height < 3; // for even the smallest letters
+      check(over.length, ['lidText', !shallow && 'lidTextSize', ...over].filter(Boolean).join(' '), shallow ? 'The box is not deep enough for text on its lid.' : `The text is ${number(letters?.width)} × ${number(letters?.height)} mm, but the lid has room for ${number(space.width)} × ${number(space.height)} mm. Make the text smaller.`, { lid });
+      check(lack(b.lid + b.text.depth, 0.8), 'lidTextStyle lidTextDepth lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.', { lid });
+    }
+    const styled = rule => sides.filter(s => RULES[rule](set, s)), plated = styled('plateHere'), ribbed = styled('ribsHere'), patterned = styled('patternHere');
+    // A wall too low or too narrow for its style, by the amount `missing`. `own` are
+    // the settings of the style that would make it need less, and `less` says so.
+    function tooSmall(wall, k, missing, what, { own = '', less = '', lid = false } = {}) {
+      const needs = { [k]: b[k] + missing };
+      check(missing, `gallery ${k}${own}${lid ? ' lid lidThickness' : ''}`, `${what} needs ${inWords(set, needs)}. Make the box bigger${less}, or give that wall another style.`, { needs, wall, lid });
+    }
+    for (const s of plated) {
+      const { pictureWidth, pictureHeight } = sizes(b, s), what = `The ${s} faceplate`, narrower = { own: ' frame', less: ' or the frame narrower' };
+      tooSmall(s, 'height', lack(pictureHeight, 20), what, narrower);
+      tooSmall(s, along(s), lack(pictureWidth, 20), what, narrower);
+    }
+    check(ribbed.length && lack(b.ribPitch, b.ribWidth + 0.4), 'ribPitch gallery', 'The ribs run into each other. Space them further apart.');
+    const crowded = ribbed.filter(s => lack(run(s), b.ribWidth + 8));
+    check(crowded.length, ['ribWidth', ...new Set(crowded.map(along))].join(' '), 'The ribs are too wide for this box.');
+    check(patterned.length && lack(b.pattern.size * 0.7, b.pattern.line), 'patternLine patternSize gallery', 'The pattern’s lines are too wide for its size. Make them thinner or the pattern bigger.');
+    for (const s of patterned) {
+      const { patternHeight, lidded } = sizes(b, s), what = `The pattern on the ${s} wall`;
+      tooSmall(s, 'height', lack(patternHeight, Math.min(ENOUGH, b.pattern.size + 2 * b.pattern.depth)), what, { own: ` patternSize${b.pattern.size < ENOUGH ? ' patternDepth' : ''}`, less: ' or the pattern smaller', lid: lidded && underLid });
+      tooSmall(s, along(s), lack(run(s), 20), what);
+    }
+    return found;
+  }
+
+  // What the box would need for the faults given, in words, or nothing. A setting of
+  // the thing asked about may be out of sight until it is chosen, so if a smaller one
+  // would do with less, the words say what it is now. That goes after the last size it
+  // affects. `own` are the settings of that thing.
+  const ASSUMED = { lidThickness: 'lid', frame: 'frame', patternSize: 'repeat' };
+  function needed(set, list, own) {
+    const needs = {}, why = {};
+    for (const f of list) for (const k in f.needs) {
+      if (f.needs[k] <= needs[k]) continue;
+      const now = own.find(name => f.ids.includes(name)), size = now && number(set[now]);
+      needs[k] = f.needs[k]; why[k] = now ? ` for ${/^(8|1[18](?!\d))/.test(size) ? 'an' : 'a'} ${size} mm ${ASSUMED[now]}` : '';
+    }
+    SPOKEN.forEach((k, i) => { if (SPOKEN.slice(i + 1).some(later => why[later] === why[k])) why[k] = ''; }); // once, after the last
+    return Object.keys(needs).length ? inWords(set, needs, why) : '';
+  }
+  // What the box would need before every one of these walls could have a style: '' if
+  // they can have it now. Only what is wrong with those walls counts, and only their
+  // size: a clash between the settings of a style is put right after choosing it.
+  function styleNeeds(set, walls, style) {
+    const tried = { ...set, walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
+    return needed(tried, faults(tried).filter(f => walls.includes(f.wall)), ['frame', 'patternSize']);
+  }
+  // The same for a sliding lid. Under one the front wall is lower, which can leave
+  // too little of it for its pattern.
+  function lidNeeds(set) {
+    const tried = { ...set, lid: true };
+    return needed(tried, faults(tried).filter(f => f.lid), ['lidThickness']);
+  }
+
+  return { faults, styleNeeds, lidNeeds };
+}
