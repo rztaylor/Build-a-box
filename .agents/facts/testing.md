@@ -12,6 +12,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
+   - It also checks the list of parts: names, printed sizes, and what is shown together, taken apart and alone (`scripts/check-parts.mjs`).
    - It does not check that a part prints without supports, or that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
@@ -20,7 +21,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    python3 -m http.server 8123 --bind 127.0.0.1
    ```
 
-   - `/maker/` opens on the start screen. Picking a box reports "Ready to print" and Print and download lists its parts with their downloads enabled.
+   - `/maker/` opens on the start screen. Picking a box reports "Ready to print" and lists its parts under the preview with their downloads enabled.
    - `/converter/` reports "Ready" with its number of filament changes.
 
    `.claude/launch.json` holds the same server as the `pages` configuration, for previewing in the Claude desktop app.

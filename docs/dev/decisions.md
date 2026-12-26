@@ -2,6 +2,15 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-26: One list of parts, under the preview
+
+One list chooses what the preview shows, gives each part's size and weight, and downloads it. It is in view from every section, and Print and download no longer has a list of its own.
+It is under the preview, not beside it, because beside it the preview would lose more than a third of its width.
+On a narrow page it is a pop-up over the settings, so the settings stay where they are.
+
+A chosen part is kept until it no longer exists, or until a section is opened where the whole box shows the change better. Keeping it always would hide the change being made.
+Every part is described once, in `maker/parts.js`, so that a new part appears in the list, the views and the downloads from one entry.
+
 ## 2026-12-26: The maker is a list of sections, one pane of settings and the preview
 
 The old page had everything a box needs, but showed it all at once.

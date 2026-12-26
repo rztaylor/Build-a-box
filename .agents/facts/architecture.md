@@ -12,12 +12,15 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, when each applies, and `boxFrom`, which turns settings into the box `makeBoxParts` takes | Touch the page |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
-| `maker/app.js` | The maker's page: start screen, sections, checks, saved settings and designs, the worker, the preview and downloads | Hold geometry, or describe a setting |
+| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change | Touch the page, or hold geometry |
+| `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from | Know what the parts are, or decide which view suits a section |
+| `maker/app.js` | The maker's page: start screen, sections, checks, saved settings and designs, the worker, turning the view to suit a section, and STL files | Hold geometry, or describe a setting or a part |
 | `converter/app.js` | The converter's page | Hold geometry |
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
 | `gallery/flat.mjs` | Script that renders the designs as sample pictures, with Playwright | Run as part of a page |
 | `scripts/presets.mjs` | Script that draws the pictures of the ready-made boxes, with Playwright | Run as part of a page |
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
+| `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
 Each source file opens with a comment that states its purpose. That comment is its boundary document.
@@ -30,6 +33,12 @@ Each source file opens with a comment that states its purpose. That comment is i
 - Lid text is `art`: a bitmap stamped onto a top face, raised or sunk.
 - Round pockets in the underside exist in the mesh builder. Only the converter uses them, for magnets.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
+
+## Adding a printed part
+
+1. Make its mesh in `makeParts` in `maker/box.js`.
+2. Add it to `describeParts` in `maker/parts.js`. The list, the views, the download and its size and weight follow from that. Several of the same kind are one entry with several places in `at`.
+3. Add a sample to `scripts/check.mjs`. The check fails if a part is made but not listed.
 
 ## The worker
 

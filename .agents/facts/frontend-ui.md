@@ -16,6 +16,15 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
 - The preview turns to face what the open section changes. The lid is left off while Inside is open.
 
+## The list of parts
+
+- The list is under the preview and the same in every section. It has "Everything together", "Taken apart" when there is something to take apart, and each part with its printed size, weight and download. It is the only place to download a part.
+- Up to 900 pixels wide it is a pop-up over the settings, opened by the Parts button, so that it moves nothing and leaves the preview in view. Opening a section closes it.
+- A part on its own lies as it prints. The Front button then reads Above.
+- The chosen part stays chosen while settings change. If it no longer exists, everything is shown together.
+- Each part names the sections in which it stays on show alone (`sections` in `maker/parts.js`). They are not every section that changes it: the width changes the lid, but is better seen on the whole box. Opening another section that designs the box shows everything together. Filaments, Print and download, Load design and Save design leave the view as it is.
+- A faceplate shown alone is always the one being edited. Choosing it in the list picks its wall, and picking another wall shows that wall's faceplate, or everything together if it has none. The exception is while the design cannot be made: the preview is then faded and out of date, and may still show the faceplate of a wall that no longer has one.
+
 ## Adding a setting
 
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
@@ -41,6 +50,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 ## Accessibility
 
 - The sections follow the ARIA tab pattern with arrow keys. On/off settings are switches. Toggle groups use `aria-pressed`.
+- In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
 - The preview and the crop box work from the keyboard, and the status line is a live region. A reason beside a control is an alert, and describes that control.
 - The preview turns at once, without gliding, when less motion is asked for.
 - Keep these when changing the page.

@@ -1,5 +1,6 @@
 // The page: reads the controls, sends the framed images to the engine in a
-// worker, and shows and saves the result. Nothing leaves this computer.
+// worker, and saves the result. What the parts are is in parts.js, and showing
+// and listing them in preview.js. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
 const STORE = 'pen-holder-maker', SHELF = 'box-maker-designs', BEFORE = 'box-maker-before';
@@ -21,7 +22,7 @@ const { list: PATTERNS, height: patternHeight } = makePatterns();
 const { sizes: measures, lidRoom, onSide, sides: SIDES } = makeBoxParts();
 const faces = Object.fromEntries(SIDES.map(s => [s, { ...PER_FACE, fit: set.fit || 'fill', behind: set.behind || '#ffffff', picture: null, name: '', label: '', id: 0, overrides: {}, order: [], key: '', out: null, result: null }]));
 for (const k in PER_FACE) if (!['fit', 'behind'].includes(k)) delete set[k];
-let showing = 'together', partShown = '', tab = 'box', wall = 'front', side = 'front', pictures = 0, made = null, pending = null;
+let tab = 'box', wall = 'front', side = 'front', pictures = 0, made = null, pending = null, PARTS = [];
 const plated = (walls = set.walls) => SIDES.filter(s => walls[s] === 'plate');
 const face = () => faces[side];
 
@@ -42,6 +43,11 @@ for (const s of SETTINGS) {
 
 const viewer = makeViewer($('view'), { sunFollows: true, glide: true });
 const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : ''; };
+const preview = makePreview({
+  viewer, list: $('parts'), toggle: $('partsToggle'), front: $('front'), angle: $('angle'), spoken: $('shown'), standing: () => turnTo(tab), download: p => save(stl(p.mesh.positions), p.file + '.stl'),
+  hidden: () => tab === 'inside' ? ['lid'] : [],
+  picked: p => { if (p.wall && set.walls[p.wall] === 'plate') { wall = p.wall; edit(wall); explain(); } }, // so that what is on show is what is edited
+});
 if (!viewer) say('This browser cannot show the 3D preview, but the STL still works.', true);
 
 // ---------- engine ----------
@@ -231,7 +237,7 @@ function explain() {
 }
 function run() {
   wrong = problem(); summaries(); explain();
-  document.querySelectorAll('[data-get], #png').forEach(b => { b.disabled = true; });
+  preview.ready(false); $('png').disabled = true;
   if (wrong) return;
   if (busy) { again = true; return; }
   busy = true; say('Working…'); if (!made) $('sum-print').textContent = 'Working…';
@@ -259,7 +265,8 @@ function finish({ plates, parts }) {
     const f = faces[s];
     f.result = { ...f.out, layer: set.layer, levels: f.out.levels.map(l => ({ ...l, ...inkOf(l.filament), from: l.from })) };
   }
-  listParts(); showParts(); showFace();
+  listParts(); report(); showFace();
+  preview.ready(true); $('png').disabled = !viewer;
 }
 function showFace() { // the colours and print order of the chosen faceplate
   const { out, result, overrides, order } = face();
@@ -273,64 +280,19 @@ function showFace() { // the colours and print order of the chosen faceplate
   document.querySelectorAll('#levels b').forEach((b, i) => { b.textContent = result.levels[i].name; });
   $('rematch').hidden = !Object.keys(overrides).length; $('reorder').hidden = !order.length;
 }
-let PARTS = [];
+// The list of parts, from what was last made and the colours chosen since.
 function listParts() {
-  const { parts, box } = made, sides = plated(box.walls), many = sides.length > 1, grams = v => Math.round(v / 1000 * 1.24);
-  const caps = [['cap', ['front', 'back'], 'box-cap'], ['sideCap', ['left', 'right'], 'box-side-cap'], ['frontCap', ['front'], 'box-front-cap']].filter(([key]) => parts[key]), list = [];
-  const bounds = p => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; p.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3], v); hi[i % 3] = Math.max(hi[i % 3], v); }); return hi.map((v, i) => number(Math.round((v - lo[i]) * 10) / 10)).join(' × '); };
-  const add = (title, note, file, mesh, key = Object.keys(parts).find(k => parts[k] === mesh)) => list.push({ title, note: `${bounds(mesh.positions)} mm, at most ${Math.max(1, grams(mesh.volume))} g${note ? '. ' + note : ''}`, file, mesh, key, plate: SIDES.includes(key) && key });
-  add('Box', '', 'box', parts.box);
-  if (parts.lid) add('Sliding lid', '', 'box-lid', parts.lid);
-  for (const s of sides) {
-    const f = faces[s], swaps = f.result.levels.length - 1;
-    add(many ? `${s[0].toUpperCase() + s.slice(1)} faceplate` : 'Faceplate', `${swaps} filament change${swaps === 1 ? '' : 's'}`, `${f.name}${many ? '-' + s : ''}-faceplate`, f.out, s);
-  }
-  for (const [key, pair, file] of caps) {
-    const on = pair.filter(s => sides.includes(s) && measures(box, s).lidded === (key === 'frontCap')), where = on.join(' and ');
-    add(caps.length > 1 ? where[0].toUpperCase() + where.slice(1) + ' cap' : 'Cap', key === 'frontCap' ? 'Goes under the lid' : on.length > 1 ? 'Print two' : '', file, parts[key]);
-  }
-  if (parts.fitTest) add('Fit test', '', 'box-fit-test', parts.fitTest);
-  PARTS = list; $('sum-print').textContent = `Ready, ${list.length} part${list.length === 1 ? '' : 's'}`;
-  $('parts').innerHTML = list.map((p, i) => `<li><span><b></b><span class="small"></span></span><button data-view="${p.key}" aria-pressed="${showing === 'part' && partShown === p.key}">View</button><button class="main" data-get="${i}"${p.mesh.open ? ' disabled' : ''}>Download</button></li>`).join('');
-  [...$('parts').children].forEach((li, i) => {
-    li.querySelector('b').textContent = list[i].title; li.querySelector('.small').textContent = list[i].note;
-    const b = li.querySelector('[data-get]'), look = li.querySelector('[data-view]');
-    look.setAttribute('aria-label', `View ${list[i].title} on its own`);
-    look.onclick = () => { // a second press goes back to the whole box
-      const on = showing === 'part' && partShown === list[i].key;
-      partShown = list[i].key; show(on ? 'together' : 'part');
-      if (!on) viewer?.look(...list[i].plate ? [-0.3, 0.2] : [-0.55, 0.6]);
-      showParts();
-    };
-    b.setAttribute('aria-label', `Download ${list[i].title}`);
-    b.onclick = () => save(stl(list[i].mesh.positions), list[i].file + '.stl');
-  });
-  const gaps = list.some(p => p.mesh.open);
-  say(gaps ? 'One of the parts has gaps in it. Try more smoothing.' : 'Ready to print', gaps);
-  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${many ? 's' : ''}` : ''}.`;
-  $('png').disabled = !viewer;
+  if (!made) return;
+  const { parts: meshes, box } = made, hex = (inkOf(set.boxInk) || set.inks[0]).hex;
+  const plates = Object.fromEntries(plated(box.walls).map(s => [s, { name: faces[s].name, mesh: faces[s].result }]));
+  PARTS = describeParts({ box, meshes, plates, colours: { box: hex, lid: (inkOf(set.lidInk) || { hex }).hex }, layer: set.layer, sizes: measures });
+  preview.use(PARTS);
 }
-// Which way each wall faces: the cosine and sine of its turn, and its left end.
-const FACING = { front: [1, 0, 0, 0], right: [0, 1, 1, 0], back: [-1, 0, 1, 1], left: [0, -1, 0, 1] };
-function showParts() {
-  if (!made || !viewer) return;
-  const { parts, box: b } = made, hex = (inkOf(set.boxInk) || set.inks[0]).hex, plain = { levels: [{ to: 1e3, hex }], layer: set.layer }, sides = plated(b.walls);
-  for (const o of document.querySelectorAll('[data-show]')) o.hidden = !sides.length && !b.lid;
-  if (showing === 'apart' && document.querySelector('[data-show=apart]').hidden) show('together');
-  const lift = showing === 'apart' ? b.height * 0.75 : 0;
-  const plateOf = s => { const z = measures(b, s); return { ...faces[s].result, size: [z.tongueWidth, z.tongueHeight] }; };
-  const one = showing === 'part' && PARTS.find(p => p.key === partShown);
-  if (showing === 'part' && !one) show('together');
-  if (one) { viewer.show([one.plate ? { ...plateOf(one.plate), shift: [0, 0, 0] } : { ...plain, ...one.key === 'lid' ? { levels: [{ to: 1e3, hex: (inkOf(set.lidInk) || { hex }).hex }], mark: b.text && [b.lid + b.text.depth, b.text.depth > 0 ? 1.35 : 0.75] } : {}, ...one.key === 'box' ? { body: [b.width, b.depth, b.height] } : {}, positions: one.mesh.positions, upright: true, shift: [0, 0, 0] }]); return; }
-  const list = [{ ...plain, positions: parts.box.positions, upright: true, body: [b.width, b.depth, b.height], shift: [0, 0, 0] }];
-  for (const s of sides) {
-    const z = measures(b, s), [c, n, right, far] = FACING[s], out = b.gap / 2; // the plate rests midway in its slot
-    const put = up => ({ spin: [c, n], shift: [c * z.left + n * out + right * b.width, up, c * out - n * z.left - far * b.depth] });
-    list.push({ ...plateOf(s), ...put(z.bottom + lift) });
-    list.push({ ...plain, positions: (z.lidded ? parts.frontCap : ['front', 'back'].includes(s) ? parts.cap : parts.sideCap).positions, ...put(z.capAt + lift * 1.35) });
-  }
-  if (b.lid && !(tab === 'inside' && showing === 'together')) list.push({ ...plain, levels: [{ to: 1e3, hex: (inkOf(set.lidInk) || { hex }).hex }], mark: b.text && [b.lid + b.text.depth, b.text.depth > 0 ? 1.35 : 0.75], positions: parts.lid.positions, upright: true, shift: [parts.lid.at[0], parts.lid.at[2] + lift * (parts.frontCap ? 1.6 : 1.35), -parts.lid.at[1]] });
-  viewer.show(list);
+function report() { // what the status line and the list of sections say about them
+  const { parts, box } = made, sides = plated(box.walls), gaps = PARTS.some(p => p.mesh.open);
+  summaries();
+  say(gaps ? 'One of the parts has gaps in it. Try more smoothing.' : 'Ready to print', gaps);
+  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}.`;
 }
 
 // ---------- saving ----------
@@ -485,10 +447,16 @@ function drawGallery() {
   now();
 }
 const TURNS = { front: 0, right: -Math.PI / 2, back: Math.PI, left: Math.PI / 2 };
-const lookAt = s => { if (showing !== 'part') viewer?.look(TURNS[s] - 0.45, 0.35); };
-function choose(s) { // the faceplate whose picture, colours and print order are on show
-  side = s; drawPicture(); fillIn(); showFace(); if (showing === 'part') showParts(); else lookAt(s);
-}
+// How the box is turned to show what each section changes. Print and download
+// changes nothing, but starts from the usual angle.
+const VIEWS = {
+  box: () => [-0.55, 0.45], inside: () => [-0.35, 1.0], lid: () => [-0.3, 0.85], walls: () => [TURNS[wall] - 0.45, 0.35],
+  picture: () => [TURNS[side] - 0.25, 0.15], print: () => [-0.55, 0.45],
+};
+const turnTo = section => viewer?.look(...(VIEWS[section] || VIEWS.box)());
+const faceWall = () => { preview.pickWall(wall); if (!preview.lying) turnTo('walls'); };
+function edit(s) { side = s; drawPicture(); fillIn(); showFace(); } // the faceplate whose picture, colours and print order can be changed
+function choose(s) { wall = s; edit(s); faceWall(); }
 function restyle(style, sides) {
   for (const s of sides) { set.walls[s] = style; if (style === 'plate') lend(s); }
   const now = plated();
@@ -518,7 +486,7 @@ document.querySelector('.side').addEventListener('input', e => {
     if (['width', 'depth', 'height', 'frame', 'gap', 'lid', 'lidThickness', ...set.sizeBy === 'inside' ? ['wall', 'floor'] : []].includes(t.id)) for (const s of SIDES) faces[s].overrides = {};
     notes(); drawBox();
     if (t.id === 'patternSwap' || t.id === 'boxInk') drawGallery();
-    if (t.id === 'boxInk' || t.id === 'lidInk') { keep(); showParts(); return; }
+    if (t.id === 'boxInk' || t.id === 'lidInk') { keep(); listParts(); return; }
   } else if (t.dataset.match) face().overrides[t.dataset.match] = t.value;
   else if (t.dataset.ink) {
     set.inks[t.dataset.ink][t.dataset.key] = t.type === 'checkbox' ? t.checked : t.value;
@@ -529,9 +497,9 @@ document.querySelector('.side').addEventListener('input', e => {
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-move]'), d = e.target.closest('[data-drop]');
   const w = e.target.closest('[data-wall]'), style = e.target.closest('[data-style]'), p = e.target.closest('[data-plate]'), go = e.target.closest('[data-go]');
-  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); lookAt(wall); } explain(); }
+  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); faceWall(); } explain(); }
   if (style) restyle(style.dataset.style, [wall]);
-  if (p) { wall = p.dataset.plate; choose(wall); }
+  if (p) choose(p.dataset.plate);
   if (go) { if (go.dataset.go === 'picture' && set.walls[wall] === 'plate') choose(wall); openTab(go.dataset.go, true); }
   const { result } = face();
   if (m && result) {
@@ -545,15 +513,8 @@ $('rematch').onclick = () => { face().overrides = {}; run(); };
 $('reorder').onclick = () => { face().order = []; run(); };
 $('everyWall').onclick = () => restyle(set.walls[wall], SIDES);
 $('reset').onclick = () => { set.inks = copy(DEFAULTS.inks); rematchAll(); fillIn(); keep(); later(); };
-$('lidText').onfocus = () => { if (showing !== 'part') viewer?.look(0, 1.1); }; // see the lid from above
-$('front').onclick = () => viewer?.look(0, 0);
-$('angle').onclick = () => viewer?.look(-0.55, 0.45);
-function show(what) {
-  showing = what;
-  document.querySelectorAll('[data-view]').forEach(o => o.setAttribute('aria-pressed', what === 'part' && o.dataset.view === partShown));
-  document.querySelectorAll('[data-show]').forEach(o => o.setAttribute('aria-pressed', o.dataset.show === what));
-}
-for (const b of document.querySelectorAll('[data-show]')) b.onclick = () => { show(b.dataset.show); showParts(); };
+$('lidText').onfocus = () => { preview.openSection('lid'); viewer?.look(0, 1.1); }; // see the lid from above
+$('toParts').onclick = () => preview.open(true);
 
 // ---------- sections ----------
 const narrow = matchMedia('(max-width: 900px)'), turned = () => document.querySelector('.tabs').setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
@@ -567,12 +528,9 @@ function openTab(name, focus) {
     if (on && focus) t.focus({ preventScroll: true });
   }
   document.querySelector('.side').scrollTop = 0; if (narrow.matches) { scrollTo(0, 0); $('tab-' + name).scrollIntoView({ inline: 'center', block: 'nearest' }); }
-  if (showing === 'part' && name !== 'print') show('together');
-  if (showing !== 'part') { // turn to what is being changed
-    if (name === 'inside') viewer?.look(-0.35, 1.0); else if (name === 'lid') viewer?.look(-0.3, 0.85);
-    else if (name === 'walls') lookAt(wall); else if (name === 'picture') viewer?.look(TURNS[side] - 0.25, 0.15); else if (['box', 'print'].includes(name)) viewer?.look(-0.55, 0.45);
-  }
-  showParts(); summaries(); explain();
+  preview.open(false); preview.openSection(name);
+  if (name in VIEWS && !preview.lying) turnTo(name); // to what is being changed
+  summaries(); explain();
   drawBox();
 }
 for (const t of TABS) t.onclick = () => openTab(t.dataset.tab);
@@ -601,8 +559,8 @@ function begin(changes, name) {
   for (const s of SIDES) Object.assign(faces[s], PER_FACE, { fit: set.fit || fit, behind: set.behind || behind, picture: null, result: null, out: null, key: '', overrides: {}, order: [] });
   side = wall = plated()[0] || 'front';
   for (const s of plated().length ? plated() : ['front']) lend(s);
-  made = null; PARTS = []; $('parts').innerHTML = '';
-  show('together'); drawPicture(); fillIn(); keep(); began = settled(); listDesigns();
+  made = null; PARTS = []; preview.use(PARTS); preview.choose('together');
+  drawPicture(); fillIn(); keep(); began = settled(); listDesigns();
   starting(false); openTab('box', true); run();
 }
 $('presets').onclick = e => { const b = e.target.closest('[data-preset]'); if (b) { const p = PRESETS[b.dataset.preset]; begin(p.set, p.name); } };
