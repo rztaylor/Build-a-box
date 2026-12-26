@@ -4,7 +4,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
 ## Checks to run before handing off
 
-1. Run the check. It needs Node, no packages and no browser, and takes about ten seconds:
+1. Run the check. It needs Node, no packages and no browser, and takes about fifteen seconds:
 
    ```bash
    node scripts/check.mjs
@@ -13,6 +13,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
+   - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
    - It does not check that a part prints without supports, or that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
@@ -26,7 +27,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    `.claude/launch.json` holds the same server as the `pages` configuration, for previewing in the Claude desktop app.
 
-3. For a geometry change, add a sample to `scripts/check.mjs` for each new part, style or join, at its limits. Then try the settings it touches at their limits and in combination on the page: with and without a lid, each wall style, one section and many. A part with gaps disables its download and the page says so.
+3. For a geometry change, add a sample to `scripts/check.mjs` for each new part, style or join, at its limits. Then try the settings it touches at their limits and in combination on the page: with and without a lid, each wall style, one section and many, 12 mm high and tall. A part with gaps disables its download and the page says so.
 
 ## Boundaries
 

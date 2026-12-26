@@ -2,6 +2,23 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-26: A box can be 12 mm high, and must have 5 mm of room above its floor
+
+The least height was 40 mm, and the floor had to be 10 mm below the rim, which ruled out trays.
+The least room is now 5 mm: enough for a few coins, cards or beads, and a finger to reach them. With the usual 4 mm floor and 3 mm lid, a box 12 mm high has just that.
+The lid's rims, springs and clicks are made from its underside up, so they are the same at any height, and so is the fit test.
+
+- Plain walls and ribs work at any height.
+- A pattern must show one whole repeat standing out in full between its smooth borders. Any less looks like stray marks. 24 mm between the borders is enough for any repeat, so every pattern that could be used before on a box 40 mm high still can.
+- A faceplate still needs an opening of 20 mm, which its frame turns into about 35 mm of height.
+
+A style that does not fit is greyed out with the size it needs. One already chosen is kept when the height is lowered, and the reason is given instead, so that no one's design is changed without asking.
+A ready-made tray was tried on the start screen. A ninth box left one alone on a row of its own, wide and narrow, so it was left out.
+
+## 2026-12-26: The rules for what can be made are kept apart from the page
+
+They are in `maker/checks.js`, so they can be tested without a browser, and so that the page can ask them about a change before it is made.
+
 ## 2026-12-26: The printer's bed is not part of a design
 
 The size of the bed is stored on its own and is never saved with a design, so a design from someone else is checked against your printer.

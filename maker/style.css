@@ -29,7 +29,8 @@ h1,h2,h3{margin:0;line-height:1.15;font-weight:800}h1{font-size:34px;letter-spac
 #styles{border:0;padding:0}#styles summary{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:12px;align-items:center;list-style:none;border:1px solid var(--soft);border-radius:6px;padding:5px 12px 5px 5px}#styles summary::-webkit-details-marker{display:none}
 #styleNow{width:84px;display:block;border-radius:3px}.act{font-size:15px;font-weight:700;color:var(--blue)}.act::after{content:"Change"}[open]>summary .act::after{content:"Close"}
 #gallery button{flex-direction:column;gap:5px;padding:4px 4px 6px;border-color:var(--rule);font-size:13px;line-height:1.15;font-weight:600;justify-content:start}
-#gallery canvas{width:100%;aspect-ratio:3/2;border-radius:2px;display:block}#gallery [aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+#gallery canvas{width:100%;aspect-ratio:3/2;border-radius:2px;display:block}#gallery [aria-disabled=true]{opacity:1;color:var(--soft)}#gallery [aria-disabled=true] canvas{opacity:.35}#gallery .needs{font-size:12px;font-weight:400;line-height:1.25}
+#gallery [aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 /* The list of parts, under the preview */
 #parts{flex:none;max-height:38%;overflow-y:auto;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px;margin:0 -6px;padding:3px}
 #parts{background:linear-gradient(var(--wall) 40%,transparent) 0 0/100% 28px local no-repeat,linear-gradient(transparent,var(--wall) 60%) 0 100%/100% 28px local no-repeat,linear-gradient(#0004,transparent) 0 0/100% 8px no-repeat,linear-gradient(transparent,#0004) 0 100%/100% 8px no-repeat var(--wall)} /* a shadow where there is more to scroll to */

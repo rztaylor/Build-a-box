@@ -1,6 +1,7 @@
 // The project's automatic check: every script parses, and every part of a range
-// of sample boxes is a closed solid with a sensible volume. It also runs the check
-// of the list of parts, in check-parts.mjs. Run it with
+// of sample boxes is a closed solid with a sensible volume. It also runs the
+// checks of the list of parts, in check-parts.mjs, and of the rules that say whether
+// a box can be made, in check-rules.mjs. Run it with
 // `node scripts/check.mjs` after any change. It needs Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
@@ -9,6 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkParts } from './check-parts.mjs';
+import { checkRules } from './check-rules.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let failures = 0;
@@ -28,16 +30,17 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
+${text('maker/checks.js')}
 ${text('maker/presets.js')}
 ${text('maker/parts.js')}
 ${text('maker/bed.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -96,6 +99,28 @@ const samples = [
       ['largest box' + end, { lid, width: 400, depth: 400, height: 400, columns: 20, rows: 20 }],
     ];
   }),
+  // The lowest there may be, which check-rules.mjs holds the rules to. Under a lid the
+  // front wall is lower, so its pattern needs that much more height.
+  ...[0, 3].flatMap(lid => {
+    const end = `, ${lid ? 'lid' : 'no lid'}`;
+    return [
+      ...['plain', 'ribs'].map(style => [`lowest box, ${style} walls` + end, { lid, height: 12, walls: every(style) }]),
+      ...Object.keys(patterns.list).map(style => [`lowest box, ${style} walls` + end, { lid, height: 20.4 + lid, walls: every(style) }]),
+      ['lowest box, small deep pattern' + end, { lid, height: 18 + lid, walls: every('cubes'), pattern: { size: 4, line: 0.8, depth: 4, swap: true } }],
+      ['lowest box, small flat pattern' + end, { lid, height: 12 + lid, walls: every('basket'), pattern: { size: 4, line: 0.8, depth: 1, swap: false } }],
+      ['lowest box, faceplates' + end, { lid, height: 34.6, walls: every('plate') }],
+      ['lowest box, faceplate in front, ribs elsewhere, many sections' + end, { lid, ...MANY, height: 34.6, walls: SIDED }],
+      ['lowest box, many sections' + end, { lid, ...MANY, height: 12 }],
+      ['lowest box, raised front row' + end, { lid, ...MANY, height: 12, floor: 1, raise: 3 }],
+      ['lowest box, short dividers' + end, { lid, ...MANY, height: 12, dividerHeight: 1 }],
+      ['lowest and smallest box' + end, { lid, width: 50, depth: lid ? 30 : 20, height: 12, wall: lid ? 3 : 0.8, floor: 0.6 }],
+      ['lowest and largest box' + end, { lid, width: 400, depth: 400, height: 12, columns: 20, rows: 20 }],
+    ];
+  }),
+  ['lowest box, raised lid text', { lid: 3, height: 12, ...RAISED }],
+  ['lowest box, inset lid text', { lid: 3, height: 12, ...INSET }],
+  ['lowest box, thickest lid', { lid: 8, height: 13.6, floor: 0.6 }],
+  ...[0.1, 1].map(gap => [`lowest box, gap of ${gap} mm, lid`, { lid: 3, height: 12, gap }]),
   ['raised lid text', { lid: 3, ...RAISED }],
   ['inset lid text', { lid: 3, ...INSET }],
   ['raised lid text over a faceplate', { lid: 3, ...RAISED, ...MANY, walls: SIDED }],
@@ -134,6 +159,7 @@ function partsOf(changes) {
   return list;
 }
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
+report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 let parts = 0;
 for (const [name, changes] of samples) {
   const passed = [], faults = [];

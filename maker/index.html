@@ -58,6 +58,7 @@
     <h2>Lid</h2>
     <section>
       <div data-slot="lid"></div>
+      <p class="small" id="lidNeeds" hidden></p>
       <p class="small" data-when="lid">It slides in from the front and clicks shut. Pull the ridge on top to open it. <span data-when="frontPlate">It also holds in the front frame’s cap, so slide it off to change that faceplate.</span></p>
       <div data-slot="lidLook"></div>
       <p class="small" id="textNote" data-when="lidText"></p>
@@ -85,6 +86,7 @@
       <div data-slot="frame"></div>
     </section>
     <button id="everyWall">Use this style on every wall</button>
+    <p class="small" id="everyNeeds" hidden></p>
   </div>
   <div class="panel" role="tabpanel" id="panel-picture" aria-labelledby="tab-picture" hidden>
     <h2>Faceplate pictures</h2>
@@ -173,6 +175,7 @@
 <script src="patterns.js"></script>
 <script src="box.js"></script>
 <script src="settings.js"></script>
+<script src="checks.js"></script>
 <script src="presets.js"></script>
 <script src="parts.js"></script>
 <script src="bed.js"></script>

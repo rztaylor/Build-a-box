@@ -10,18 +10,20 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
-| `maker/settings.js` | Every setting described once, when each applies, and `boxFrom`, which turns settings into the box `makeBoxParts` takes | Touch the page |
+| `maker/settings.js` | Every setting described once, its limits, when each applies, and `boxFrom`, which turns settings into the box `makeBoxParts` takes | Touch the page |
+| `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
 | `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
-| `maker/app.js` | The maker's page: start screen, sections, checks, saved settings and designs, the worker, turning the view to suit a section, and STL files | Hold geometry, or describe a setting or a part |
+| `maker/app.js` | The maker's page: start screen, sections, showing what is wrong or cannot be chosen, saved settings and designs, the worker, turning the view to suit a section, and STL files | Hold geometry, describe a setting or a part, or decide what can be made |
 | `converter/app.js` | The converter's page | Hold geometry |
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
 | `gallery/flat.mjs` | Script that renders the designs as sample pictures, with Playwright | Run as part of a page |
 | `scripts/presets.mjs` | Script that draws the pictures of the ready-made boxes, with Playwright | Run as part of a page |
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
 Each source file opens with a comment that states its purpose. That comment is its boundary document.

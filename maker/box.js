@@ -22,6 +22,7 @@ function makeBoxParts(solid, patterns) {
   // edge makes up the rest of the frame's top. It sits between two rims, thin at
   // the bottom and leaning in by LEAN at the top.
   const RIM = 1.8, LEAN = 1.2, LID_SPRING = 1.2, LID_CLICK = 0.4, RIDGE_END = 10;
+  const BORDER = 3; // the smooth strip round a patterned wall
   function sizes(b, side = 'front') {
     const reach = b.frame - STRIP, { run } = onSide(b, side); // reach: how far the base layer goes behind the lip
     const lidded = b.lid > 0 && side === 'front', top = b.height - b.frame - b.gap;
@@ -30,8 +31,10 @@ function makeBoxParts(solid, patterns) {
       pictureWidth: run - 2 * b.frame - 2 * b.gap, pictureHeight: top - b.frame - b.gap,
       tongueWidth: run - 2 * STRIP - 2 * b.gap, tongueHeight: top - STRIP,
       left: STRIP + b.gap, bottom: STRIP, capAt: top, capHeight: b.frame - (lidded ? b.lid : 0),
+      patternHeight: b.height - (lidded ? b.lid : 0) - 2 * BORDER,
       sectionWidth: (b.width - 2 * b.wall - (b.columns - 1) * b.divider) / b.columns,
       sectionDepth: (b.depth - 2 * b.wall - (b.rows - 1) * b.divider) / b.rows,
+      sectionHeight: b.height - b.lid - b.floor, raisedHeight: b.height - b.lid - b.floor - b.raise, // above the floor, and above a raised front row
     };
   }
   // Where the lid is, and where its springs click, measured from the front.
@@ -66,9 +69,9 @@ function makeBoxParts(solid, patterns) {
         const count = floor((room - b.ribWidth) / b.ribPitch) + 1, used = (count - 1) * b.ribPitch + b.ribWidth;
         for (let i = 0; i < count; i++) { const u = from + (room - used) / 2 + i * b.ribPitch; add(u, -b.ribDepth, u + b.ribWidth, 0, top); }
       } else if (patterns.list[b.walls[s]]) {
-        const edge = 3, line = to => { const n = Math.ceil((to - 2 * edge) / cell); return Array.from({ length: n + 1 }, (_, i) => edge + (to - 2 * edge) * i / n); };
+        const line = to => { const n = Math.ceil((to - 2 * BORDER) / cell); return Array.from({ length: n + 1 }, (_, i) => BORDER + (to - 2 * BORDER) * i / n); };
         reliefs.push({
-          us: line(run), zs: line(top), depth: patterns.height(b.walls[s], b.pattern, run, top, edge),
+          us: line(run), zs: line(top), depth: patterns.height(b.walls[s], b.pattern, run, top, BORDER),
           local: ([x, y, h]) => [into(x, y)[0], h], world: (u, h, d) => [...turn(u, -d), h],
           covers: (p, q) => { const [a, c] = [into(...p), into(...q)]; return close(a[1], 0) && close(c[1], 0) && c[0] > a[0]; },
         });
