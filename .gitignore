@@ -1,0 +1,18 @@
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+.*.sw?
+*~
+
+# Installed packages. Playwright, used by the gallery scripts, is not part of this repository.
+node_modules/
+
+# Logs
+*.log
+
+# Per-machine settings
+.claude/settings.local.json

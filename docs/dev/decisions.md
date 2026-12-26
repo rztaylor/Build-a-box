@@ -1,0 +1,42 @@
+# Decisions
+
+Durable product and architecture decisions, newest first. Each says what was decided and why.
+
+## 2026-12-26: Redesign the page before adding features
+
+Sixteen features were chosen for the box maker, plus viewing each part on its own.
+Every one adds settings, so the maker's page is redesigned first: it starts with the size of the box and shows a setting only when it is relevant.
+Features are then placed once, in a layout made for them.
+
+Chosen: choice of lid pull, lid decoration, finger cutouts, lifting floor, push-up hole, uneven sections, removable dividers, lift-out tray, text faceplate, rounded corners and softer edges, recesses under the base, start from an item, size by section, shallower boxes, saved designs, printer bed check.
+
+Turned down for now: lift-off lid, hinged lid, matchbox sleeve, magnetic closure, scooped floors, sloped floors, fitted holders, secret compartment, window wall, stacking boxes, handles and wall mounting, single 3MF download, cutaway view with contents.
+
+## 2026-12-26: MIT licence
+
+The project is public and is licensed under MIT.
+
+## 2026-12-26: Pages run from the folder; Cloudflare Pages is possible later
+
+The pages are opened straight from the folder in a browser, with nothing to serve or install.
+They may be published to Cloudflare Pages in future. Until that is set up, nothing may be added that only works when served.
+
+## 2026-12-26: The faceplate gallery page is removed
+
+The page that showed the sixteen faceplate designs is no longer needed, nor is the script that rendered its preview images.
+The designs stay in `gallery/designs.mjs`, and some are kept in `images/` as sample pictures for the box maker.
+
+## 2026-12-26: Work is tracked on the Flashheart board
+
+Tickets live on the board under the key `BAB`. The repository keeps durable docs only.
+The to-do list that first held the plan was moved to the board and deleted.
+
+## Recorded from the existing code
+
+These were in place before this log began. They are written down so that a change to them is deliberate.
+
+- **Everything runs in the browser.** No server, account or upload, so a user's pictures stay private and the tools work offline.
+- **No build step and no dependencies.** The pages are plain files that open as they are.
+- **Colour comes from height.** Each filament sits one step above the last, so a multicolour faceplate prints on a printer with one filament, with a pause to change it.
+- **A part has one height at each point.** It can then always be printed without supports. The cost is that overhangs and sideways holes are not possible.
+- **Joins are tuned by one gap setting and a fit test.** Printers differ, so the user prints a small test before the whole box.
