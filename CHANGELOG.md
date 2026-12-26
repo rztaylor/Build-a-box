@@ -9,6 +9,17 @@ No version has been released yet, so everything is listed under Unreleased.
 
 - A README, this changelog, a decision log, a release policy and project facts for contributors.
 - The MIT licence.
+- A start screen in the box maker with eight ready-made boxes to begin from, and a button to carry on with your last box.
+- Designs can be saved by name in the browser or to a file, and opened again. Pictures are not saved with them yet.
+- Each part can be viewed on its own before downloading it.
+- A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
+
+### Changed
+
+- The box maker's page is rebuilt around a list of sections, the settings of the one you choose, and a preview that is always in view. Settings show only when they apply.
+- When a box can't be made, the reason appears beside the setting that caused it.
+- "Reset all settings" is replaced by picking a ready-made box. Filaments are kept, and have their own button to go back to the original ones.
+- Your last box still opens, and boxes with the same settings download exactly the same parts as before.
 
 ### Removed
 

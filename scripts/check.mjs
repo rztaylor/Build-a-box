@@ -1,0 +1,141 @@
+// The project's automatic check: every script parses, and every part of a range
+// of sample boxes is a closed solid with a sensible volume. Run it with
+// `node scripts/check.mjs` after any change. It needs Node and nothing else.
+//
+// The geometry is loaded the way the pages load it into their Web Worker: as the
+// text of its functions, out of reach of anything defined in this file.
+import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+let failures = 0;
+const report = (name, passed, faults) => {
+  console.log(`${faults.length ? 'FAIL' : 'pass'}  ${name}${passed.length ? ': ' + passed.join(', ') : ''}`);
+  for (const fault of faults) console.log(`      ${fault}`);
+  failures += faults.length;
+};
+
+// ---------- every script parses ----------
+const scripts = ['shared', 'maker', 'converter', 'gallery', 'scripts'].flatMap(folder => readdirSync(ROOT + folder).filter(f => /\.m?js$/.test(f)).map(f => `${folder}/${f}`));
+report(`syntax of ${scripts.length} scripts`, [], scripts.flatMap(file => {
+  const { status, stderr } = spawnSync(process.execPath, ['--check', ROOT + file], { encoding: 'utf8' });
+  return status ? [`${file} does not parse\n${stderr.trim()}`] : [];
+}));
+if (failures) process.exit(1);
+
+// ---------- the geometry ----------
+const text = file => readFileSync(ROOT + file, 'utf8');
+const { engine, patterns, boxParts, defaults, PRESETS, boxFrom } = new Function(`${text('shared/engine.js')}
+${text('maker/patterns.js')}
+${text('maker/box.js')}
+${text('maker/settings.js')}
+${text('maker/presets.js')}
+  const engine = makeEngine(), patterns = makePatterns();
+  const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
+  return { engine, patterns, defaults, PRESETS, boxFrom, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+
+// A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
+function bitmap(width, height, mm, at) {
+  const W = Math.round(width / mm), H = Math.round(height / mm), map = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) map[y * W + x] = at((x + 0.5) * mm, (y + 0.5) * mm);
+  return { map, W, H, mm };
+}
+// Stands in for lid text, which the page draws with the computer's fonts. It has
+// what letters have: a hole, a slanted stroke, a dot, and corners that only touch.
+const letters = bitmap(42, 12, 0.1, (x, y) => {
+  const ring = Math.abs(Math.hypot(x - 6, y - 6) - 4) < 1, slash = Math.abs(x - 16 - (y - 6) / 2) < 1 && y > 1 && y < 11;
+  const dot = Math.hypot(x - 24, y - 3) < 1.2, steps = x > 30 && x < 40 && y > 1 && y < 11 && (Math.floor((x - 30) / 2.5) + Math.floor((y - 1) / 2.5)) % 2 === 0;
+  return ring || slash || dot || steps ? 1 : 0;
+});
+// Stands in for a faceplate's picture: a disc with a hole, a hill and a stripe.
+function picture(width, height) {
+  const perMm = Math.min(10, 1800 / Math.max(width, height)), W = Math.round(width * perMm), H = Math.round(height * perMm), img = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, v = y / H, r = Math.hypot(x - W * 0.5, y - H * 0.4) / Math.min(W, H);
+    const colour = r < 0.1 ? INKS[2] : r < 0.25 ? INKS[1] : v > 0.8 + 0.1 * Math.sin(u * 9) ? INKS[3] : Math.abs(u - v) < 0.04 ? INKS[1] : INKS[0];
+    img.set([...[1, 3, 5].map(i => parseInt(colour.hex.slice(i, i + 2), 16)), 255], (y * W + x) * 4);
+  }
+  return { img, W, H };
+}
+const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id: 'f' + i, hex }));
+
+// ---------- the sample boxes ----------
+// Each sample is what it changes from a plain box with one open space, within the
+// limits the page allows. The ready-made boxes are worked out as the page does it.
+const every = style => ({ front: style, right: style, back: style, left: style });
+const PLAIN = {
+  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, text: null, letters: null,
+  columns: 1, rows: 1, divider: 2, raise: 0, dividerHeight: null,
+  pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
+  frame: 7, lip: 2, gap: 0.3, plate: 2, step: 1,
+};
+const RAISED = { text: { depth: 0.6 }, letters }, INSET = { text: { depth: -0.6 }, letters };
+const SIDED = { front: 'plate', right: 'ribs', back: 'ribs', left: 'ribs' }, MANY = { columns: 4, rows: 2 };
+const styles = ['plain', 'ribs', 'plate', ...Object.keys(patterns.list)];
+const samples = [
+  ...PRESETS.map(p => { const b = boxFrom({ ...defaults, ...p.set }); return [`ready-made: ${p.name}`, { ...b, letters: b.text && letters }]; }),
+  ...styles.flatMap(style => [0, 3].map(lid => [`${style} walls, ${lid ? 'lid' : 'no lid'}`, { walls: every(style), lid }])),
+  ...[0, 3].flatMap(lid => {
+    const end = lid ? ', lid' : ', no lid';
+    return [
+      ['many sections' + end, { lid, ...MANY }],
+      ['raised front row' + end, { lid, ...MANY, raise: 30 }],
+      ['short dividers' + end, { lid, ...MANY, dividerHeight: 50 }],
+      ['short dividers and a raised front row' + end, { lid, ...MANY, dividerHeight: 50, raise: 30 }],
+      ['faceplate in front, ribs elsewhere, many sections' + end, { lid, ...MANY, walls: SIDED }],
+      ['faceplates on two walls that meet' + end, { lid, walls: { ...every('plain'), front: 'plate', right: 'plate' } }],
+      ['faceplates on opposite walls, patterns between' + end, { lid, walls: { front: 'plate', back: 'plate', left: 'hexagons', right: 'waves' } }],
+      ['a different style on each wall' + end, { lid, ...MANY, walls: { front: 'plate', right: 'ribs', back: 'bricks', left: 'plain' } }],
+      ['pattern with raised and flat swapped' + end, { lid, walls: every('hexagons'), pattern: { ...PLAIN.pattern, swap: true } }],
+      ['smallest box' + end, { lid, width: 50, depth: lid ? 30 : 20, height: 40, wall: lid ? 3 : 0.8, floor: 0.6 }],
+      ['largest box' + end, { lid, width: 400, depth: 400, height: 400, columns: 20, rows: 20 }],
+    ];
+  }),
+  ['raised lid text', { lid: 3, ...RAISED }],
+  ['inset lid text', { lid: 3, ...INSET }],
+  ['raised lid text over a faceplate', { lid: 3, ...RAISED, ...MANY, walls: SIDED }],
+  ['thinnest lid', { lid: 2 }],
+  ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
+  ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
+];
+
+// ---------- checking them ----------
+const NAMES = { box: 'box', lid: 'lid', cap: 'cap', sideCap: 'side cap', frontCap: 'front cap', fitTest: 'fit test' };
+// What is wrong with a part, if anything. A solid cannot be empty, inside out or
+// bigger than the space it fits in.
+function wrongWith({ positions, open, forced = 0, volume }) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  positions.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
+  const around = high.reduce((product, h, i) => product * (h - low[i]), 1);
+  return [
+    open !== 0 && `open edges: ${open}`, forced !== 0 && `forced fills: ${forced}`,
+    !(volume > 0 && volume <= around * 1.0001) && `a volume of ${volume} mm³ in a space of ${around} mm³`,
+  ].filter(Boolean);
+}
+const plates = new Map(); // walls of the same size have the same faceplate, so each is made once
+function faceplate(b, side) { // as the page asks for it
+  const z = boxParts.sizes(b, side), { pictureWidth: width, pictureHeight: height, reach } = z;
+  const options = {
+    colours: 0, filaments: INKS, overrides: {}, order: [], keepDrawn: true, smoothing: 0.3, minimum: 0.8, speck: 0.6,
+    width, height, thickness: b.plate, step: b.step, side: reach, below: reach + b.gap,
+  }, key = JSON.stringify(options);
+  if (!plates.has(key)) plates.set(key, engine.convert({ ...picture(width, height), imageKey: key, options }));
+  return plates.get(key);
+}
+let parts = 0;
+for (const [name, changes] of samples) {
+  const b = { ...PLAIN, ...changes }, passed = [], faults = [];
+  try {
+    const made = Object.entries(boxParts.make(b)).map(([key, part]) => [NAMES[key] || key, part]);
+    for (const side of boxParts.sides) if (b.walls[side] === 'plate') made.push([`${side} faceplate`, faceplate(b, side)]);
+    for (const [part, mesh] of made) {
+      const wrong = wrongWith(mesh);
+      if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part);
+      parts++;
+    }
+  } catch (e) { faults.push(`could not be made: ${e.stack}`); }
+  report(name, passed, faults);
+}
+console.log(failures ? `\n${failures} failed, in ${samples.length} boxes with ${parts} parts.` : `\nAll ${parts} parts of ${samples.length} boxes are closed solids.`);
+process.exitCode = failures ? 1 : 0;

@@ -12,7 +12,7 @@ Everything runs in the browser. Your images and designs never leave your compute
 
 | Tool | Folder | What it does |
 |---|---|---|
-| Box maker | `maker/` | Designs the box, its lid, wall styles and faceplates, and saves each part as an STL file. |
+| Box maker | `maker/` | Starts you from a ready-made box, then designs the box, its lid, wall styles and faceplates, and saves each part as an STL file. |
 | Image to faceplate | `converter/` | Turns one image into a standalone layered plate, with optional magnet pockets. |
 
 ## Opening the tools
@@ -32,6 +32,16 @@ Then open <http://localhost:8123/maker/> or <http://localhost:8123/converter/>.
 
 The 3D preview needs a browser with WebGL 2. Without it, the STL files can still be downloaded.
 
+## Designing a box
+
+1. Pick the ready-made box closest to what you want.
+2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplate pictures. The preview changes as you do.
+3. Open Print and download to look at each part and save it.
+
+Your last box is kept in the browser. Save design keeps as many as you like, in the browser or as files. Pictures are not saved with a design, so keep the image files.
+
+![A pen holder open in the box maker, with the list of sections, the dimensions and the 3D preview](images/box-maker.png)
+
 ## Printing
 
 - Every part is saved the right way up to print without supports.
@@ -47,17 +57,19 @@ converter/   Image to faceplate page
 shared/      Code both pages use: the mesh engine and the 3D viewer
 gallery/     Faceplate designs drawn in filament colours, and the script that renders them
 images/      Sample pictures made from those designs, to load into the box maker
+scripts/     The check to run after a change, and the script that draws the ready-made boxes
 docs/dev/    Decision log and release policy
 ```
 
 ## Working on it
 
-There is no build step and the pages have no dependencies. To check that every script still parses:
+There is no build step and the pages have no dependencies. After any change, run the check. It needs [Node](https://nodejs.org) and nothing else:
 
 ```bash
-for f in maker/*.js shared/*.js converter/*.js gallery/*.mjs; do node --check "$f" || echo "FAILED $f"; done
+node scripts/check.mjs
 ```
 
+It confirms that every script parses, then builds the ready-made boxes and a range of sample boxes and reports whether each part is a closed solid.
 Then open each page and confirm it reports that it is ready.
 
 The sample pictures in `images/` are made from the designs in `gallery/designs.mjs` by `gallery/flat.mjs`.
@@ -66,6 +78,8 @@ It needs [Playwright](https://playwright.dev), which is not part of this reposit
 ```bash
 PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node gallery/flat.mjs
 ```
+
+The pictures of the ready-made boxes in `images/presets/` are drawn by `scripts/presets.mjs`, which needs Playwright in the same way but no network.
 
 More for contributors:
 
