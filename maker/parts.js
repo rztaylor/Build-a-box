@@ -1,0 +1,100 @@
+// The parts of a design, described once: what each is called, its printed size
+// and weight, its file, and how it is shown together, taken apart and alone. The
+// list on the page, the preview and the downloads all come from this. To give a
+// new part a place in all of them, add it to describeParts. Which view to show,
+// as parts come and go and sections are opened, is worked out here too. No page
+// code here, and no geometry: the meshes and the sizes of the box come from
+// makeBoxParts.
+//
+//   key       the part's name in the code, and the view that shows it alone
+//   name      what it is called on the page
+//   note      what else to know when printing it, if anything
+//   file      the name of its STL file, without the ending
+//   mesh      its triangles, as they print
+//   size      width, depth and height as it prints, in mm
+//   weight    at most how many grams of PLA one of it takes
+//   sections  the sections of the page in which it may stay on show alone. Other
+//             sections may change it too, but are better seen on the whole box
+//   stands    true if it prints standing as it is used, so that a view of the whole
+//             box suits it too
+//   wall      for a faceplate, the wall it goes on
+//   look      how the viewer should draw it: its colours by height, and so on
+//   at        where each copy sits in the finished box, and how far it lifts when
+//             the box is taken apart. Empty if it is not part of the box
+
+const printedSize = positions => {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  positions.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
+  return high.map((v, i) => v - low[i]);
+};
+const grams = volume => Math.round(volume / 1000 * 1.24);
+
+// `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
+// the faceplate of each wall that has one, `colours` those of the box and the lid,
+// and `sizes` is the one from makeBoxParts.
+function describeParts({ box, meshes, plates, colours, layer, sizes }) {
+  const sides = Object.keys(plates), list = [], high = box.height * 0.75;
+  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1);
+  const add = (key, name, file, mesh, { at = [], look = plain(colours.box), sections = [], stands = false, wall = null, note = '' } = {}) => list.push({
+    key, name, file, mesh, at, look, sections, stands, wall, size: printedSize(mesh.positions), weight: Math.max(1, grams(mesh.volume)),
+    note: [at.length > 1 && `Print ${at.length}`, note].filter(Boolean).join('. '),
+  });
+  // Which way each wall faces: the cosine and sine of its turn, and its left end.
+  const FACING = { front: [1, 0, 0, 0], right: [0, 1, 1, 0], back: [-1, 0, 1, 1], left: [0, -1, 0, 1] };
+  const inFrame = (side, up, lift) => { // stands in the frame of a wall, midway in its slot
+    const [c, s, right, far] = FACING[side], { left } = sizes(box, side), out = box.gap / 2;
+    return { spin: [c, s], shift: [c * left + s * out + right * box.width, up, c * out - s * left - far * box.depth], lift };
+  };
+
+  add('box', 'Box', 'box', meshes.box, {
+    sections: ['box', 'inside', 'walls'], stands: true, look: { ...plain(colours.box), body: [box.width, box.depth, box.height] },
+    at: [{ upright: true, shift: [0, 0, 0], lift: 0 }],
+  });
+  if (meshes.lid) {
+    const [x, y, z] = meshes.lid.at;
+    add('lid', 'Sliding lid', 'box-lid', meshes.lid, {
+      sections: ['lid'], look: { ...plain(colours.lid), mark: box.text && [box.lid + box.text.depth, box.text.depth > 0 ? 1.35 : 0.75] },
+      at: [{ upright: true, shift: [x, z, -y], lift: high * (meshes.frontCap ? 1.6 : 1.35) }],
+    });
+  }
+  for (const side of sides) {
+    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side), changes = levels.length - 1;
+    add(side, sides.length > 1 ? `${capital(side)} faceplate` : 'Faceplate', `${name}${sides.length > 1 ? '-' + side : ''}-faceplate`, mesh, {
+      sections: ['walls', 'picture'], wall: side, note: `${changes} filament change${changes === 1 ? '' : 's'}`,
+      look: { levels, layer, map, W, H, size: [z.tongueWidth, z.tongueHeight] }, at: [inFrame(side, z.bottom, high)],
+    });
+  }
+  const caps = [['cap', 'box-cap', ['front', 'back']], ['sideCap', 'box-side-cap', ['left', 'right']], ['frontCap', 'box-front-cap', ['front']]].filter(([key]) => meshes[key]);
+  for (const [key, file, pair] of caps) { // the front one is a part of its own under a lid
+    const on = pair.filter(side => sides.includes(side) && sizes(box, side).lidded === (key === 'frontCap'));
+    add(key, caps.length > 1 ? `${capital(on.join(' and '))} cap` : 'Cap', file, meshes[key], {
+      sections: ['walls'], note: key === 'frontCap' ? 'Goes under the lid' : '', at: on.map(side => inFrame(side, sizes(box, side).capAt, high * 1.35)),
+    });
+  }
+  if (meshes.fitTest) add('fitTest', 'Fit test', 'box-fit-test', meshes.fitTest);
+  return list;
+}
+
+// The views there are: the finished box, the box taken apart if it comes apart, and
+// each part alone, by its key.
+const viewsOf = list => ['together', ...list.some(p => p.at.some(place => place.lift)) ? ['apart'] : [], ...list.map(p => p.key)];
+// The sections that design the box. Opening one of these brings the box back, unless
+// the part shown alone belongs there. Any other section leaves the view as it is.
+const DESIGNING = ['box', 'inside', 'lid', 'walls', 'picture'];
+// Which view to show when `view` is wanted, always one that exists. `section` is the
+// section being opened, if one is, and `wall` the wall being picked to work on.
+function viewFor(list, view, { section, wall } = {}) {
+  const part = list.find(p => p.key === view);
+  if (!part) return viewsOf(list).includes(view) ? view : 'together';
+  if (wall && !part.stands) return part.wall && list.find(p => p.wall === wall)?.key || 'together';
+  return DESIGNING.includes(section) && !part.sections.includes(section) ? 'together' : view;
+}
+
+// What the viewer should show: 'together', 'apart' or one part by its key, lying
+// as it prints. Parts named in `hidden` are left out of the finished box.
+function partsToDraw(list, view, hidden = []) {
+  const alone = list.find(p => p.key === view), drawn = (p, place) => ({ ...p.look, positions: p.mesh.positions, ...place });
+  if (alone) return [drawn(alone, { upright: true, shift: [0, 0, 0] })];
+  return list.filter(p => !hidden.includes(p.key)).flatMap(p => p.at.map(({ lift, shift: [x, y, z], ...way }) =>
+    drawn(p, { ...way, shift: [x, y + (view === 'apart' ? lift : 0), z] })));
+}

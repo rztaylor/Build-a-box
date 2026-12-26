@@ -11,7 +11,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - The MIT licence.
 - A start screen in the box maker with eight ready-made boxes to begin from, and a button to carry on with your last box.
 - Designs can be saved by name in the browser or to a file, and opened again. Pictures are not saved with them yet.
-- Each part can be viewed on its own before downloading it.
+- A list of parts under the preview, in every section. Choose everything together, taken apart, or one part lying as it prints, with its size, weight and download.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed

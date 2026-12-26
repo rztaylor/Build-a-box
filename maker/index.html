@@ -118,11 +118,13 @@
   <div class="panel" role="tabpanel" id="panel-print" aria-labelledby="tab-print" hidden>
     <h2>Print and download</h2>
     <section>
-      <ul id="parts"></ul>
-      <p class="small">STL files, each already the right way up to print without supports. <span data-when="joins">Print the fit test first: it has a small piece of each join.</span></p>
+      <p>Each part in the list with the preview has its own download: an STL file, already the right way up to print without supports.</p>
+      <button class="main" id="toParts">Show the parts</button>
+      <p class="small" data-when="plates">A faceplate changes filament as it prints. Its changes are under Faceplate pictures, in Colours and print order.</p>
     </section>
     <section data-when="joins">
       <h3>Fit</h3>
+      <p>Print the fit test first. It has a small piece of each join.</p>
       <div data-slot="gap"></div>
       <p class="small">If the fit test is tight, make the gap bigger. If it rattles, make it smaller. Then download all the parts again.</p>
     </section>
@@ -153,7 +155,9 @@
   </div>
   <div class="stage">
     <canvas id="view" tabindex="0" aria-label="3D preview of the parts. Drag or use the arrow keys to turn it, scroll or use plus and minus to zoom."></canvas>
-    <div class="bar"><div class="seg" role="group" aria-label="What to show"><button data-show="together" aria-pressed="true">Together</button><button data-show="apart" aria-pressed="false">Taken apart</button></div><div class="bar"><button id="front">Front</button><button id="angle">Angled</button></div></div>
+    <div class="bar"><h2 id="partsTitle">Parts</h2><button id="partsToggle" aria-expanded="false" aria-controls="parts">Parts</button><div class="bar"><button id="front">Front</button><button id="angle">Angled</button></div></div>
+    <ul id="parts" aria-labelledby="partsTitle"></ul>
+    <p class="unseen" id="shown" role="status"></p>
     <div class="bar foot"><p id="status" role="status"></p><p class="small" id="facts"></p></div>
   </div>
 </main>
@@ -163,6 +167,8 @@
 <script src="box.js"></script>
 <script src="settings.js"></script>
 <script src="presets.js"></script>
+<script src="parts.js"></script>
+<script src="preview.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -36,11 +36,12 @@ The 3D preview needs a browser with WebGL 2. Without it, the STL files can still
 
 1. Pick the ready-made box closest to what you want.
 2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplate pictures. The preview changes as you do.
-3. Open Print and download to look at each part and save it.
+3. Pick a part in the list under the preview to see it on its own, the way it prints, with its size and weight. Download each part from the same list. On a narrow screen, the Parts button opens it.
+4. Read Print and download before you print: it has the fit test and the gap setting.
 
 Your last box is kept in the browser. Save design keeps as many as you like, in the browser or as files. Pictures are not saved with a design, so keep the image files.
 
-![A pen holder open in the box maker, with the list of sections, the dimensions and the 3D preview](images/box-maker.png)
+![A pen holder open in the box maker, with the list of sections, the dimensions, the 3D preview and the list of parts](images/box-maker.png)
 
 ## Printing
 

@@ -1,5 +1,6 @@
 // The project's automatic check: every script parses, and every part of a range
-// of sample boxes is a closed solid with a sensible volume. Run it with
+// of sample boxes is a closed solid with a sensible volume. It also runs the check
+// of the list of parts, in check-parts.mjs. Run it with
 // `node scripts/check.mjs` after any change. It needs Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
@@ -7,6 +8,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkParts } from './check-parts.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let failures = 0;
@@ -26,14 +28,15 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, PRESETS, boxFrom } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
 ${text('maker/presets.js')}
+${text('maker/parts.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, PRESETS, boxFrom, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -101,13 +104,10 @@ const samples = [
 ];
 
 // ---------- checking them ----------
-const NAMES = { box: 'box', lid: 'lid', cap: 'cap', sideCap: 'side cap', frontCap: 'front cap', fitTest: 'fit test' };
 // What is wrong with a part, if anything. A solid cannot be empty, inside out or
 // bigger than the space it fits in.
 function wrongWith({ positions, open, forced = 0, volume }) {
-  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  positions.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
-  const around = high.reduce((product, h, i) => product * (h - low[i]), 1);
+  const around = printedSize(positions).reduce((product, side) => product * side, 1);
   return [
     open !== 0 && `open edges: ${open}`, forced !== 0 && `forced fills: ${forced}`,
     !(volume > 0 && volume <= around * 1.0001) && `a volume of ${volume} mm³ in a space of ${around} mm³`,
@@ -123,19 +123,27 @@ function faceplate(b, side) { // as the page asks for it
   if (!plates.has(key)) plates.set(key, engine.convert({ ...picture(width, height), imageKey: key, options }));
   return plates.get(key);
 }
+// The parts of a sample, listed as the page lists them.
+const colours = { box: INKS[0].hex, lid: INKS[1].hex };
+function partsOf(changes) {
+  const box = { ...PLAIN, ...changes }, sides = boxParts.sides.filter(s => box.walls[s] === 'plate');
+  const plates = Object.fromEntries(sides.map(s => [s, { name: 'sample', mesh: faceplate(box, s) }]));
+  const meshes = boxParts.make(box), list = describeParts({ box, meshes, plates, colours, layer: 0.2, sizes: boxParts.sizes });
+  for (const key in meshes) if (!list.some(p => p.mesh === meshes[key])) throw new Error(`${key} is made but not listed`);
+  return list;
+}
+report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, partsOf, colours }));
 let parts = 0;
 for (const [name, changes] of samples) {
-  const b = { ...PLAIN, ...changes }, passed = [], faults = [];
+  const passed = [], faults = [];
   try {
-    const made = Object.entries(boxParts.make(b)).map(([key, part]) => [NAMES[key] || key, part]);
-    for (const side of boxParts.sides) if (b.walls[side] === 'plate') made.push([`${side} faceplate`, faceplate(b, side)]);
-    for (const [part, mesh] of made) {
+    for (const { name: part, mesh } of partsOf(changes)) {
       const wrong = wrongWith(mesh);
-      if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part);
+      if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part.toLowerCase());
       parts++;
     }
   } catch (e) { faults.push(`could not be made: ${e.stack}`); }
   report(name, passed, faults);
 }
-console.log(failures ? `\n${failures} failed, in ${samples.length} boxes with ${parts} parts.` : `\nAll ${parts} parts of ${samples.length} boxes are closed solids.`);
+console.log(failures ? `\n${failures} failed. Checked ${samples.length} boxes with ${parts} parts.` : `\nAll ${parts} parts of ${samples.length} boxes are closed solids.`);
 process.exitCode = failures ? 1 : 0;

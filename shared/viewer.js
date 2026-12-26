@@ -27,26 +27,26 @@ function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunF
     }
     void main() {
       vec3 n = normalize(cross(dFdx(q), dFdy(q)));
-      // The same directions as the part itself sees them, before it was turned.
+      // The same directions as the part itself sees them, before it was turned or stood up.
       vec3 own = vec3(spin.x * n.x - spin.y * n.z, n.y, spin.x * n.z + spin.y * n.x), ray = vec3(spin.x * sun.x - spin.y * sun.z, sun.y, spin.x * sun.z + spin.y * sun.x);
+      if (upright) { own = vec3(own.x, -own.z, own.y); ray = vec3(ray.x, -ray.z, ray.y); }
       float z = p.z - 0.02 * max(own.z, 0.0);
-      if (upright) z = 0.0;
       int ink = 0;
       for (int i = 0; i < count - 1; i++) if (z > tops[i]) ink = i + 1;
       float lit = 1.0;
-      if (own.z > 0.5 && ray.z > 0.05 && !upright) {
+      if (own.z > 0.5 && ray.z > 0.05 && size.x > 0.0) {
         for (int i = 1; i <= 28; i++) {
           float t = float(i) * 0.28;
           if (heightAt(p.xy + ray.xy * t) > p.z + ray.z * t + 0.05) { lit = 0.0; break; }
         }
       }
       // Fine ridges: extruded lines on top faces, layer lines on the sides.
-      float along = abs(upright ? n.y : own.z) > 0.5 ? (p.x + p.y) / 0.6 : p.z / layer;
+      float along = abs(own.z) > 0.5 ? (p.x + p.y) / 0.6 : p.z / layer;
       float ridge = sin(along * 6.28318) * clamp(1.0 - fwidth(along) * 2.0, 0.0, 1.0);
       float light = 0.52 + 0.52 * lit * max(dot(n, sun), 0.0) / 0.678 * 0.92 + ridge * 0.045;
       // It gets darker towards the bottom of each section.
       if (upright && p.x > 0.01 && p.x < body.x - 0.01 && p.y > 0.01 && p.y < body.y - 0.01) light *= 0.35 + 0.65 * exp((p.z - body.z) / 40.0);
-      if (upright && n.y > 0.5 && abs(p.z - mark.x) < 0.01) light *= mark.y;
+      if (upright && own.z > 0.5 && abs(p.z - mark.x) < 0.01) light *= mark.y;
       vec3 c = pow(inks[ink], vec3(2.2)) * light * light * 1.02;
       colour = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
     }`;
@@ -122,7 +122,8 @@ function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunF
 
   return {
     // Each part has positions, levels, a layer height and a shift. Those with a
-    // map of their levels also get shadows. `spin` is the cosine and sine of a turn
+    // map of their levels also get shadows. `upright` puts a part's height upwards,
+    // as it prints; without it, its height is towards you. `spin` is the cosine and sine of a turn
     // about the upright axis, made before the shift. `mark` is a height and how
     // much brighter to draw flat tops there, so that text stands out.
     show(list) {
