@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image to faceplate</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="bar"><h1>Image to faceplate</h1>
+      <div class="bar"><button id="front">Front</button><button id="angle">Angled</button></div></div>
+    <canvas id="view" tabindex="0" aria-label="3D preview of the print. Drag or use the arrow keys to turn it, scroll or use plus and minus to zoom."></canvas>
+    <div class="pair">
+      <figure><canvas id="source"></canvas><figcaption>Your image, cropped</figcaption></figure>
+      <figure><canvas id="flat"></canvas><figcaption>In your filaments</figcaption></figure>
+      <div class="facts"><p id="status" role="status"></p><p class="small" id="facts"></p></div>
+    </div>
+  </div>
+  <div class="side">
+    <section>
+      <div class="drop"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*"></label><p class="small" id="name">Showing a sample picture</p></div>
+      <div class="bar"><button class="main" id="stl">Download STL</button><button id="png">Download render</button></div>
+    </section>
+    <section>
+      <h2>Size and crop</h2>
+      <div class="size"><label>Width (mm)<input type="number" id="width" min="20" max="400" step="1"></label><label>Height (mm)<input type="number" id="height" min="20" max="400" step="1"></label></div>
+      <div id="crop"><canvas id="whole"></canvas><div id="box" tabindex="0" role="group" aria-label="Part of the image to print. Arrow keys move it, plus and minus resize it."><i data-corner="0,0"></i><i data-corner="1,0"></i><i data-corner="0,1"></i><i data-corner="1,1"></i></div></div>
+      <p class="small" id="cropped"></p>
+      <label class="row">Zoom<input type="range" id="zoom" min="1" max="8" step="0.01"></label>
+      <label class="row">Fit<select id="fit"><option value="fill">Crop to the plate</option><option value="whole">Show the whole image</option></select></label>
+      <label class="row" id="behindRow">Border colour<input type="color" id="behind"></label>
+      <button id="recrop">Reset the crop</button>
+    </section>
+    <section>
+      <h2>Colours</h2>
+      <label class="row">Number of colours<select id="colours"><option value="0">Fewest that work</option></select></label>
+      <ul id="matches"></ul>
+      <button id="rematch" hidden>Match automatically again</button>
+    </section>
+    <section>
+      <h2>Print order</h2>
+      <p class="small">Lowest first. Every printed layer is a single colour.</p>
+      <ol id="levels"></ol>
+      <button id="reorder" hidden>Use the automatic order</button>
+      <button id="copy">Copy filament changes</button>
+    </section>
+    <details><summary>My filaments</summary><div>
+      <p class="small">Untick any you've run out of. Set each colour to match your spool.</p>
+      <ul id="inks"></ul>
+      <div class="bar"><button id="add">Add a filament</button></div>
+    </div></details>
+    <details><summary>Detail</summary><div>
+      <label class="row">Smoothing (mm)<input type="number" id="smoothing" min="0" max="3" step="0.1"></label>
+      <label class="row">Thinnest detail (mm)<input type="number" id="minimum" min="0" max="3" step="0.1"></label>
+      <label class="row">Smallest spot (mm²)<input type="number" id="speck" min="0" max="50" step="0.1"></label>
+    </div></details>
+    <details><summary>Thickness and layers</summary><div>
+      <label class="row">Layer height (mm)<input type="number" id="layer" min="0.05" max="0.6" step="0.01"></label>
+      <label class="row">Plate thickness (mm)<input type="number" id="thickness" min="0.4" max="20" step="0.2"></label>
+      <label class="row">Height per colour (mm)<input type="number" id="step" min="0.1" max="5" step="0.2"></label>
+      <p class="small" id="snapped"></p>
+    </div></details>
+    <details><summary>Magnets</summary><div>
+      <label class="row">Pockets in the back<input type="checkbox" id="magnets"></label>
+      <label class="row">Diameter (mm)<input type="number" id="magnetWidth" min="1" max="50" step="0.1"></label>
+      <label class="row">Thickness (mm)<input type="number" id="magnetDepth" min="0.1" max="10" step="0.1"></label>
+      <label class="row">Centre to edge (mm)<input type="number" id="magnetInset" min="1" max="100" step="0.5"></label>
+      <p class="small">Pockets are 0.3 mm wider and 0.1 mm deeper than the magnet, as in pen-holder.scad.</p>
+    </div></details>
+    <button id="reset">Reset all settings</button>
+  </div>
+</main>
+<script src="../shared/engine.js"></script>
+<script src="../shared/viewer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

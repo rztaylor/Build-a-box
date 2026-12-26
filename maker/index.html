@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Box maker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="bar"><h1>Box maker</h1>
+      <div class="bar"><div class="seg" role="group" aria-label="What to show"><button data-show="together" aria-pressed="true">Together</button><button data-show="apart" aria-pressed="false">Taken apart</button><button data-show="plate" aria-pressed="false">Faceplate</button></div>
+      <button id="front">Front</button><button id="angle">Angled</button></div></div>
+    <canvas id="view" tabindex="0" aria-label="3D preview of the parts. Drag or use the arrow keys to turn it, scroll or use plus and minus to zoom."></canvas>
+    <div class="pair">
+      <figure data-when="plates"><canvas id="source"></canvas><figcaption>Your image, cropped</figcaption></figure>
+      <figure data-when="plates"><canvas id="flat"></canvas><figcaption>In your filaments</figcaption></figure>
+      <div class="facts"><p id="status" role="status"></p><p class="small" id="facts"></p></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="tabs" role="tablist" aria-label="Settings"><button role="tab" id="tab-box" data-tab="box" aria-controls="panel-box">Box</button><button role="tab" id="tab-inside" data-tab="inside" aria-controls="panel-inside">Inside</button><button role="tab" id="tab-walls" data-tab="walls" aria-controls="panel-walls">Walls</button><button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture">Picture</button><button role="tab" id="tab-colours" data-tab="colours" aria-controls="panel-colours">Colours</button><button role="tab" id="tab-print" data-tab="print" aria-controls="panel-print">Print</button></div>
+  <div class="panel" role="tabpanel" id="panel-box" aria-labelledby="tab-box" hidden>
+    <section>
+      <h2>Size</h2>
+      <label class="row">Measured on the<select id="sizeBy"><option value="outside">Outside</option><option value="inside">Inside</option></select></label>
+      <div class="size three"><label>Width (mm)<input type="number" id="width" min="50" max="400" step="1"></label><label>Depth (mm)<input type="number" id="depth" min="20" max="400" step="1"></label><label>Height (mm)<input type="number" id="height" min="40" max="400" step="1"></label></div>
+      <p class="small" id="boxNote"></p>
+      <label class="row">Outer walls (mm)<input type="number" id="wall" min="0.8" max="20" step="0.2"></label>
+      <label class="row">Floor (mm)<input type="number" id="floor" min="0.6" max="20" step="0.2"></label>
+      <label class="row">Colour of the box<select id="boxInk"></select></label>
+    </section>
+    <section>
+      <h2>Lid</h2>
+      <label class="row">Sliding lid<input type="checkbox" id="lid"></label>
+      <label class="row" data-when="lid">Lid thickness (mm)<input type="number" id="lidThickness" min="2" max="8" step="0.2"></label>
+      <label class="row" data-when="lid">Colour of the lid<select id="lidInk"></select></label>
+      <p class="small" data-when="lid">It slides in from the front and clicks shut. Pull the ridge on top to open it. <span data-when="frontPlate">It also holds in the front frame’s cap, so slide it off to change that faceplate.</span></p>
+    </section>
+    <section data-when="lid">
+      <h2>Text on the lid</h2>
+      <label>Text<textarea id="lidText" rows="3"></textarea></label>
+      <label class="row" data-when="lidText">Font<select id="lidFont"></select></label>
+      <label class="row" data-when="lidText">Bold<input type="checkbox" id="lidTextBold"></label>
+      <label class="row" data-when="lidText">Height of a capital letter (mm)<input type="number" id="lidTextSize" min="3" max="200" step="0.5"></label>
+      <label class="row" data-when="lidText">Style<select id="lidTextStyle"><option value="raised">Embossed</option><option value="inset">Inset</option></select></label>
+      <label class="row" data-when="lidText">Letter depth (mm)<input type="number" id="lidTextDepth" min="0.2" max="5" step="0.2"></label>
+      <p class="small" id="textNote" data-when="lidText"></p>
+    </section>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-inside" aria-labelledby="tab-inside" hidden>
+    <section>
+      <h2>Dividers</h2>
+      <label class="row">Divide the inside into sections<input type="checkbox" id="dividers"></label>
+      <div class="size" data-when="dividers"><label>Sections across<input type="number" id="columns" min="1" max="20" step="1"></label><label>Front to back<input type="number" id="rows" min="1" max="20" step="1"></label></div>
+      <p class="small" id="insideNote"></p>
+      <label class="row" data-when="dividers">Dividers as tall as the box<input type="checkbox" id="fullDividers"></label>
+      <label class="row" data-when="shortDividers">Divider height above the floor (mm)<input type="number" id="dividerHeight" min="1" max="400" step="1"></label>
+      <label class="row" data-when="dividers">Divider thickness (mm)<input type="number" id="divider" min="0.8" max="20" step="0.2"></label>
+      <label class="row" data-when="dividers">Raise the front row by (mm)<input type="number" id="raise" min="0" max="350" step="1"></label>
+      <p class="small" data-when="dividers">A raised front row is solid underneath, which uses more filament.</p>
+    </section>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-walls" aria-labelledby="tab-walls" hidden>
+    <section>
+      <h2>Walls</h2>
+      <div class="seg wide" role="group" aria-label="Which wall"><button data-wall="front">Front</button><button data-wall="back">Back</button><button data-wall="left">Left</button><button data-wall="right">Right</button></div>
+      <div id="gallery" role="group" aria-label="Style of this wall"></div>
+      <button id="everyWall">Use this on every wall</button>
+    </section>
+    <section data-when="pattern">
+      <h2>Pattern</h2>
+      <label class="row">Size of one repeat (mm)<input type="number" id="patternSize" min="4" max="80" step="0.5"></label>
+      <label class="row">Line width (mm)<input type="number" id="patternLine" min="0.8" max="20" step="0.1"></label>
+      <label class="row">How far it stands out (mm)<input type="number" id="patternDepth" min="0.2" max="4" step="0.1"></label>
+      <label class="row">Swap the raised and flat parts<input type="checkbox" id="patternSwap"></label>
+      <p class="small">Raised parts slope back to the wall, so the box still prints without supports.</p>
+    </section>
+    <section data-when="ribs">
+      <h2>Ribs</h2>
+      <label class="row">Rib width (mm)<input type="number" id="ribWidth" min="0.4" max="50" step="0.1"></label>
+      <label class="row">Rib depth (mm)<input type="number" id="ribDepth" min="0.2" max="10" step="0.1"></label>
+      <label class="row">Rib spacing, centre to centre (mm)<input type="number" id="ribPitch" min="0.8" max="100" step="0.1"></label>
+    </section>
+    <section data-when="plates">
+      <h2>Faceplate frame</h2>
+      <label class="row">Frame width (mm)<input type="number" id="frame" min="6" max="40" step="0.5"></label>
+      <label class="row">Frame lip thickness (mm)<input type="number" id="lip" min="0.8" max="10" step="0.2"></label>
+      <button data-go="picture">Choose the picture</button>
+    </section>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-picture" aria-labelledby="tab-picture" hidden>
+    <section data-when="noPlates"><p>No wall has a faceplate, so there is no picture to print.</p><button data-go="walls">Choose the walls</button></section>
+    <div class="which" data-when="manyPlates"><span class="small">Faceplate</span><div class="seg" role="group" aria-label="Which faceplate"><button data-plate="front">Front</button><button data-plate="back">Back</button><button data-plate="left">Left</button><button data-plate="right">Right</button></div></div>
+    <section data-when="plates">
+      <div class="drop"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*"></label><p class="small" id="name"></p></div>
+    </section>
+    <section data-when="plates">
+      <h2>Crop</h2>
+      <p class="small" id="opening"></p>
+      <div id="crop"><canvas id="whole"></canvas><div id="box" tabindex="0" role="group" aria-label="Part of the image to print. Arrow keys move it, plus and minus resize it."><i data-corner="0,0"></i><i data-corner="1,0"></i><i data-corner="0,1"></i><i data-corner="1,1"></i></div></div>
+      <p class="small" id="cropped"></p>
+      <label class="row">Zoom<input type="range" id="zoom" min="1" max="8" step="0.01"></label>
+      <label class="row">Fit<select id="fit"><option value="fill">Crop to the frame</option><option value="whole">Show the whole image</option></select></label>
+      <label class="row" id="behindRow">Border colour<input type="color" id="behind"></label>
+      <button id="recrop">Reset the crop</button>
+    </section>
+    <details data-when="plates"><summary>Detail</summary><div>
+      <label class="row">Smoothing (mm)<input type="number" id="smoothing" min="0" max="3" step="0.1"></label>
+      <label class="row">Thinnest detail (mm)<input type="number" id="minimum" min="0" max="3" step="0.1"></label>
+      <label class="row">Smallest spot (mm²)<input type="number" id="speck" min="0" max="50" step="0.1"></label>
+    </div></details>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-colours" aria-labelledby="tab-colours" hidden>
+    <div class="which" data-when="manyPlates"><span class="small">Faceplate</span><div class="seg" role="group" aria-label="Which faceplate"><button data-plate="front">Front</button><button data-plate="back">Back</button><button data-plate="left">Left</button><button data-plate="right">Right</button></div></div>
+    <section data-when="plates">
+      <h2>Colours</h2>
+      <label class="row">Number of colours<select id="colours"><option value="0">Fewest that work</option></select></label>
+      <ul id="matches"></ul>
+      <button id="rematch" hidden>Match automatically again</button>
+    </section>
+    <section data-when="plates">
+      <h2>Print order</h2>
+      <p class="small">Lowest first. Every printed layer is a single colour.</p>
+      <ol id="levels"></ol>
+      <button id="reorder" hidden>Use the automatic order</button>
+      <button id="copy">Copy filament changes</button>
+    </section>
+    <details id="filaments"><summary>My filaments</summary><div>
+      <p class="small">Untick any you've run out of. Set each colour to match your spool.</p>
+      <ul id="inks"></ul>
+      <div class="bar"><button id="add">Add a filament</button></div>
+    </div></details>
+    <details data-when="plates"><summary>Faceplate thickness and layers</summary><div>
+      <label class="row">Layer height (mm)<input type="number" id="layer" min="0.05" max="0.6" step="0.01"></label>
+      <label class="row">Base layer (mm)<input type="number" id="thickness" min="0.8" max="10" step="0.2"></label>
+      <label class="row">Height per colour (mm)<input type="number" id="step" min="0.1" max="5" step="0.2"></label>
+      <p class="small" id="snapped"></p>
+    </div></details>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-print" aria-labelledby="tab-print" hidden>
+    <section>
+      <h2>Download</h2>
+      <ul id="parts"></ul>
+      <p class="small">STL files, each already the right way up to print without supports. <span data-when="joins">Print the fit test first: it has a small piece of each join.</span></p>
+      <button id="png">Save this view as a picture</button>
+    </section>
+    <section data-when="joins">
+      <h2>Fit</h2>
+      <label class="row">Gap around moving parts (mm)<input type="number" id="gap" min="0.1" max="1" step="0.05"></label>
+      <p class="small">If the fit test is tight, make the gap bigger. If it rattles, make it smaller. Then download all the parts again.</p>
+    </section>
+    <section>
+      <h2>Start again</h2>
+      <button id="reset">Reset all settings</button>
+    </section>
+  </div>
+  </div>
+</main>
+<script src="../shared/engine.js"></script>
+<script src="../shared/viewer.js"></script>
+<script src="patterns.js"></script>
+<script src="box.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

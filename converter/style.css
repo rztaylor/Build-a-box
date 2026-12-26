@@ -1,0 +1,41 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17181a);--ink:light-dark(#1c1c1f,#f3f2ec);--soft:light-dark(#55595e,#b7bcc2);--wall:light-dark(#d5d8db,#2b2e32);--rule:light-dark(#cfd2d5,#44484d);--blue:light-dark(#1f55a5,#8db6f0);--on:light-dark(#fff,#17181a);--bad:light-dark(#a3261b,#ff9d8f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Avenir Next',Avenir,'Segoe UI',system-ui,sans-serif}
+h1,h2{margin:0;line-height:1.1;font-weight:800}h1{font-size:26px}h2{font-size:19px}p{margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:100vh}
+.stage{background:var(--wall);padding:20px clamp(16px,3vw,36px) 28px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#view{flex:1 1 320px;min-height:240px;width:100%;touch-action:none;cursor:grab;border-radius:4px}
+#view:active{cursor:grabbing}
+.pair{display:flex;gap:16px;flex-wrap:wrap}.pair figure{margin:0;max-width:45%}.pair canvas{max-width:100%;max-height:150px;display:block;border-radius:3px;background:#fff}figcaption,.small{font-size:14px;color:var(--soft)}
+.pair .facts{flex:1 1 180px;align-self:end}
+.side{padding:20px 22px 40px;display:grid;gap:26px;align-content:start}
+section{display:grid;gap:12px}
+.drop{border:2px dashed var(--soft);border-radius:6px;padding:18px;text-align:center;display:grid;gap:8px;justify-items:center}
+body.over .drop{border-color:var(--blue);background:var(--wall)}
+button,.file{font:inherit;font-weight:700;min-height:44px;padding:9px 16px;border:2px solid var(--ink);border-radius:5px;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}button:disabled{opacity:.45;cursor:default}
+button.plain{min-width:44px;justify-content:center;padding:6px 10px;border-color:var(--rule)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within,:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label.row,.row{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:12px;align-items:center}
+input[type=number],input[type=text],select{font:inherit;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--soft);border-radius:5px;background:var(--bg);color:inherit}
+input[type=range]{width:100%;min-height:32px;accent-color:var(--blue)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue)}
+input[type=color]{width:44px;height:44px;padding:2px;border:1px solid var(--soft);border-radius:5px;background:none}
+ul,ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sw{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px #8889;flex:none}
+.pick{display:grid;grid-template-columns:30px 48px minmax(0,1fr);gap:10px;align-items:center}
+.level{display:grid;grid-template-columns:30px minmax(0,1fr) 44px 44px;gap:10px;align-items:center}
+.ink{display:grid;grid-template-columns:22px 44px minmax(0,1fr) 44px;gap:10px;align-items:center}
+details{border-top:1px solid var(--rule);padding-top:14px}summary{cursor:pointer;font-weight:800;font-size:19px;min-height:32px}details>div{display:grid;gap:12px;padding-top:12px}
+.size{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#crop{position:relative;overflow:hidden;justify-self:center;line-height:0;border-radius:3px;background:var(--wall)}
+#whole{display:block;max-width:100%;max-height:340px}
+#box{position:absolute;box-shadow:0 0 0 2px #fff,0 0 0 3px #000,0 0 0 2000px #000a;cursor:move;touch-action:none}
+#box:focus-visible{outline:none}#box:focus-visible i::after{background:var(--blue)}
+#box i{position:absolute;width:32px;height:32px;touch-action:none}
+#box i::after{content:"";position:absolute;inset:9px;background:#fff;border:2px solid #000;border-radius:50%}
+#box i[data-corner^="0"]{left:-6px}#box i[data-corner^="1"]{right:-6px}#box i[data-corner$=",0"]{top:-6px}#box i[data-corner$=",1"]{bottom:-6px}
+#box i[data-corner="0,0"],#box i[data-corner="1,1"]{cursor:nwse-resize}#box i[data-corner="1,0"],#box i[data-corner="0,1"]{cursor:nesw-resize}
+#status{min-height:1.45em}.bad{color:var(--bad);font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}.stage{position:static;height:auto}#view{flex:none;height:62vw}}

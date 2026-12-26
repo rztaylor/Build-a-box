@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pen holder faceplates</title>
+<meta name="claude:search" content="A gallery of sixteen faceplate designs for a 3D printed pen holder, grouped by theme: Japanese woodcut, stationery, pop art, film posters, video games and wildcards. Pick a design to see it on the holder, and shortlist favourites to copy as text. Bold flat art in seven filament colours, shown as layered relief.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17181a);--ink:light-dark(#1c1c1f,#f3f2ec);--soft:light-dark(#55595e,#b7bcc2);--wall:light-dark(#c6cacf,#34373b);--rule:light-dark(#d9dbdd,#3a3d41);--blue:light-dark(#1f55a5,#8db6f0);--on:light-dark(#fff,#17181a);--desk:#754a2b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Zen Kaku Gothic New',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Dela Gothic One',Impact,sans-serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:18px}
+p{margin:0}img{display:block;width:100%;height:auto}
+button{font:inherit;font-weight:700;line-height:1.2;min-height:44px;padding:8px 16px;border:2px solid var(--ink);border-radius:4px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+header{background:linear-gradient(var(--wall) calc(100% - 64px),var(--desk) 0)}
+header .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:end;padding-top:clamp(20px,3vw,36px)}
+.say{display:grid;gap:14px;padding-bottom:96px;align-self:end}
+.say .now{border-top:2px solid;padding-top:14px;display:grid;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.stage{padding-bottom:26px}
+.stage svg{display:block;width:92%;margin:auto}
+.stage img{border-radius:2px;box-shadow:0 14px 18px -6px #0008}
+section{padding-block:clamp(28px,4vw,48px) 0}
+section h2{padding-bottom:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px 24px}
+@media(min-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.three article:first-child{grid-column:span 2}}
+@media(min-width:1000px){.three{grid-template-columns:repeat(3,minmax(0,1fr))}.three article:first-child{grid-column:auto}}
+article{display:flex;flex-direction:column;gap:10px}
+article .show{padding:0;border:0;border-radius:2px;display:block;width:100%}
+article .show img{border-radius:2px;box-shadow:0 2px 8px #0005}
+article .show[aria-current=true]{outline:4px solid var(--blue);outline-offset:3px}
+article p{color:var(--soft)}
+.inks{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;list-style:none;margin:0;padding:0}
+.inks li{display:flex;align-items:center;gap:6px}
+.inks i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px #8889}
+article .pick{align-self:start;margin-top:auto}
+footer{position:sticky;bottom:0;margin-top:48px;background:var(--bg);border-top:2px solid var(--ink)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding-block:12px}
+#picked{flex:1 1 240px}
+@media(max-width:640px){header .wrap{grid-template-columns:minmax(0,1fr);gap:20px}.say{padding-bottom:0}.stage{order:2}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="say">
+    <h1>Pen holder faceplates</h1>
+    <p>Sixteen ideas using only blue, green, white, black, silver, grey and brown filament. Each new colour sits one step higher than the last, so it prints on a single-filament printer.</p>
+    <div class="now" aria-live="polite"><h3 id="name"></h3><p id="note"></p><ul class="inks" id="inks"></ul></div>
+    <div class="row"><button id="prev">Previous</button><button id="next">Next</button></div>
+  </div>
+  <div class="stage">
+    <svg viewBox="0 0 150 46" aria-hidden="true">
+      <g transform="rotate(-5 20 46)"><path d="M14 14 18 2l4 12z" fill="#754a2b"/><path d="M16.700 6 18 2l1.300 4z" fill="#1c1c1f"/><path d="M14 14h8v36h-8z" fill="#1f55a5"/><path d="M16.700 14h2.600v36h-2.600z" fill="#3a72c6"/></g>
+      <g transform="rotate(4 44 46)"><path d="M40 16h8v34h-8z" fill="#1c1c1f"/><path d="M40.500 9h7v7h-7z" fill="#b7bcc2"/><path d="M41.500 5h5v4h-5z" fill="#1c1c1f"/><path d="M46 17h1.500v18h-1.500z" fill="#b7bcc2"/></g>
+      <path d="M62 6h11v44H62z" fill="#f3f2ec"/><path d="M62 10h5M62 14h3.500M62 18h5M62 22h3.500M62 26h5M62 30h3.500M62 34h5M62 38h3.500M62 42h5" stroke="#1c1c1f" stroke-width=".8"/>
+      <g transform="rotate(-3 92 46)"><path d="M89 22h6v28h-6z" fill="#754a2b"/><path d="M88.500 14h7v8h-7z" fill="#b7bcc2"/><path d="M88.500 14c-1-6 2-8 3.500-13 1.500 5 4.500 7 3.500 13z" fill="#1c1c1f"/></g>
+      <g transform="rotate(6 116 46)"><path d="M112 12h8v38h-8z" fill="#2f8049"/><path d="M112 12c0-4 8-4 8 0z" fill="#1c1c1f"/><path d="M118 13h1.500v16H118z" fill="#f3f2ec"/></g>
+      <g transform="rotate(9 134 46)"><path d="m130.500 18 3.500-11 3.500 11z" fill="#754a2b"/><path d="M130.500 18h7v32h-7z" fill="#f3f2ec"/><path d="M132.900 18h2.200v32h-2.200z" fill="#747a80"/></g>
+    </svg>
+    <img id="plate" width="1200" height="750" alt="">
+  </div>
+</div></header>
+<main class="wrap" id="themes"></main>
+<footer><div class="wrap"><p id="picked"></p><div class="row"><button id="clear">Clear</button><button id="copy" class="main">Copy shortlist</button></div></div></footer>
+<script src="designs.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const HEX = { blue: '#1f55a5', green: '#2f8049', white: '#f3f2ec', black: '#1c1c1f', silver: '#b7bcc2', grey: '#747a80', brown: '#754a2b' };
+const src = d => `plates/${d.id}.webp`;
+const changes = d => d.colours.length === 2 ? '1 filament change' : `${d.colours.length - 1} filament changes`;
+const inks = d => d.colours.map(c => `<li><i style="background:${HEX[c]}"></i>${c}</li>`).join('') + `<li>${changes(d)}</li>`;
+const KEY = 'faceplate-shortlist';
+let picks = [], now = 0;
+try { picks = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+picks = picks.filter(id => DESIGNS.some(d => d.id === id));
+
+$('themes').innerHTML = [...new Set(DESIGNS.map(d => d.theme))].map(theme => `<section><h2>${theme}</h2><div class="grid${DESIGNS.filter(d => d.theme === theme).length === 3 ? ' three' : ''}">${
+  DESIGNS.filter(d => d.theme === theme).map(d => `<article>
+    <button class="show" data-show="${d.id}" aria-label="Show ${d.name} on the holder"><img src="${src(d)}" width="1200" height="750" alt="${d.name}. ${d.note}"></button>
+    <h3>${d.name}</h3><p>${d.note}</p><ul class="inks" aria-label="Colours, lowest first">${inks(d)}</ul>
+    <button class="pick" data-pick="${d.id}">Shortlist</button></article>`).join('')}</div></section>`).join('');
+
+const show = i => {
+  now = (i + DESIGNS.length) % DESIGNS.length;
+  const d = DESIGNS[now];
+  $('plate').src = src(d); $('plate').alt = `${d.name} on the pen holder`;
+  $('name').textContent = d.name; $('note').textContent = d.note; $('inks').innerHTML = inks(d);
+  document.querySelectorAll('[data-show]').forEach(b => b.setAttribute('aria-current', b.dataset.show === d.id));
+};
+const names = () => DESIGNS.filter(d => picks.includes(d.id)).map(d => d.name);
+const mark = () => {
+  document.querySelectorAll('[data-pick]').forEach(b => {
+    const on = picks.includes(b.dataset.pick);
+    b.setAttribute('aria-pressed', on); b.textContent = on ? 'Shortlisted' : 'Shortlist';
+  });
+  $('picked').textContent = picks.length ? names().join(', ') : 'Shortlist the ones you like, then copy the list into the chat.';
+  $('copy').hidden = $('clear').hidden = !picks.length;
+  try { localStorage.setItem(KEY, JSON.stringify(picks)); } catch {}
+};
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-show]'), p = e.target.closest('[data-pick]');
+  if (s) {
+    show(DESIGNS.findIndex(d => d.id === s.dataset.show));
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  }
+  if (p) { const id = p.dataset.pick; picks = picks.includes(id) ? picks.filter(x => x !== id) : [...picks, id]; mark(); }
+});
+$('prev').onclick = () => show(now - 1);
+$('next').onclick = () => show(now + 1);
+$('clear').onclick = () => { picks = []; mark(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText('Faceplates I like: ' + names().join(', ')); $('copy').textContent = 'Copied'; }
+  catch { $('copy').textContent = 'Select the names to copy'; }
+  setTimeout(() => { $('copy').textContent = 'Copy shortlist'; }, 2000);
+};
+show(0); mark();
+}
+</script>
+</body>
+</html>
