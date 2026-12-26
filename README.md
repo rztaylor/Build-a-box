@@ -47,17 +47,19 @@ converter/   Image to faceplate page
 shared/      Code both pages use: the mesh engine and the 3D viewer
 gallery/     Faceplate designs drawn in filament colours, and the script that renders them
 images/      Sample pictures made from those designs, to load into the box maker
+scripts/     The check to run after a change
 docs/dev/    Decision log and release policy
 ```
 
 ## Working on it
 
-There is no build step and the pages have no dependencies. To check that every script still parses:
+There is no build step and the pages have no dependencies. After any change, run the check. It needs [Node](https://nodejs.org) and nothing else:
 
 ```bash
-for f in maker/*.js shared/*.js converter/*.js gallery/*.mjs; do node --check "$f" || echo "FAILED $f"; done
+node scripts/check.mjs
 ```
 
+It confirms that every script parses, then builds a range of sample boxes and reports whether each part is a closed solid.
 Then open each page and confirm it reports that it is ready.
 
 The sample pictures in `images/` are made from the designs in `gallery/designs.mjs` by `gallery/flat.mjs`.

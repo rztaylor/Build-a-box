@@ -14,6 +14,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `converter/app.js` | The converter's page | Hold geometry |
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
 | `gallery/flat.mjs` | Script that renders the designs as sample pictures, with Playwright | Run as part of a page |
+| `scripts/check.mjs` | The automatic check: sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
 Each source file opens with a comment that states its purpose. That comment is its boundary document.

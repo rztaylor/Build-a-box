@@ -19,7 +19,7 @@ The plan agreed on 2026-12-26 is on the board as six workstreams. Order comes fr
 | `lid-decoration` | Patterns and pictures on the lid |
 | `rounded-corners-and-softer-edges` | Bevelled edges and rounded outside corners |
 
-The automatic part check (BAB-2) is outside the workstreams; geometry tickets wait for it.
+The automatic part check (BAB-2, `scripts/check.mjs`) is outside the workstreams; geometry tickets wait for it and add their samples to it.
 
 ## Implementation plans
 

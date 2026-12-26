@@ -9,6 +9,7 @@ No version has been released yet, so everything is listed under Unreleased.
 
 - A README, this changelog, a decision log, a release policy and project facts for contributors.
 - The MIT licence.
+- A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Removed
 

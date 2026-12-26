@@ -1,14 +1,18 @@
 # Testing facts
 
-There are no automated tests yet. An automatic check that every part is a closed solid is planned (ticket BAB-2).
+One automatic check covers the scripts and the box geometry. The pages themselves are checked by opening them.
 
 ## Checks to run before handing off
 
-1. Every script parses:
+1. Run the check. It needs Node, no packages and no browser, and takes about ten seconds:
 
    ```bash
-   for f in maker/*.js shared/*.js converter/*.js gallery/*.mjs; do node --check "$f" || echo "FAILED $f"; done
+   node scripts/check.mjs
    ```
+
+   - It confirms that every script parses, then builds the sample boxes and reports each part. It exits with 1 if anything fails.
+   - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
+   - It does not check that a part prints without supports, or that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
 
@@ -21,10 +25,12 @@ There are no automated tests yet. An automatic check that every part is a closed
 
    `.claude/launch.json` holds the same server as the `pages` configuration, for previewing in the Claude desktop app.
 
-3. For a geometry change, try the settings it touches at their limits and in combination: with and without a lid, each wall style, one section and many. A part with gaps disables its download and the page says so.
+3. For a geometry change, add a sample to `scripts/check.mjs` for each new part, style or join, at its limits. Then try the settings it touches at their limits and in combination on the page: with and without a lid, each wall style, one section and many. A part with gaps disables its download and the page says so.
 
 ## Boundaries
 
 - The engine and the box geometry are plain functions with no page code, so they can be loaded and tested in Node.
+- The samples use a made-up bitmap for lid text and a made-up picture for faceplates, since the page draws the real ones on a canvas.
+- The converter's own page settings, magnet pockets included, are not covered by the check.
 - `gallery/flat.mjs` needs Playwright and network access for Google Fonts. It is not part of the routine checks.
 - Saved settings can hide a fault. Use "Reset all settings" or a private window when checking defaults.
