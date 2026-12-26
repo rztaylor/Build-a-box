@@ -2,6 +2,22 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-26: The maker is a list of sections, one pane of settings and the preview
+
+The old page had everything a box needs, but showed it all at once.
+The editor now has a list of sections, one pane with the settings of the chosen section, and the 3D preview, which is always in view.
+Design tasks such as filaments, loading and saving sit in the same list, under "Settings".
+
+The page opens on a set of ready-made boxes, so that most people start close to what they want and change little.
+Choosing one keeps the person's filaments, and the last box they worked on can be brought back.
+
+Three earlier ideas that began with the kind of box and its size were turned down: they said little about how editing would feel or where the live preview would be.
+
+## 2026-12-26: Each setting is described once
+
+`maker/settings.js` lists every setting with its label, limits, starting value, place and when it applies, and the page builds its controls from that.
+Before, a setting was spread over the page, the defaults and the rules for hiding, which would not have held up with sixteen more features.
+
 ## 2026-12-26: Redesign the page before adding features
 
 Sixteen features were chosen for the box maker, plus viewing each part on its own.

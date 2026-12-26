@@ -10,7 +10,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    node scripts/check.mjs
    ```
 
-   - It confirms that every script parses, then builds the sample boxes and reports each part. It exits with 1 if anything fails.
+   - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
    - It does not check that a part prints without supports, or that parts fit each other.
 
@@ -20,7 +20,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    python3 -m http.server 8123 --bind 127.0.0.1
    ```
 
-   - `/maker/` reports "Ready to print" and lists its parts with their downloads enabled.
+   - `/maker/` opens on the start screen. Picking a box reports "Ready to print" and Print and download lists its parts with their downloads enabled.
    - `/converter/` reports "Ready" with its number of filament changes.
 
    `.claude/launch.json` holds the same server as the `pages` configuration, for previewing in the Claude desktop app.
@@ -33,4 +33,5 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 - The samples use a made-up bitmap for lid text and a made-up picture for faceplates, since the page draws the real ones on a canvas.
 - The converter's own page settings, magnet pockets included, are not covered by the check.
 - `gallery/flat.mjs` needs Playwright and network access for Google Fonts. It is not part of the routine checks.
-- Saved settings can hide a fault. Use "Reset all settings" or a private window when checking defaults.
+- Saved settings can hide a fault. Pick a ready-made box or use a private window when checking defaults.
+- `scripts/presets.mjs` needs Playwright but no network. Run it when a ready-made box or the look of the preview changes.

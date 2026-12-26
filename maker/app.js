@@ -2,39 +2,45 @@
 // worker, and shows and saves the result. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
-const STORE = 'pen-holder-maker';
-const DEFAULTS = {
-  smoothing: 0.3, minimum: 0.8, speck: 0.6,
-  layer: 0.2, thickness: 2, step: 1,
-  sizeBy: 'outside', width: 160, depth: 80, height: 100, boxInk: 'f5', wall: 4, floor: 4,
-  dividers: true, columns: 4, rows: 2, divider: 2, fullDividers: true, dividerHeight: 50, raise: 0,
-  lid: false, lidThickness: 3, lidInk: '', // no lid colour means the same as the box
-  lidText: '', lidFont: 'sans-serif', lidTextSize: 10, lidTextBold: true, lidTextStyle: 'raised', lidTextDepth: 0.6,
-  walls: { front: 'plate', back: 'ribs', left: 'ribs', right: 'ribs' },
-  patternSize: 12, patternLine: 1.6, patternDepth: 1.2, patternSwap: false,
-  ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
-  frame: 7, lip: 2, gap: 0.3,
-  inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
-    .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
-};
+const STORE = 'pen-holder-maker', SHELF = 'box-maker-designs', BEFORE = 'box-maker-before';
+const stored = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+const DEFAULTS = { ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, s.initial])), ...OTHER };
 const copy = v => JSON.parse(JSON.stringify(v));
 let set = copy(DEFAULTS);
-try {
-  const { ribs, ...kept } = JSON.parse(localStorage.getItem(STORE)) || {};
+{
+  const { ribs, name, ...kept } = stored(STORE) || {};
+  $('designName').value = name || '';
   set = { ...set, ...kept };
   if (ribs === false && !kept.walls) set.walls = { front: 'plate', back: 'plain', left: 'plain', right: 'plain' }; // from before walls had styles
-} catch {}
+}
 // Each wall with a faceplate has its own picture, crop and colours.
-const PER_IMAGE = { colours: 0, zoom: 1, panX: 0.5, panY: 0.5 }, PER_FACE = { ...PER_IMAGE, fit: 'fill', behind: '#ffffff' };
+const { fit, behind, ...PER_PICTURE } = Object.fromEntries(SETTINGS.filter(s => s.each).map(s => [s.name, s.initial]));
+const PER_IMAGE = { ...PER_PICTURE, panX: 0.5, panY: 0.5 }, PER_FACE = { ...PER_IMAGE, fit, behind };
 const { list: PATTERNS, height: patternHeight } = makePatterns();
 const { sizes: measures, lidRoom, onSide, sides: SIDES } = makeBoxParts();
 const faces = Object.fromEntries(SIDES.map(s => [s, { ...PER_FACE, fit: set.fit || 'fill', behind: set.behind || '#ffffff', picture: null, name: '', label: '', id: 0, overrides: {}, order: [], key: '', out: null, result: null }]));
 for (const k in PER_FACE) if (!['fit', 'behind'].includes(k)) delete set[k];
-let showing = 'together', tab = 'box', wall = 'front', side = 'front', pictures = 0, made = null, pending = null;
+let showing = 'together', partShown = '', tab = 'box', wall = 'front', side = 'front', pictures = 0, made = null, pending = null;
 const plated = (walls = set.walls) => SIDES.filter(s => walls[s] === 'plate');
 const face = () => faces[side];
 
-const viewer = makeViewer($('view'), { sunFollows: true });
+// ---------- the controls ----------
+// Each one is a label holding its control, whose id is the setting's name.
+for (const s of SETTINGS) {
+  const row = document.createElement('label'), tag = { choice: 'select', text: 'textarea' }[s.type] || 'input', control = document.createElement(tag), place = document.querySelector(`[data-slot=${s.slot}]`);
+  row.append(s.label, control); control.id = s.name;
+  if (tag === 'input') control.type = { switch: 'checkbox', colour: 'color' }[s.type] || s.type;
+  if (tag === 'textarea') { control.rows = 2; control.placeholder = s.hint; }
+  if (s.type === 'switch') control.setAttribute('role', 'switch');
+  for (const k of ['min', 'max', 'step']) if (k in s) control[k] = s[k];
+  for (const [value, text] of s.options || []) control.add(new Option(text, value));
+  if (s.type !== 'text' && !place.classList.contains('size')) row.className = 'row';
+  if (s.when) row.dataset.when = s.when;
+  place.append(row);
+}
+
+const viewer = makeViewer($('view'), { sunFollows: true, glide: true });
 const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : ''; };
 if (!viewer) say('This browser cannot show the 3D preview, but the STL still works.', true);
 
@@ -53,25 +59,17 @@ let busy = false, again = false, timer = 0;
 worker.onmessage = ({ data }) => {
   busy = false;
   if (again) { again = false; run(); return; }
+  if (wrong) return; // the settings have since become impossible
   if (data.error) { say('Those parts could not be made: ' + data.error, true); return; }
   finish(data);
 };
 worker.onerror = e => { busy = false; say('Those parts could not be made: ' + e.message, true); };
 
-const onLayer = (v, least = 1) => Math.round(Math.max(least, Math.round(v / set.layer)) * set.layer * 1000) / 1000;
+const onLayer = (v, least) => wholeLayers(set, v, least);
 const inkOf = id => set.inks.find(f => f.id === id);
 const number = v => String(Math.round(v * 100) / 100);
 
-// Everything about the box in one object, with the plate and lid on whole layers.
-const uses = test => SIDES.some(s => test(set.walls[s]));
-// Its size is always the outside of its walls, whichever way it was typed in.
-const lidOf = () => set.lid ? onLayer(set.lidThickness) : 0;
-const around = () => ({ width: 2 * set.wall, depth: 2 * set.wall, height: set.floor + lidOf() }); // outside less inside
-const outside = () => Object.fromEntries(Object.entries(around()).map(([k, v]) => [k, Math.round((set[k] + (set.sizeBy === 'inside' ? v : 0)) * 1000) / 1000]));
-const boxOf = () => ({ ...outside(), ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
-  walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
-  columns: set.dividers ? set.columns : 1, rows: set.dividers ? set.rows : 1, raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
-  lid: lidOf(), text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: onLayer(set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null, plate: onLayer(set.thickness, 2), step: onLayer(set.step) });
+const around = () => allowance(set), boxOf = () => boxFrom(set);
 const opening = (s = side) => { const z = measures(boxOf(), s); return { width: z.pictureWidth, height: z.pictureHeight }; };
 
 function frame(s) { // a wall's image as it sits in the frame, 10 pixels per mm
@@ -84,8 +82,6 @@ function frame(s) { // a wall's image as it sits in the frame, 10 pixels per mm
   g.imageSmoothingEnabled = !(scale >= 4 && w <= 256); // keep pixel art crisp
   g.imageSmoothingQuality = 'high';
   g.drawImage(picture, (W - w * scale) * f.panX, (H - h * scale) * f.panY, w * scale, h * scale);
-  f.source = Object.assign(document.createElement('canvas'), { width: W / 2, height: H / 2 });
-  f.source.getContext('2d').drawImage(c, 0, 0, W / 2, H / 2);
   return { img: g.getImageData(0, 0, W, H).data, W, H };
 }
 // ---------- text on the lid ----------
@@ -140,7 +136,7 @@ function drawPicture() {
 }
 function drawBox() {
   const crop = face().fit === 'fill', box = $('box');
-  box.hidden = !crop; $('zoom').closest('label').hidden = $('recrop').hidden = !crop; $('behindRow').hidden = crop;
+  box.hidden = !crop; $('zoom').closest('label').hidden = $('recrop').hidden = !crop; $('behind').closest('label').hidden = crop;
   if (!face().picture || !(ratio() > 0 && ratio() < Infinity)) return;
   const b = cropBox(), pc = (v, of) => 100 * v / of + '%';
   Object.assign(box.style, { left: pc(b.x, face().picture.width), top: pc(b.y, face().picture.height), width: pc(b.w, face().picture.width), height: pc(b.h, face().picture.height) });
@@ -180,42 +176,65 @@ function drawBox() {
 }
 
 const isPattern = style => style in PATTERNS;
-const inUse = el => !el.closest('[data-when][hidden]');
-function problem() {
-  for (const id of FIELDS.filter(k => $(k).type === 'number' && inUse($(k)))) {
-    if (!$(id).checkValidity() && !$(id).validity.stepMismatch || !Number.isFinite(home(id)[id])) return `Check “${$(id).closest('label').firstChild.textContent.trim()}” in the ${$($(id).closest('.panel').getAttribute('aria-labelledby')).textContent} tab.`;
+function problem() { // what is wrong, and the controls that could put it right
+  const at = (ids, text) => ({ ids: ids.split(' '), text });
+  for (const { name: id } of SETTINGS.filter(s => s.type === 'number' && (!s.when || RULES[s.when](set)))) {
+    if (!$(id).checkValidity() && !$(id).validity.stepMismatch || !Number.isFinite(home(id)[id])) return at(id, `Choose a number from ${$(id).min} to ${$(id).max}.`);
   }
-  if (!set.inks.some(f => f.on)) return 'Tick at least one filament.';
+  if (!set.inks.some(f => f.on)) return at('inks', 'Tick at least one filament.');
   const b = boxOf(), z = measures(b), run = s => onSide(b, s).run;
-  if (b.columns % 1 || b.rows % 1) return 'The number of sections must be whole.';
-  if (Math.min(z.sectionWidth, z.sectionDepth) < 12) return set.dividers ? 'The sections would be less than 12 mm across. Use fewer, or a bigger box.' : 'There would be less than 12 mm of room inside. Make the box bigger or its walls thinner.';
-  if (b.floor + b.raise > b.height - b.lid - 10) return b.raise ? 'The raised front row is nearly as high as the box. Raise it less.' : 'The floor is nearly as high as the box. Make it thinner.';
-  if (b.dividerHeight !== null && set.dividers && b.columns * b.rows > 1 && b.dividerHeight <= b.raise) return 'The dividers would not reach above the raised front row. Make them taller or raise it less.';
-  if (b.lid && b.wall < 3) return 'A sliding lid needs outer walls at least 3 mm thick.';
-  if (b.lid && b.depth < 30) return 'A sliding lid needs a box at least 30 mm deep on the outside.';
-  if (b.lid && b.walls.front === 'plate' && b.frame - b.lid < 2) return 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.';
+  if (b.columns % 1 || b.rows % 1) return at('columns', 'The number of sections must be whole.');
+  if (Math.min(z.sectionWidth, z.sectionDepth) < 12) return set.dividers ? at('columns width divider', 'The sections would be less than 12 mm across. Use fewer, or a bigger box.') : at('width wall', 'There would be less than 12 mm of room inside. Make the box bigger or its walls thinner.');
+  if (b.floor + b.raise > b.height - b.lid - 10) return b.raise ? at('raise height', 'The raised front row is nearly as high as the box. Raise it less.') : at('floor height', 'The floor is nearly as high as the box. Make it thinner.');
+  if (b.dividerHeight !== null && set.dividers && b.columns * b.rows > 1 && b.dividerHeight <= b.raise) return at('dividerHeight raise', 'The dividers would not reach above the raised front row. Make them taller or raise it less.');
+  if (b.lid && b.wall < 3) return at('lid wall', 'A sliding lid needs outer walls at least 3 mm thick. Those are under Box dimensions, Fine-tune.');
+  if (b.lid && b.depth < 30) return at('lid depth', 'A sliding lid needs a box at least 30 mm deep on the outside.');
+  if (b.lid && b.walls.front === 'plate' && b.frame - b.lid < 2) return at('lid lidThickness frame', 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.');
   if (b.text) {
     const t = lettering(), room = lidRoom(b);
-    if (t && (t.width > room.width || t.height > room.height)) return room.height < 3 ? 'The box is not deep enough for text on its lid.' : `The text is ${number(t.width)} × ${number(t.height)} mm, but the lid has room for ${number(room.width)} × ${number(room.height)} mm. Make the text smaller.`;
-    if (b.lid + b.text.depth < 0.8) return 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.';
+    if (t && (t.width > room.width || t.height > room.height)) return at('lidText width', room.height < 3 ? 'The box is not deep enough for text on its lid.' : `The text is ${number(t.width)} × ${number(t.height)} mm, but the lid has room for ${number(room.width)} × ${number(room.height)} mm. Make the text smaller.`);
+    if (b.lid + b.text.depth < 0.8) return at('lidTextStyle lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.');
   }
   for (const s of plated()) {
     const o = opening(s);
-    if (Math.min(o.width, o.height) < 20) return `The frame leaves too little room for the ${s} picture. Make the frame narrower, the box bigger, or give that wall another style.`;
+    if (Math.min(o.width, o.height) < 20) return at('gallery width', `The frame leaves too little room for the ${s} picture. Make the frame narrower, the box bigger, or give that wall another style.`);
   }
   const ribbed = SIDES.filter(s => set.walls[s] === 'ribs'), patterned = SIDES.filter(s => isPattern(set.walls[s]));
-  if (ribbed.length && b.ribPitch < b.ribWidth + 0.4) return 'The ribs run into each other. Space them further apart.';
-  if (ribbed.some(s => b.ribWidth > run(s) - 8)) return 'The ribs are too wide for this box.';
-  if (patterned.length && b.pattern.line > b.pattern.size * 0.7) return 'The pattern’s lines are too wide for its size. Make them thinner or the pattern bigger.';
-  if (patterned.some(s => run(s) < 20)) return 'The box is too small for a pattern on every wall chosen.';
-  return '';
+  if (ribbed.length && b.ribPitch < b.ribWidth + 0.4) return at('ribPitch', 'The ribs run into each other. Space them further apart.');
+  if (ribbed.some(s => b.ribWidth > run(s) - 8)) return at('ribWidth width', 'The ribs are too wide for this box.');
+  if (patterned.length && b.pattern.line > b.pattern.size * 0.7) return at('patternLine', 'The pattern’s lines are too wide for its size. Make them thinner or the pattern bigger.');
+  if (patterned.some(s => run(s) < 20)) return at('gallery width', 'The box is too small for a pattern on every wall chosen.');
+  return null;
+}
+let wrong = null, changed = '';
+// Puts the reason beside the control concerned, in the open section if it is
+// there, marks that section in the list, and fades the preview, which is old.
+function explain() {
+  document.querySelectorAll('.tabs .warn').forEach(e => e.classList.remove('warn'));
+  document.querySelectorAll('[aria-invalid]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
+  document.body.classList.toggle('stale', !!wrong);
+  if (!wrong) { $('why')?.remove(); return; }
+  const panelOf = id => $(id).closest('.panel'), id = wrong.ids.includes(changed) ? changed : wrong.ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
+  const place = $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
+  if (folded) folded.open = true;
+  if ($('why')?.textContent !== wrong.text || place.nextElementSibling !== $('why')) { // once, so it is read out once
+    $('why')?.remove();
+    const p = Object.assign(document.createElement('p'), { className: 'wrong', id: 'why', textContent: wrong.text });
+    p.setAttribute('role', 'alert'); place.after(p);
+  }
+  $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why');
+  t.classList.add('warn'); $('sum-' + name).textContent = 'Needs a change';
+  $('sum-print').textContent = 'Waiting for a change';
+  say(name === tab ? 'This can’t be made yet. The reason is beside the setting.' : wrong.text + ' ', true);
+  if (name !== tab) $('status').append(Object.assign(document.createElement('button'), { textContent: `Go to ${t.querySelector('b').textContent}`, onclick: () => openTab(name, true) }));
+  $('facts').textContent = '';
 }
 function run() {
-  const wrong = problem();
+  wrong = problem(); summaries(); explain();
   document.querySelectorAll('[data-get], #png').forEach(b => { b.disabled = true; });
-  if (wrong) { say(wrong, true); return; }
+  if (wrong) return;
   if (busy) { again = true; return; }
-  busy = true; say('Working…');
+  busy = true; say('Working…'); if (!made) $('sum-print').textContent = 'Working…';
   // Only what has changed since last time is made again.
   const box = boxOf(), boxKey = JSON.stringify(box), jobs = [];
   for (const s of plated()) {
@@ -240,17 +259,11 @@ function finish({ plates, parts }) {
     const f = faces[s];
     f.result = { ...f.out, layer: set.layer, levels: f.out.levels.map(l => ({ ...l, ...inkOf(l.filament), from: l.from })) };
   }
-  showParts(); showFace(); listParts();
+  listParts(); showParts(); showFace();
 }
-function showFace() { // the pictures, colours and print order of the chosen faceplate
-  const { out, result, source, overrides, order } = face();
+function showFace() { // the colours and print order of the chosen faceplate
+  const { out, result, overrides, order } = face();
   if (set.walls[side] !== 'plate' || !result) return;
-  const o = $('source'); o.width = source.width; o.height = source.height; o.getContext('2d').drawImage(source, 0, 0);
-  const f = $('flat'), g = f.getContext('2d'), px = new ImageData(out.W, out.H);
-  const rgb = result.levels.map(l => [1, 3, 5].map(k => parseInt(l.hex.slice(k, k + 2), 16)));
-  out.map.forEach((l, i) => { px.data.set(rgb[l], i * 4); px.data[i * 4 + 3] = 255; });
-  f.width = out.W - 2 * out.side; f.height = out.H - out.below; g.putImageData(px, -out.side, 0);
-
   const choices = id => set.inks.filter(k => k.on).map(k => `<option value="${k.id}"${k.id === id ? ' selected' : ''}></option>`).join('');
   $('matches').innerHTML = out.colours.map((c, i) => `<li class="pick"><span class="sw" style="background:${c.hex}"></span><span class="small">${Math.max(1, Math.round(c.share * 100))}%</span>
     <select id="match${i}" data-match="${i}" aria-label="Filament for this colour">${choices(c.filament)}</select></li>`).join('');
@@ -260,25 +273,36 @@ function showFace() { // the pictures, colours and print order of the chosen fac
   document.querySelectorAll('#levels b').forEach((b, i) => { b.textContent = result.levels[i].name; });
   $('rematch').hidden = !Object.keys(overrides).length; $('reorder').hidden = !order.length;
 }
+let PARTS = [];
 function listParts() {
   const { parts, box } = made, sides = plated(box.walls), many = sides.length > 1, grams = v => Math.round(v / 1000 * 1.24);
   const caps = [['cap', ['front', 'back'], 'box-cap'], ['sideCap', ['left', 'right'], 'box-side-cap'], ['frontCap', ['front'], 'box-front-cap']].filter(([key]) => parts[key]), list = [];
-  const add = (title, note, file, mesh) => list.push({ title, note: `${note ? note + '. ' : ''}At most ${Math.max(1, grams(mesh.volume))} g`, file, mesh });
+  const bounds = p => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; p.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3], v); hi[i % 3] = Math.max(hi[i % 3], v); }); return hi.map((v, i) => number(Math.round((v - lo[i]) * 10) / 10)).join(' × '); };
+  const add = (title, note, file, mesh, key = Object.keys(parts).find(k => parts[k] === mesh)) => list.push({ title, note: `${bounds(mesh.positions)} mm, at most ${Math.max(1, grams(mesh.volume))} g${note ? '. ' + note : ''}`, file, mesh, key, plate: SIDES.includes(key) && key });
   add('Box', '', 'box', parts.box);
   if (parts.lid) add('Sliding lid', '', 'box-lid', parts.lid);
   for (const s of sides) {
-    const f = faces[s], z = measures(box, s), swaps = f.result.levels.length - 1;
-    add(many ? `${s[0].toUpperCase() + s.slice(1)} faceplate` : 'Faceplate', `${number(z.tongueWidth)} × ${number(z.tongueHeight)} × ${number(f.result.levels[swaps].to)} mm, ${swaps} filament change${swaps === 1 ? '' : 's'}`, `${f.name}${many ? '-' + s : ''}-faceplate`, f.out);
+    const f = faces[s], swaps = f.result.levels.length - 1;
+    add(many ? `${s[0].toUpperCase() + s.slice(1)} faceplate` : 'Faceplate', `${swaps} filament change${swaps === 1 ? '' : 's'}`, `${f.name}${many ? '-' + s : ''}-faceplate`, f.out, s);
   }
   for (const [key, pair, file] of caps) {
     const on = pair.filter(s => sides.includes(s) && measures(box, s).lidded === (key === 'frontCap')), where = on.join(' and ');
     add(caps.length > 1 ? where[0].toUpperCase() + where.slice(1) + ' cap' : 'Cap', key === 'frontCap' ? 'Goes under the lid' : on.length > 1 ? 'Print two' : '', file, parts[key]);
   }
   if (parts.fitTest) add('Fit test', '', 'box-fit-test', parts.fitTest);
-  $('parts').innerHTML = list.map((p, i) => `<li><span><b></b><span class="small"></span></span><button class="main" data-get="${i}"${p.mesh.open ? ' disabled' : ''}>Download</button></li>`).join('');
+  PARTS = list; $('sum-print').textContent = `Ready, ${list.length} part${list.length === 1 ? '' : 's'}`;
+  $('parts').innerHTML = list.map((p, i) => `<li><span><b></b><span class="small"></span></span><button data-view="${p.key}" aria-pressed="${showing === 'part' && partShown === p.key}">View</button><button class="main" data-get="${i}"${p.mesh.open ? ' disabled' : ''}>Download</button></li>`).join('');
   [...$('parts').children].forEach((li, i) => {
     li.querySelector('b').textContent = list[i].title; li.querySelector('.small').textContent = list[i].note;
-    const b = li.querySelector('button'); b.setAttribute('aria-label', `Download ${list[i].title}`);
+    const b = li.querySelector('[data-get]'), look = li.querySelector('[data-view]');
+    look.setAttribute('aria-label', `View ${list[i].title} on its own`);
+    look.onclick = () => { // a second press goes back to the whole box
+      const on = showing === 'part' && partShown === list[i].key;
+      partShown = list[i].key; show(on ? 'together' : 'part');
+      if (!on) viewer?.look(...list[i].plate ? [-0.3, 0.2] : [-0.55, 0.6]);
+      showParts();
+    };
+    b.setAttribute('aria-label', `Download ${list[i].title}`);
     b.onclick = () => save(stl(list[i].mesh.positions), list[i].file + '.stl');
   });
   const gaps = list.some(p => p.mesh.open);
@@ -291,11 +315,13 @@ const FACING = { front: [1, 0, 0, 0], right: [0, 1, 1, 0], back: [-1, 0, 1, 1], 
 function showParts() {
   if (!made || !viewer) return;
   const { parts, box: b } = made, hex = (inkOf(set.boxInk) || set.inks[0]).hex, plain = { levels: [{ to: 1e3, hex }], layer: set.layer }, sides = plated(b.walls);
-  for (const o of document.querySelectorAll('[data-show]')) o.hidden = o.dataset.show === 'plate' ? !sides.length : !sides.length && !b.lid;
-  if (document.querySelector(`[data-show=${showing}]`).hidden) show('together');
+  for (const o of document.querySelectorAll('[data-show]')) o.hidden = !sides.length && !b.lid;
+  if (showing === 'apart' && document.querySelector('[data-show=apart]').hidden) show('together');
   const lift = showing === 'apart' ? b.height * 0.75 : 0;
   const plateOf = s => { const z = measures(b, s); return { ...faces[s].result, size: [z.tongueWidth, z.tongueHeight] }; };
-  if (showing === 'plate') { viewer.show([{ ...plateOf(sides.includes(side) ? side : sides[0]), shift: [0, 0, 0] }]); return; }
+  const one = showing === 'part' && PARTS.find(p => p.key === partShown);
+  if (showing === 'part' && !one) show('together');
+  if (one) { viewer.show([one.plate ? { ...plateOf(one.plate), shift: [0, 0, 0] } : { ...plain, ...one.key === 'lid' ? { levels: [{ to: 1e3, hex: (inkOf(set.lidInk) || { hex }).hex }], mark: b.text && [b.lid + b.text.depth, b.text.depth > 0 ? 1.35 : 0.75] } : {}, ...one.key === 'box' ? { body: [b.width, b.depth, b.height] } : {}, positions: one.mesh.positions, upright: true, shift: [0, 0, 0] }]); return; }
   const list = [{ ...plain, positions: parts.box.positions, upright: true, body: [b.width, b.depth, b.height], shift: [0, 0, 0] }];
   for (const s of sides) {
     const z = measures(b, s), [c, n, right, far] = FACING[s], out = b.gap / 2; // the plate rests midway in its slot
@@ -303,7 +329,7 @@ function showParts() {
     list.push({ ...plateOf(s), ...put(z.bottom + lift) });
     list.push({ ...plain, positions: (z.lidded ? parts.frontCap : ['front', 'back'].includes(s) ? parts.cap : parts.sideCap).positions, ...put(z.capAt + lift * 1.35) });
   }
-  if (b.lid) list.push({ ...plain, levels: [{ to: 1e3, hex: (inkOf(set.lidInk) || { hex }).hex }], mark: b.text && [b.lid + b.text.depth, b.text.depth > 0 ? 1.35 : 0.75], positions: parts.lid.positions, upright: true, shift: [parts.lid.at[0], parts.lid.at[2] + lift * (parts.frontCap ? 1.6 : 1.35), -parts.lid.at[1]] });
+  if (b.lid && !(tab === 'inside' && showing === 'together')) list.push({ ...plain, levels: [{ to: 1e3, hex: (inkOf(set.lidInk) || { hex }).hex }], mark: b.text && [b.lid + b.text.depth, b.text.depth > 0 ? 1.35 : 0.75], positions: parts.lid.positions, upright: true, shift: [parts.lid.at[0], parts.lid.at[2] + lift * (parts.frontCap ? 1.6 : 1.35), -parts.lid.at[1]] });
   viewer.show(list);
 }
 
@@ -336,8 +362,8 @@ $('copy').onclick = async () => {
 
 // ---------- pictures ----------
 async function open(file) {
-  if (!file) return;
-  if (!plated().length) { say('Give a wall a faceplate first, in the Walls tab.', true); return; }
+  if (!file || $('editor').hidden) return;
+  if (!plated().length) { say('Give a wall a faceplate first, under Outer walls.', true); return; }
   const url = URL.createObjectURL(file), img = new Image();
   try {
     img.src = url; await img.decode();
@@ -380,18 +406,13 @@ addEventListener('drop', e => { e.preventDefault(); document.body.classList.remo
 addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
 
 // ---------- controls ----------
-const FIELDS = [...document.querySelectorAll('.panel [id]')].map(e => e.id).filter(k => k in DEFAULTS && k !== 'inks' || k in PER_FACE);
+const FIELDS = SETTINGS.map(s => s.name);
 const home = id => id in PER_FACE ? face() : set;
-const SHOWN = { // when each optional group of settings is on show
-  dividers: () => set.dividers, shortDividers: () => set.dividers && !set.fullDividers, lid: () => set.lid, lidText: () => set.lid && set.lidText.trim() !== '', frontPlate: () => set.walls.front === 'plate',
-  ribs: () => uses(w => w === 'ribs'), pattern: () => uses(isPattern), plates: () => plated().length > 0, noPlates: () => !plated().length, manyPlates: () => plated().length > 1,
-  joins: () => plated().length > 0 || set.lid,
-};
 function fillIn() {
   $('colours').innerHTML = '<option value="0">Fewest that work</option>' + Array.from({ length: Math.min(8, set.inks.filter(f => f.on).length) }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
   $('boxInk').innerHTML = set.inks.map(f => `<option value="${f.id}"></option>`).join('');
   [...$('boxInk').options].forEach((o, i) => { o.textContent = set.inks[i].name; });
-  $('lidInk').innerHTML = '<option value="">Same as the box</option>' + $('boxInk').innerHTML;
+  $('lidInk').innerHTML = '<option value="">As the box</option>' + $('boxInk').innerHTML;
   [...$('lidInk').options].slice(1).forEach((o, i) => { o.textContent = set.inks[i].name; });
   $('lidFont').innerHTML = ['sans-serif', ...FONTS].map((f, i) => `<option value="${f}">${i ? f : 'Standard'}</option>`).join('');
   if (set.lidFont !== 'sans-serif' && !FONTS.includes(set.lidFont)) set.lidFont = 'sans-serif';
@@ -404,7 +425,7 @@ function fillIn() {
 function notes() {
   const t = onLayer(set.thickness, 2), s = onLayer(set.step);
   const b = boxOf(), z = measures(b), whole = b.columns * b.rows, fits = z.sectionWidth > 0 && z.sectionDepth > 0;
-  for (const e of document.querySelectorAll('[data-when]')) e.hidden = !SHOWN[e.dataset.when]();
+  for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall);
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
   for (const [k, least, most] of [['width', 50, 400], ['depth', 20, 400], ['height', 40, 400]]) { // the same limits on the box either way
@@ -421,10 +442,23 @@ function notes() {
   $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.` : '';
   $('snapped').textContent = Number.isFinite(t + s) ? `Prints as ${number(t)} mm plus ${number(s)} mm per colour, so every filament change lands exactly between two layers. Use the same height for your first layer.` : '';
 }
+function summaries() {
+  const b = boxOf(), n = b.columns * b.rows, put = (id, text) => { $('sum-' + id).textContent = text; };
+  put('box', `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`);
+  put('inside', n > 1 ? `${n} sections` : 'One open space');
+  put('lid', !set.lid ? 'None' : set.lidText.trim() ? `Sliding, “${set.lidText.trim().replace(/\s+/g, ' ')}”` : 'Sliding');
+  put('walls', [...new Set(SIDES.map(s => STYLES[set.walls[s]]))].join(', '));
+  put('picture', plated().length === 4 ? 'All four walls' : plated().map((s, i) => i ? s : s[0].toUpperCase() + s.slice(1)).join(' and '));
+  put('filaments', `${set.inks.filter(f => f.on).length} to choose from`);
+  put('save', $('designName').value.trim() || 'Not named yet');
+  if (!wrong && PARTS.length) put('print', `Ready, ${PARTS.length} part${PARTS.length === 1 ? '' : 's'}`);
+}
 // ---------- walls ----------
 // Little pictures of each style, lit from the top left like the preview.
 const STYLES = { plate: 'Faceplate', plain: 'Plain', ribs: 'Ribs', ...Object.fromEntries(Object.entries(PATTERNS).map(([id, [name]]) => [id, name])) };
 let drawn = '';
+// The style in use, shown even while the gallery is folded away.
+function now() { $('styleName').textContent = STYLES[set.walls[wall]]; $('styleNow').getContext('2d').drawImage($('gallery').querySelector(`[data-style=${set.walls[wall]}] canvas`), 0, 0); }
 function drawGallery() {
   const hex = (inkOf(set.boxInk) || set.inks[0]).hex, W = 156, H = 104, perMm = 4, key = hex + set.patternSwap;
   if (!$('gallery').children.length) $('gallery').innerHTML = Object.entries(STYLES).map(([id, name]) => `<button data-style="${id}"><canvas width="${W}" height="${H}"></canvas>${name}</button>`).join('');
@@ -434,7 +468,7 @@ function drawGallery() {
   const picture = faces[wall].picture || faces[side].picture, g = canvasOf('plate');
   g.fillStyle = hex; g.fillRect(0, 0, W, H);
   if (picture) { const s = Math.max((W - 24) / picture.width, (H - 24) / picture.height); g.drawImage(picture, picture.width / 2 - (W - 24) / 2 / s, picture.height / 2 - (H - 24) / 2 / s, (W - 24) / s, (H - 24) / s, 12, 12, W - 24, H - 24); }
-  if (key === drawn) return;
+  if (key === drawn) { now(); return; }
   drawn = key;
   const rgb = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)), [w, h] = [W / perMm, H / perMm];
   for (const id in STYLES) {
@@ -448,11 +482,12 @@ function drawGallery() {
     }
     canvasOf(id).putImageData(px, 0, 0);
   }
+  now();
 }
 const TURNS = { front: 0, right: -Math.PI / 2, back: Math.PI, left: Math.PI / 2 };
-const lookAt = s => { if (showing !== 'plate') viewer?.look(TURNS[s] - 0.45, 0.35); };
+const lookAt = s => { if (showing !== 'part') viewer?.look(TURNS[s] - 0.45, 0.35); };
 function choose(s) { // the faceplate whose picture, colours and print order are on show
-  side = s; drawPicture(); fillIn(); showFace(); if (showing === 'plate') showParts(); else lookAt(s);
+  side = s; drawPicture(); fillIn(); showFace(); if (showing === 'part') showParts(); else lookAt(s);
 }
 function restyle(style, sides) {
   for (const s of sides) { set.walls[s] = style; if (style === 'plate') lend(s); }
@@ -467,9 +502,10 @@ function inks() {
   $('add').disabled = set.inks.length >= 16;
 }
 const rematchAll = () => { for (const s of SIDES) Object.assign(faces[s], { overrides: {}, order: [], colours: 0 }); };
-const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch {} };
+const keep = () => store(STORE, { ...set, name: $('designName').value });
 document.querySelector('.side').addEventListener('input', e => {
   const t = e.target;
+  if (t.id) changed = t.id;
   if (t.id === 'sizeBy') { // the same box, measured the other way
     const more = around(), way = t.value === 'inside' ? -1 : 1;
     if (t.value !== set.sizeBy) for (const k in more) set[k] = Math.round((set[k] + way * more[k]) * 1000) / 1000 || set[k];
@@ -493,7 +529,7 @@ document.querySelector('.side').addEventListener('input', e => {
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-move]'), d = e.target.closest('[data-drop]');
   const w = e.target.closest('[data-wall]'), style = e.target.closest('[data-style]'), p = e.target.closest('[data-plate]'), go = e.target.closest('[data-go]');
-  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { drawGallery(); lookAt(wall); } }
+  if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); lookAt(wall); } explain(); }
   if (style) restyle(style.dataset.style, [wall]);
   if (p) { wall = p.dataset.plate; choose(wall); }
   if (go) { if (go.dataset.go === 'picture' && set.walls[wall] === 'plate') choose(wall); openTab(go.dataset.go, true); }
@@ -508,21 +544,20 @@ $('add').onclick = () => { set.inks.push({ id: 'f' + Date.now(), name: 'New fila
 $('rematch').onclick = () => { face().overrides = {}; run(); };
 $('reorder').onclick = () => { face().order = []; run(); };
 $('everyWall').onclick = () => restyle(set.walls[wall], SIDES);
-$('reset').onclick = () => {
-  set = copy(DEFAULTS); side = wall = 'front';
-  for (const s of SIDES) Object.assign(faces[s], PER_FACE, { overrides: {}, order: [] });
-  lend('front'); drawPicture(); fillIn(); keep(); run();
-};
-$('lidText').onfocus = () => { if (showing !== 'plate') viewer?.look(0, 1.1); }; // see the lid from above
+$('reset').onclick = () => { set.inks = copy(DEFAULTS.inks); rematchAll(); fillIn(); keep(); later(); };
+$('lidText').onfocus = () => { if (showing !== 'part') viewer?.look(0, 1.1); }; // see the lid from above
 $('front').onclick = () => viewer?.look(0, 0);
 $('angle').onclick = () => viewer?.look(-0.55, 0.45);
 function show(what) {
   showing = what;
+  document.querySelectorAll('[data-view]').forEach(o => o.setAttribute('aria-pressed', what === 'part' && o.dataset.view === partShown));
   document.querySelectorAll('[data-show]').forEach(o => o.setAttribute('aria-pressed', o.dataset.show === what));
 }
 for (const b of document.querySelectorAll('[data-show]')) b.onclick = () => { show(b.dataset.show); showParts(); };
 
-// ---------- tabs ----------
+// ---------- sections ----------
+const narrow = matchMedia('(max-width: 900px)'), turned = () => document.querySelector('.tabs').setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
+narrow.onchange = turned; turned();
 const TABS = [...document.querySelectorAll('[data-tab]')];
 function openTab(name, focus) {
   tab = name;
@@ -531,18 +566,98 @@ function openTab(name, focus) {
     t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('panel-' + t.dataset.tab).hidden = !on;
     if (on && focus) t.focus({ preventScroll: true });
   }
-  const top = document.querySelector('.side').getBoundingClientRect().top;
-  if (top < 0) scrollBy(0, top); // start each tab from its beginning
+  document.querySelector('.side').scrollTop = 0; if (narrow.matches) { scrollTo(0, 0); $('tab-' + name).scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  if (showing === 'part' && name !== 'print') show('together');
+  if (showing !== 'part') { // turn to what is being changed
+    if (name === 'inside') viewer?.look(-0.35, 1.0); else if (name === 'lid') viewer?.look(-0.3, 0.85);
+    else if (name === 'walls') lookAt(wall); else if (name === 'picture') viewer?.look(TURNS[side] - 0.25, 0.15); else if (['box', 'print'].includes(name)) viewer?.look(-0.55, 0.45);
+  }
+  showParts(); summaries(); explain();
   drawBox();
 }
 for (const t of TABS) t.onclick = () => openTab(t.dataset.tab);
 document.querySelector('.tabs').addEventListener('keydown', e => {
-  const i = TABS.findIndex(t => t.dataset.tab === tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
-  if (to !== undefined) { e.preventDefault(); openTab(TABS[(to + TABS.length) % TABS.length].dataset.tab, true); }
+  const seen = TABS.filter(t => t.offsetParent), i = seen.findIndex(t => t.dataset.tab === tab), to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: seen.length - 1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); openTab(seen[(to + seen.length) % seen.length].dataset.tab, true); }
 });
 
-viewer?.look(-0.55, 0.45);
+// ---------- the start screen ----------
+$('presets').innerHTML = PRESETS.map((p, i) => `<li><button data-preset="${i}"><img alt="" src="../images/presets/${p.id}.png" width="640" height="400"><b>${p.name}</b><span>${p.note}</span></button></li>`).join('');
+function starting(on) {
+  $('start').hidden = !on; $('editor').hidden = on; scrollTo(0, 0);
+  if (!on) return;
+  const b = boxOf();
+  $('resume').hidden = !stored(STORE); $('lastNote').textContent = `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`;
+  $('ask').focus({ preventScroll: true });
+}
+// Puts a ready-made box or a saved design in place of the current one. Filaments
+// stay. A box that has been worked on is kept, in case this was a mistake.
+let began = '';
+const settled = (from = set) => { const { inks, ...rest } = from; return JSON.stringify(rest); };
+const untouched = () => [began, ...[...PRESETS, ...shelf()].map(d => settled({ ...DEFAULTS, ...d.set }))].includes(settled());
+function begin(changes, name) {
+  if (stored(STORE) && !untouched()) store(BEFORE, { name: $('designName').value.trim(), set: JSON.parse(settled()) });
+  set = { ...copy(DEFAULTS), ...copy(changes), inks: set.inks }; $('designName').value = name; $('savedNote').textContent = '';
+  for (const s of SIDES) Object.assign(faces[s], PER_FACE, { fit: set.fit || fit, behind: set.behind || behind, picture: null, result: null, out: null, key: '', overrides: {}, order: [] });
+  side = wall = plated()[0] || 'front';
+  for (const s of plated().length ? plated() : ['front']) lend(s);
+  made = null; PARTS = []; $('parts').innerHTML = '';
+  show('together'); drawPicture(); fillIn(); keep(); began = settled(); listDesigns();
+  starting(false); openTab('box', true); run();
+}
+$('presets').onclick = e => { const b = e.target.closest('[data-preset]'); if (b) { const p = PRESETS[b.dataset.preset]; begin(p.set, p.name); } };
+$('again').onclick = () => starting(true);
+const resume = name => { starting(false); openTab(name, true); if (!made) run(); };
+$('carryOn').onclick = () => resume('box');
+$('startLoad').onclick = () => resume('load');
+
+// ---------- saved designs ----------
+// A design is its name and settings. Filaments belong to the printer, not to it.
+const shelf = () => { const list = stored(SHELF); return Array.isArray(list) ? list : []; };
+const design = () => ({ version: 1, name: $('designName').value.trim() || 'My box', set: JSON.parse(settled()) });
+// Only settings that make sense are taken from a file: anything else keeps its default.
+function sound(given) {
+  if (!given || typeof given !== 'object' || !SETTINGS.some(s => s.name in given)) return null;
+  const has = { boxInk: inkOf, lidInk: v => !v || inkOf(v), lidFont: v => v === 'sans-serif' || FONTS.includes(v) }; // here, on this computer
+  const fits = (s, v) => typeof v === typeof s.initial && (!has[s.name] || has[s.name](v)) && (s.type !== 'number' || Number.isFinite(v)) && (s.type !== 'colour' || /^#[0-9a-f]{6}$/i.test(v)) && (!s.options || s.options.some(o => o[0] === v));
+  const taken = Object.fromEntries(SETTINGS.filter(s => s.name in given && !(s.name in PER_IMAGE) && fits(s, given[s.name])).map(s => [s.name, given[s.name]]));
+  return { ...taken, walls: Object.fromEntries(SIDES.map(s => [s, Object.hasOwn(STYLES, given.walls?.[s]) ? given.walls[s] : OTHER.walls[s]])) };
+}
+function listDesigns() {
+  const list = shelf(), before = stored(BEFORE);
+  $('noDesigns').hidden = list.length > 0; $('sum-load').textContent = list.length ? `${list.length} saved` : 'None saved yet';
+  $('designs').innerHTML = list.map((_, i) => `<li><b></b><button data-open="${i}">Open</button><button class="plain" data-forget="${i}">×</button></li>`).join('') + (before ? '<li><b></b><button data-open="before">Open</button></li>' : '');
+  [...$('designs').children].forEach((li, i) => {
+    const name = i < list.length ? String(list[i].name) : `The box before this one${before.name ? ` (${before.name})` : ''}`;
+    li.querySelector('b').textContent = name; li.children[1].setAttribute('aria-label', `Open ${name}`); li.children[2]?.setAttribute('aria-label', `Delete ${name}`);
+  });
+}
+function reopen(d) {
+  const good = sound(d?.set);
+  $('loadNote').textContent = good ? '' : 'That is not a design the box maker can open.';
+  if (good) begin(good, String(d.name || '').slice(0, 60));
+}
+$('designs').onclick = e => {
+  const o = e.target.closest('[data-open]')?.dataset.open, f = e.target.closest('[data-forget]')?.dataset.forget, list = shelf();
+  if (o) reopen(o === 'before' ? stored(BEFORE) : list[o]);
+  if (f && confirm(`Delete “${list[f].name}”? This cannot be undone.`)) { store(SHELF, list.filter((_, i) => i !== Number(f))); listDesigns(); $('tab-load').focus(); }
+};
+$('saveDesign').onclick = () => {
+  const d = design(), kept = store(SHELF, [...shelf().filter(x => x.name !== d.name), d]);
+  $('designName').value = d.name; keep(); listDesigns(); summaries();
+  $('savedNote').textContent = kept ? `Saved as “${d.name}”.` : 'This browser would not keep it. Save it to a file instead.';
+};
+$('exportDesign').onclick = () => { const d = design(); save(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }), d.name.replace(/[\\/:*?"<>|]/g, '-') + '.json'); };
+$('openDesign').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  let d = null;
+  try { d = JSON.parse(await file.text()); } catch {} // not a design; reopen says so
+  reopen(d);
+};
+$('designName').oninput = () => { keep(); summaries(); };
+
 side = plated()[0] || 'front';
 for (const s of plated().length ? plated() : ['front']) lend(s);
-drawPicture(); fillIn(); openTab('box'); run();
+drawPicture(); fillIn(); listDesigns(); openTab('box'); starting(true);
+if (stored(STORE)) run(); // ready by the time it is carried on with
 }

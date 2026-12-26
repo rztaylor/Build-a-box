@@ -5,7 +5,8 @@
 //
 // `frame` may replace how the camera is centred and how far back it stands.
 // `sunFollows` keeps the light behind the viewer's left shoulder at every turn.
-function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunFollows = false } = {}) {
+// `glide` makes `look` turn smoothly, unless less motion has been asked for.
+function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunFollows = false, glide = false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
   if (!gl) return null;
   const VERTEX = `#version 300 es
@@ -61,7 +62,7 @@ function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunF
   const slot = gl.getAttribLocation(program, 'at');
   gl.enable(gl.DEPTH_TEST); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
-  let parts = [], centre, size, turn = 0, tilt = 0, zoom = 1, queued = false;
+  let parts = [], centre, size, turn = 0, tilt = 0, zoom = 1, queued = false, gliding = 0;
   function matrix(w, h) {
     // Turn about the upright axis, tilt towards the viewer, perspective.
     const [ct, st, cx, sx] = [Math.cos(turn), Math.sin(turn), Math.cos(tilt), Math.sin(tilt)];
@@ -105,13 +106,14 @@ function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunF
   const watch = new ResizeObserver(fit); watch.observe(canvas);
 
   const limit = (v, m) => Math.max(-m, Math.min(m, v));
-  canvas.addEventListener('pointerdown', e => canvas.setPointerCapture(e.pointerId));
+  canvas.addEventListener('pointerdown', e => { gliding++; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
     if (!canvas.hasPointerCapture(e.pointerId)) return;
     turn = limit(turn + e.movementX * 0.008, turnLimit); tilt = limit(tilt + e.movementY * 0.008, tiltLimit); redraw();
   });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.6, Math.min(12, zoom * Math.exp(-e.deltaY * 0.0015))); redraw(); }, { passive: false });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); gliding++; zoom = Math.max(0.6, Math.min(12, zoom * Math.exp(-e.deltaY * 0.0015))); redraw(); }, { passive: false });
   canvas.addEventListener('keydown', e => {
+    gliding++;
     const step = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
     if (step) { e.preventDefault(); turn = limit(turn + step[0], turnLimit); tilt = limit(tilt + step[1], tiltLimit); redraw(); }
     if (e.key === '+' || e.key === '=') { zoom = Math.min(12, zoom * 1.2); redraw(); }
@@ -146,7 +148,18 @@ function makeViewer(canvas, { turnLimit = Infinity, tiltLimit = 1.5, frame, sunF
       centre = low.map((v, k) => (v + high[k]) / 2); size = low.map((v, k) => high[k] - v);
       redraw();
     },
-    look(a, b) { turn = a; tilt = b; zoom = 1; redraw(); },
+    look(a, b) {
+      const mine = ++gliding, start = performance.now(), from = [turn, tilt, zoom], round = 2 * Math.PI, by = a - turn - round * Math.round((a - turn) / round);
+      if (!glide || !parts.length || matchMedia('(prefers-reduced-motion: reduce)').matches) { turn = a; tilt = b; zoom = 1; redraw(); return; }
+      const step = () => {
+        if (mine !== gliding) return; // something else has moved the view since
+        const t = Math.min(1, (performance.now() - start) / 350), eased = 1 - (1 - t) ** 3;
+        turn = from[0] + by * eased; tilt = from[1] + (b - from[1]) * eased; zoom = from[2] + (1 - from[2]) * eased;
+        draw();
+        if (t < 1) requestAnimationFrame(step);
+      };
+      step();
+    },
     picture() { // a large still of the current view
       const w = 2400, h = Math.round(w * canvas.clientHeight / canvas.clientWidth);
       canvas.width = w; canvas.height = h; draw(w, h);

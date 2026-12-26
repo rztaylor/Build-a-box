@@ -26,11 +26,14 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, PRESETS, boxFrom } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
+${text('maker/settings.js')}
+${text('maker/presets.js')}
   const engine = makeEngine(), patterns = makePatterns();
-  return { engine, patterns, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
+  return { engine, patterns, defaults, PRESETS, boxFrom, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -59,7 +62,7 @@ const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id:
 
 // ---------- the sample boxes ----------
 // Each sample is what it changes from a plain box with one open space, within the
-// limits the page allows.
+// limits the page allows. The ready-made boxes are worked out as the page does it.
 const every = style => ({ front: style, right: style, back: style, left: style });
 const PLAIN = {
   width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, text: null, letters: null,
@@ -71,6 +74,7 @@ const RAISED = { text: { depth: 0.6 }, letters }, INSET = { text: { depth: -0.6 
 const SIDED = { front: 'plate', right: 'ribs', back: 'ribs', left: 'ribs' }, MANY = { columns: 4, rows: 2 };
 const styles = ['plain', 'ribs', 'plate', ...Object.keys(patterns.list)];
 const samples = [
+  ...PRESETS.map(p => { const b = boxFrom({ ...defaults, ...p.set }); return [`ready-made: ${p.name}`, { ...b, letters: b.text && letters }]; }),
   ...styles.flatMap(style => [0, 3].map(lid => [`${style} walls, ${lid ? 'lid' : 'no lid'}`, { walls: every(style), lid }])),
   ...[0, 3].flatMap(lid => {
     const end = lid ? ', lid' : ', no lid';
