@@ -25,6 +25,15 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - Each part names the sections in which it stays on show alone (`sections` in `maker/parts.js`). They are not every section that changes it: the width changes the lid, but is better seen on the whole box. Opening another section that designs the box shows everything together. Filaments, Print and download, Load design and Save design leave the view as it is.
 - A faceplate shown alone is always the one being edited. Choosing it in the list picks its wall, and picking another wall shows that wall's faceplate, or everything together if it has none. The exception is while the design cannot be made: the preview is then faded and out of date, and may still show the faceplate of a wall that no longer has one.
 
+## The printer's bed
+
+- Its size is entered in Print and download. It belongs to the printer, like the filaments: picking a ready-made box or opening a design leaves it alone, and it is not saved with a design.
+- An empty direction is not checked, nor is one with an unusable number, which gets its reason under the fields. The box can still be made.
+- A part fits as it lies, or else after a quarter turn, or else at the angle with the most room to spare, in whole degrees. It always lies flat. If it must be turned, its entry says how far, but it is not marked as too big.
+- One that fits no way says by how much, as it lies or after a quarter turn, whichever is least over. It can still be downloaded.
+- The title of the list and the Parts button say how many parts are too big, since the part may be out of sight or the list closed.
+- Changing the bed only marks the list again. It makes no parts. The size is stored at every keystroke, but the list waits until the typing stops. Do not mark it on `change` instead: that fires as a button is pressed, and the list would move from under the mouse.
+
 ## Adding a setting
 
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
@@ -50,7 +59,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 ## Accessibility
 
 - The sections follow the ARIA tab pattern with arrow keys. On/off settings are switches. Toggle groups use `aria-pressed`.
-- In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
+- In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. Another says which parts are too big for the printer, only when that changes. What was said while the start screen was up is said again when the editor opens. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
 - The preview and the crop box work from the keyboard, and the status line is a live region. A reason beside a control is an alert, and describes that control.
 - The preview turns at once, without gliding, when less motion is asked for.
 - Keep these when changing the page.

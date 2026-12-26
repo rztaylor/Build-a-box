@@ -1,11 +1,12 @@
 // The check of the list of parts, run by check.mjs: that each design lists the
 // right parts under the right names, that a part's printed size is measured
 // properly, that together, taken apart and alone each show the right things in
-// the right places, and which view is kept when the parts or the section change.
+// the right places, which view is kept when the parts or the section change, and
+// which parts are too big for the printer's bed.
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
-export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, partsOf, colours }) {
+export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }) {
   const every = style => ({ front: style, right: style, back: style, left: style });
   const keys = list => list.map(p => p.key), near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-3);
   const joined = partsOf({ lid: 3, walls: every('plate') }), open = partsOf({}), one = partsOf({ walls: { ...every('plain'), front: 'plate' } });
@@ -114,6 +115,98 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, partsOf
         const [m, ...more] = inPlace(joined, p.key, ['lid']);
         same([more.length, m.positions, m.upright, m.shift, m.spin], [0, p.mesh.positions, true, [0, 0, 0], undefined]);
       }
+    },
+    'a part that fits as it lies is left as it is': () => {
+      const fits = { turn: 0, over: null };
+      same(fitOnBed([100, 50, 30], [220, 210, 250]), fits);
+      same(fitOnBed([220, 210, 250], [220, 210, 250]), fits);
+      same(fitOnBed([220.00002, 210, 250.00002], [220, 210, 250]), fits); // the mesh is not exact
+    },
+    'a part that fits only one way round is turned a quarter turn': () => {
+      same(fitOnBed([300, 100, 50], [200, 310, 250]), { turn: 90, over: null });
+      same(fitOnBed([100, 300, 50], [310, 200, 250]), { turn: 90, over: null });
+    },
+    'a part that fits no other way is turned to the angle with the most room': () => {
+      same(fitOnBed([300, 20, 10], [256, 256, 250]), { turn: 45, over: null });
+      same(fitOnBed([20, 300, 10], [256, 256, 250]), { turn: 45, over: null });
+      same(fitOnBed([300, 20, 10], [300, 100, 250]), { turn: 0, over: null });
+      const { turn, over } = fitOnBed([300, 10, 10], [290, 150, 250]); // nearer to lying along the longer side
+      ok(over === null && turn > 0 && turn < 45, `turned ${turn}`);
+    },
+    'a part that only just fits at an angle still fits': () => {
+      same(fitOnBed([300, 20, 10], [226.25, 226.25, 250]), { turn: 45, over: null }); // it needs 226.27
+      same(fitOnBed([300, 20, 10], [226.2, 226.2, 250]).over, [73.8, 0, 0]);
+    },
+    'every angle from 1 to 89 degrees is tried': () => { // at 2 degrees it reaches 71 mm the other way
+      same(fitOnBed([2000, 1, 10], [1999.8, 40, 250]), { turn: 1, over: null });
+      same(fitOnBed([2000, 1, 10], [40, 1999.8, 250]), { turn: 89, over: null });
+    },
+    'turning to an angle does not help a long thin bed, a square part or a tall one': () => {
+      same(fitOnBed([300, 20, 10], [256, 40, 250]), { turn: 0, over: [44, 0, 0] });
+      same(fitOnBed([260, 258, 10], [256, 256, 250]), { turn: 0, over: [4, 2, 0] });
+      same(fitOnBed([300, 20, 260], [256, 256, 250]), { turn: 0, over: [44, 0, 10] });
+    },
+    'an angle given is one at which the part fits, and none is missed': () => {
+      let angles = 0;
+      for (let w = 100; w <= 400; w += 12.7) for (let d = 5; d <= 300; d += 14.3) for (const bed of [[180, 180, 250], [256, 256, 250], [220, 300, 250], [350, 120, 250]]) {
+        // How far past the bed it reaches at an angle, worked out from where its corners go.
+        const past = angle => {
+          const [c, s] = [Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180)], corners = [[0, 0], [w, 0], [0, d], [w, d]].map(([x, y]) => [c * x - s * y, s * x + c * y]);
+          return Math.max(...[0, 1].map(i => Math.max(...corners.map(p => p[i])) - Math.min(...corners.map(p => p[i])) - bed[i]));
+        };
+        const { turn, over } = fitOnBed([w, d, 10], bed), what = `${w} × ${d} on ${bed}: ${turn}`, least = Math.min(...Array.from({ length: 91 }, (_, a) => past(a)));
+        ok(over ? least > 0.049 : past(turn) < 0.051, what);
+        if (turn % 90) { angles++; ok(past(0) > 0.049 && past(90) > 0.049 && past(turn) < least + 0.101, what); }
+      }
+      ok(angles > 50, `only ${angles} were turned to an angle`);
+    },
+    'a part that does not fit says by how much, the way round that is least over': () => {
+      same(fitOnBed([232.5, 200, 30], [220, 220, 250]), { turn: 0, over: [12.5, 0, 0] });
+      same(fitOnBed([100, 100, 262], [220, 220, 250]), { turn: 0, over: [0, 0, 12] });
+      same(fitOnBed([300, 250, 262], [220, 220, 250]), { turn: 0, over: [80, 30, 12] });
+      same(fitOnBed([300, 190, 50], [200, 220, 250]), { turn: 90, over: [0, 80, 0] }); // not 100 too wide
+      same(fitOnBed([190, 300, 50], [220, 200, 250]), { turn: 90, over: [80, 0, 0] });
+      same(fitOnBed([220.1, 210, 30], [220, 220, 250]), { turn: 0, over: [0.1, 0, 0] });
+    },
+    'a part equally over both ways round is reported the way it lies': () => {
+      same(fitOnBed([201.1, 201.3, 50], [180, 190, 250]), { turn: 0, over: [21.1, 11.3, 0] });
+      same(fitOnBed([160.1, 100.2, 50], [100, 60, 250]), { turn: 0, over: [60.1, 40.2, 0] });
+      for (let w = 2000; w < 2100; w++) for (let d = 2000; d < 2100; d += 7) { // in tenths, as the mesh has them
+        const size = [w / 10, d / 10, 50].map(Math.fround);
+        same(fitOnBed(size, [180, 190, 250]), { turn: 0, over: [(w - 1800) / 10, (d - 1900) / 10, 0] });
+      }
+    },
+    'a direction of the bed that is not given is not checked': () => {
+      same(fitOnBed([900, 900, 900], [null, null, null]), { turn: 0, over: null });
+      same(fitOnBed([900, 900, 300], [null, null, 250]), { turn: 0, over: [0, 0, 50] });
+      same(fitOnBed([300, 100, 50], [200, null, null]), { turn: 90, over: null });
+      same(fitOnBed([300, 250, 50], [200, null, null]), { turn: 90, over: [50, 0, 0] });
+      same(fitOnBed([300, 250, 50], [null, 200, 250]), { turn: 0, over: [0, 50, 0] });
+      same(fitOnBed([300, 20, 900], [256, 256, null]), { turn: 45, over: null });
+    },
+    'the size measured on a real part is the one compared with the bed': () => {
+      const [box] = open; // 160 × 80 × 100
+      same(fitOnBed(box.size, [160, 80, 100]), { turn: 0, over: null });
+      same(fitOnBed(box.size, [80, 160, 100]), { turn: 90, over: null });
+      same(fitOnBed(box.size, [150, 150, 90]), { turn: 0, over: [10, 0, 10] });
+    },
+    'how a part fits, or how much it is over, is put in words': () => {
+      same(wordsForFit({ turn: 0, over: null }), '');
+      same(wordsForFit({ turn: 90, over: null }), 'Fits if turned a quarter turn');
+      same(wordsForFit({ turn: 45, over: null }), 'Fits if turned about 45° on the bed');
+      same(wordsForFit({ turn: 0, over: [12.5, 0, 0] }), 'Too big for the printer: 12.5 mm too wide');
+      same(wordsForFit({ turn: 0, over: [80, 30, 12] }), 'Too big for the printer: 80 mm too wide, 30 mm too deep and 12 mm too tall');
+      same(wordsForFit({ turn: 90, over: [0, 80, 12] }), 'Too big for the printer: 80 mm too deep and 12 mm too tall, even when turned a quarter turn');
+      same(wordsForFit({ turn: 90, over: [0, 0, 12] }), 'Too big for the printer: 12 mm too tall'); // turning is not the trouble
+    },
+    'only a bed that makes sense is taken from what was typed or stored': () => {
+      same(soundBed([220, 210.5, 250]), [220, 210.5, 250]);
+      same(soundBed([220, NaN, null]), [220, null, null]);
+      same(soundBed([0, -5, 1e9]), [null, null, null]);
+      same(soundBed([49, 50, 2000]), [null, 50, 2000]);
+      same(soundBed([49.9, 2000.1, 2001]), [null, null, null]);
+      same(soundBed(['220', {}, true]), [null, null, null]);
+      for (const bad of [null, undefined, 5, 'abc', {}, []]) same(soundBed(bad), [null, null, null]);
     },
   };
   return Object.entries(tests).flatMap(([name, test]) => { try { test(); return []; } catch (e) { return [`${name}: ${e.message}`]; } });

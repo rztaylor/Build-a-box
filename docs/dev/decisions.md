@@ -2,6 +2,14 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-26: The printer's bed is not part of a design
+
+The size of the bed is stored on its own and is never saved with a design, so a design from someone else is checked against your printer.
+A part that is too big is only marked. It can still be downloaded, because it can be scaled or cut in the slicer, or printed elsewhere.
+
+A part counts as fitting if it can be turned to fit, by a quarter turn or to any whole angle, so that a long thin part can lie from corner to corner. The list says how far to turn it.
+A quarter turn is preferred to an angle, as it is easier to set. Tipping a part up is not considered, because parts are made to print lying as they are.
+
 ## 2026-12-26: One list of parts, under the preview
 
 One list chooses what the preview shows, gives each part's size and weight, and downloads it. It is in view from every section, and Print and download no longer has a list of its own.

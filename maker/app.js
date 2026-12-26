@@ -1,9 +1,10 @@
 // The page: reads the controls, sends the framed images to the engine in a
-// worker, and saves the result. What the parts are is in parts.js, and showing
-// and listing them in preview.js. Nothing leaves this computer.
+// worker, and saves the result. What the parts are is in parts.js, showing and
+// listing them in preview.js, and the size of the printer's bed in bed.js. Nothing
+// leaves this computer.
 {
 const $ = id => document.getElementById(id);
-const STORE = 'pen-holder-maker', SHELF = 'box-maker-designs', BEFORE = 'box-maker-before';
+const STORE = 'pen-holder-maker', SHELF = 'box-maker-designs', BEFORE = 'box-maker-before', BEDSIZE = 'box-maker-bed';
 const stored = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 const DEFAULTS = { ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, s.initial])), ...OTHER };
@@ -27,8 +28,9 @@ const plated = (walls = set.walls) => SIDES.filter(s => walls[s] === 'plate');
 const face = () => faces[side];
 
 // ---------- the controls ----------
-// Each one is a label holding its control, whose id is the setting's name.
-for (const s of SETTINGS) {
+// Each one is a label holding its control, whose id is the setting's name. The size
+// of the printer's bed has controls like any other, but bed.js looks after them.
+for (const s of [...SETTINGS, ...BED]) {
   const row = document.createElement('label'), tag = { choice: 'select', text: 'textarea' }[s.type] || 'input', control = document.createElement(tag), place = document.querySelector(`[data-slot=${s.slot}]`);
   row.append(s.label, control); control.id = s.name;
   if (tag === 'input') control.type = { switch: 'checkbox', colour: 'color' }[s.type] || s.type;
@@ -43,8 +45,9 @@ for (const s of SETTINGS) {
 
 const viewer = makeViewer($('view'), { sunFollows: true, glide: true });
 const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : ''; };
+const bed = makeBed({ fields: BED.map(s => $(s.name)), kept: stored(BEDSIZE), keep: size => store(BEDSIZE, size), changed: size => preview.useBed(size) });
 const preview = makePreview({
-  viewer, list: $('parts'), toggle: $('partsToggle'), front: $('front'), angle: $('angle'), spoken: $('shown'), standing: () => turnTo(tab), download: p => save(stl(p.mesh.positions), p.file + '.stl'),
+  viewer, bed, list: $('parts'), toggle: $('partsToggle'), title: $('partsTitle'), front: $('front'), angle: $('angle'), spoken: $('shown'), fit: $('fitted'), standing: () => turnTo(tab), download: p => save(stl(p.mesh.positions), p.file + '.stl'),
   hidden: () => tab === 'inside' ? ['lid'] : [],
   picked: p => { if (p.wall && set.walls[p.wall] === 'plate') { wall = p.wall; edit(wall); explain(); } }, // so that what is on show is what is edited
 });
@@ -217,7 +220,7 @@ let wrong = null, changed = '';
 // there, marks that section in the list, and fades the preview, which is old.
 function explain() {
   document.querySelectorAll('.tabs .warn').forEach(e => e.classList.remove('warn'));
-  document.querySelectorAll('[aria-invalid]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
+  document.querySelectorAll('[aria-describedby=why]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
   document.body.classList.toggle('stale', !!wrong);
   if (!wrong) { $('why')?.remove(); return; }
   const panelOf = id => $(id).closest('.panel'), id = wrong.ids.includes(changed) ? changed : wrong.ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
@@ -473,6 +476,7 @@ const rematchAll = () => { for (const s of SIDES) Object.assign(faces[s], { over
 const keep = () => store(STORE, { ...set, name: $('designName').value });
 document.querySelector('.side').addEventListener('input', e => {
   const t = e.target;
+  if (BED.some(s => s.name === t.id)) return; // it changes no part
   if (t.id) changed = t.id;
   if (t.id === 'sizeBy') { // the same box, measured the other way
     const more = around(), way = t.value === 'inside' ? -1 : 1;
@@ -565,7 +569,15 @@ function begin(changes, name) {
 }
 $('presets').onclick = e => { const b = e.target.closest('[data-preset]'); if (b) { const p = PRESETS[b.dataset.preset]; begin(p.set, p.name); } };
 $('again').onclick = () => starting(true);
-const resume = name => { starting(false); openTab(name, true); if (!made) run(); };
+// What was said while the editor was hidden has not been read out. The status line is
+// emptied and filled again a moment later, as only a change is read out. It always has
+// something to say, so if it is no longer empty by then, that is newer.
+function sayAgain() {
+  const line = $('status'), said = [...line.childNodes];
+  line.replaceChildren(); setTimeout(() => { if (!line.hasChildNodes()) line.append(...said); }, 100);
+  preview.sayAgain();
+}
+const resume = name => { starting(false); openTab(name, true); if (made) sayAgain(); else run(); };
 $('carryOn').onclick = () => resume('box');
 $('startLoad').onclick = () => resume('load');
 

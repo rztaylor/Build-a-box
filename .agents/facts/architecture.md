@@ -12,8 +12,9 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, when each applies, and `boxFrom`, which turns settings into the box `makeBoxParts` takes | Touch the page |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
-| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change | Touch the page, or hold geometry |
-| `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from | Know what the parts are, or decide which view suits a section |
+| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
+| `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
+| `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
 | `maker/app.js` | The maker's page: start screen, sections, checks, saved settings and designs, the worker, turning the view to suit a section, and STL files | Hold geometry, or describe a setting or a part |
 | `converter/app.js` | The converter's page | Hold geometry |
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
@@ -48,6 +49,7 @@ Each page builds a Web Worker from the text of `makeEngine` (and, in the maker, 
 
 - Settings are kept in `localStorage`: `pen-holder-maker` for the maker's current box, `image-to-faceplate` for the converter.
 - `box-maker-designs` holds the maker's saved designs. `box-maker-before` holds the last box that was worked on and then replaced.
+- `box-maker-bed` holds the size of the printer's bed, as width, depth and height in mm, with `null` for a direction that is not checked. It is not part of the current box or of a saved design.
 - Pictures are not stored. They are lost when the page is closed.
 
 ## Generated files
