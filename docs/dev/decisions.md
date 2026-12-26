@@ -2,6 +2,45 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-26: A picture is never written over, and one that cannot be read stays part of its box
+
+The browser's storage can be slow, or fail for one visit. The page waits three seconds and then carries on, as a box can be designed without it. It must not take that for an empty store, or the next change would lose a photo that is still there.
+The last box and the one before it each used to have one place for all their pictures. Every change of box wrote over it, so each had to be guarded by copies made just before. Now every picture has a place of its own, and a box only refers to it. A change to the box then touches no picture, and one that cannot be read costs nothing.
+A saved design still has its own copies, so that deleting one can harm no other.
+
+## 2026-12-26: A print order that is kept leaves the background at the bottom
+
+The maker keeps a print order when the filaments change. A filament that it does not name used to go on top, so a new background was printed last and took much more filament. With `placeNew`, the maker asks the engine for its automatic place instead.
+The converter does not ask for it, so it still has the old behaviour when a colour is matched with another filament after the order was set. That is BAB-26.
+
+## 2026-12-26: What was chosen by hand for a picture lasts until it no longer fits
+
+Unticking a filament used to clear the filaments chosen by hand, the print order and the number of colours of every picture, a change of size or crop cleared the first, and another number of colours the first two. That was needed while a choice was kept by its place in the list of colours, which changes. It is now kept by the colour itself, so only what cannot be used any more goes, and the page says so.
+Now that designs are saved, clearing more than that would also spoil the saved copy at the next save.
+
+## 2026-12-26: A new setting does not need a new design version
+
+Many settings are planned. If each needed a version, a design would be refused by any page even slightly older.
+Instead, an older page opens it, names the settings it does not know, and asks before it saves over the original. A version is for changes that would make an older page misread a design.
+
+## 2026-12-26: A design keeps its pictures, but never the original files
+
+A picture is kept as a PNG made from what is on the page, with nothing else in it, and at most 4000 pixels wide or high. A photo's own file can say where and when it was taken, and that would travel with a design passed to someone else.
+PNG loses nothing, so a design makes exactly the same parts when it is opened again. JPEG would be smaller, but would not. A large photo makes a design file of up to some 30 MB.
+In Firefox, drawing a see-through picture again changes it very slightly, so the picture on the page is always the one read back from the kept bytes.
+
+Designs are in IndexedDB, as `localStorage` has room for a few megabytes only. The settings of the box being worked on stay in `localStorage`, because they are written at once, even as the page closes.
+
+## 2026-12-26: Filaments are not added by a design
+
+They belong to the printer. A design has the name and colour of those it uses, to find the same ones on another computer, where they may be numbered differently.
+One that is missing is matched automatically and the page says so. Adding it to the list would offer a filament the person may not have.
+
+## 2026-12-26: A design file is not trusted
+
+It may come from anyone. Only pictures inside the file are used: following an address would be a network request, and would tell someone that the file was opened. Their type and size are read from the picture itself before it is drawn.
+A value or picture that cannot be used is left out alone, and named, so that one fault does not cost the rest. A design from a newer version is refused instead, since what this one does not know about could matter.
+
 ## 2026-12-26: A box can be 12 mm high, and must have 5 mm of room above its floor
 
 The least height was 40 mm, and the floor had to be 10 mm below the rim, which ruled out trays.

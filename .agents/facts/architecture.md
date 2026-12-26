@@ -16,7 +16,13 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
-| `maker/app.js` | The maker's page: start screen, sections, showing what is wrong or cannot be chosen, saved settings and designs, the worker, turning the view to suit a section, and STL files | Hold geometry, describe a setting or a part, or decide what can be made |
+| `maker/designs.js` | `makeDesigns`: the format of a design, bringing older ones up to date, checking one that came from anywhere else, finding its filaments again, and design files | Touch the page, or know where designs are kept |
+| `maker/shelf.js` | `makeShelf`: designs and pictures in IndexedDB, and moving in the designs that are still in `localStorage` | Touch the page, or read a design |
+| `maker/pictures.js` | `makePictures`: picture files to canvases, and canvases to bytes and back without loss | Decide which pictures may be used |
+| `maker/shelflist.js` | `makeShelfList`: the rows of the list of saved designs, with their buttons and the form for a new name | Decide which rows there are, or keep, open or delete a design |
+| `maker/unsaved.js` | `makeUnsaved`: the records and pictures of the last box and the one before it, and putting one aside if it would lose a picture that cannot be read | Touch the page, or say anything |
+| `maker/library.js` | `makeLibrary`: the Load design and Save design sections, and asking before anything is lost | Know the format of a design, or put one on the page |
+| `maker/app.js` | The maker's page: start screen, sections, showing what is wrong or cannot be chosen, putting a design on the page, the worker, turning the view to suit a section, and STL files | Hold geometry, describe a setting or a part, decide what can be made, or keep designs |
 | `converter/app.js` | The converter's page | Hold geometry |
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
 | `gallery/flat.mjs` | Script that renders the designs as sample pictures, with Playwright | Run as part of a page |
@@ -24,6 +30,8 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright | Be needed by `check.mjs` |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
 Each source file opens with a comment that states its purpose. That comment is its boundary document.
@@ -49,10 +57,35 @@ Each page builds a Web Worker from the text of `makeEngine` (and, in the maker, 
 
 ## Storage
 
-- Settings are kept in `localStorage`: `pen-holder-maker` for the maker's current box, `image-to-faceplate` for the converter.
-- `box-maker-designs` holds the maker's saved designs. `box-maker-before` holds the last box that was worked on and then replaced.
+- Settings are kept in `localStorage`, written at every change: `pen-holder-maker` for the maker's current box, `image-to-faceplate` for the converter.
+- `pen-holder-maker` is the last box, the one being worked on: a design without its pictures, with five things more: `held`, the keys of its pictures that are known to be in IndexedDB, the printer's `filaments`, the `signature` of what was last saved or opened, `known`, which saved design that was, with `less` if something in it is missing from this one, and `filed`, whether it was last saved only to a file.
+- `box-maker-before` is the last box that was replaced without being saved: a design without its pictures, and `held`.
+- Saved designs are in the IndexedDB database `box-maker`: `designs` by id, and `pictures` by the same id, so that a list needs no pictures.
+- Each picture of the two boxes above is in `pictures` by itself, as `['box', key]`. Its key is never used for another picture, so it is never written over. It goes when neither box, nor one that was put aside, refers to it. It counts as kept only when it has been read back.
+- When one box makes way for another, its pictures are made sure of first. Then the two records are changed in one go. No picture is copied or moved, so each box is stored whole at every moment. If the pictures cannot be stored, nothing is changed.
+- A last box that this version cannot read, or would lose a setting of, or a choice that it does not know, is put aside: its record is added as it is, named “(newer version)”, to `box-maker-designs`, before anything is stored in its place. Only the newer version can open it whole. Each time a newer version changes the box, there is another copy, as replacing one could lose work.
+- “Could not be read” is never taken for “not there”. If IndexedDB does not answer in three seconds, or fails, the page says so. The picture stays part of the last box, and the sample only stands in for it on the page. So other changes can be made, also on several such visits, and the picture is back once it can be read. Until then the box cannot be saved, as the design would lose it. A saved design or “The box before this one” is not opened at all.
+- If another picture is chosen in its place, or its box is replaced by two others, the only trace of it would go. Then the box as it was is put aside first, named “(put aside)”. That is only done for pictures that are known to have been kept, so it cannot go on without end. So a visit without an answer, or several, loses nothing that was stored before it. What is chosen on such a visit may not be kept, and the page says so.
+- What IndexedDB did not do in time is not done later. If it answers late, the next change stores what is missing.
+- Each saved design holds its own pictures. They are not shared between designs, so deleting one cannot harm another.
+- `box-maker-designs` has designs that are not in IndexedDB yet: those saved before version 2, and boxes that were put aside. They are listed and can be opened from there. They are moved with their pictures whenever the list is read, one by one, and removed only once they have been read back.
 - `box-maker-bed` holds the size of the printer's bed, as width, depth and height in mm, with `null` for a direction that is not checked. It is not part of the current box or of a saved design.
-- Pictures are not stored. They are lost when the page is closed.
+- Pages opened from disk share one store in the browsers tried, so every copy of the folder on a computer shows the same designs.
+
+## The format of a design
+
+Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
+
+- A new setting in `SETTINGS`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it.
+- Anything else needs a new version: a setting that is renamed, removed, or means something else than before, one whose starting value would change existing designs, and anything new in a design outside `set` and the settings of a face, which an older page would drop without a word. So does a setting without which a design should not be opened at all.
+- For a new version, add a step to `UPDATES` and one to `DESIGN_VERSION`. Every older design goes through all the steps after its own, and so does the box last worked on, which may date from before there were versions (0). Add a case to `scripts/check-designs.mjs`.
+- `read` is the only way in, for a file and for what this browser kept. It checks every value by itself, gives words for what it left out, and says with `less` that there was something. Check anything new there too. Nothing may be left out or changed without both. The page keeps to the same rule for what it must drop itself, with `library.forced` and a note.
+- The sample picture is always the same, so a design loses nothing if it is missing or damaged. Its crop, colour matches and print order stay, and the page draws it again.
+- A newer version is refused whole.
+- The size of a picture is read from the picture itself, without opening it, and checked. `pictures.js` then draws it only if the browser finds the same size.
+- Colour matches are kept by the colour of the picture, not by its place in the list, because the list depends on the filaments. The engine gives each to the nearest colour, with `chosen` to say which it was, and reports those with none in `unmatched`. It marks one with `shifted` if the two colours can be told apart, 0.018 or more, and the page says so.
+- A print order is a list of filaments, the lowest first. The maker keeps it when the filaments change, so it asks the engine for `placeNew`: a filament that the order does not name gets its automatic place, and so does the background if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The converter clears its order when the filaments change, and does not ask for it.
+- A filament is the same if its name and colour are. Its id counts only with one of those, as every printer's list starts with the same ids.
 
 ## Generated files
 

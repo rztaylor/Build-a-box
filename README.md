@@ -39,7 +39,7 @@ The 3D preview needs a browser with WebGL 2. Without it, the STL files can still
 3. Pick a part in the list under the preview to see it on its own, the way it prints, with its size and weight. Download each part from the same list. On a narrow screen, the Parts button opens it.
 4. Read Print and download before you print: it has the fit test and the gap setting. Enter the size of your printer's bed there once, and the list says which parts are too big for it, and which fit only when turned.
 
-Your last box is kept in the browser. Save design keeps as many as you like, in the browser or as files. Pictures are not saved with a design, so keep the image files.
+Your last box is kept in the browser. Save design keeps as many as you like, in the browser or as files, pictures included. A file is a copy that you can keep safe or open on another computer. It holds the names of your picture files too, so check them before you pass it on. Clearing the browser's data deletes the designs in it, but not the files.
 
 ![A pen holder open in the box maker, with the list of sections, the dimensions, the 3D preview and the list of parts](images/box-maker.png)
 
@@ -58,7 +58,7 @@ converter/   Image to faceplate page
 shared/      Code both pages use: the mesh engine and the 3D viewer
 gallery/     Faceplate designs drawn in filament colours, and the script that renders them
 images/      Sample pictures made from those designs, to load into the box maker
-scripts/     The check to run after a change, and the script that draws the ready-made boxes
+scripts/     The checks to run after a change, and the script that draws the ready-made boxes
 docs/dev/    Decision log and release policy
 ```
 
@@ -72,6 +72,7 @@ node scripts/check.mjs
 
 It confirms that every script parses, then builds the ready-made boxes and a range of sample boxes and reports whether each part is a closed solid.
 Then open each page and confirm it reports that it is ready.
+`scripts/check-saving.mjs` checks saving and opening designs in real browsers. It needs Playwright; see its first lines.
 
 The sample pictures in `images/` are made from the designs in `gallery/designs.mjs` by `gallery/flat.mjs`.
 It needs [Playwright](https://playwright.dev), which is not part of this repository, and it fetches fonts from Google Fonts:

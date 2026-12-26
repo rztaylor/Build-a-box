@@ -14,6 +14,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
+   - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
    - It does not check that a part prints without supports, or that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
@@ -28,6 +29,14 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    `.claude/launch.json` holds the same server as the `pages` configuration, for previewing in the Claude desktop app.
 
 3. For a geometry change, add a sample to `scripts/check.mjs` for each new part, style or join, at its limits. Then try the settings it touches at their limits and in combination on the page: with and without a lid, each wall style, one section and many, 12 mm high and tall. A part with gaps disables its download and the page says so.
+
+4. After a change to how designs are kept, saved or opened, or to the engine's colour matching, run the check of the page itself. It needs Playwright and its browsers but no network, and takes about twenty minutes for all three, or about six for `chromium` alone. On a busy computer a step can take longer than the 30 seconds it is given, so run a check that fails that way again by itself. Words from the names of the checks, after the browsers, run only those:
+
+   ```bash
+   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-saving.mjs chromium firefox webkit
+   ```
+
+   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks an interrupted move of old designs, two windows, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, bad files, and that nothing goes over the network.
 
 ## Boundaries
 

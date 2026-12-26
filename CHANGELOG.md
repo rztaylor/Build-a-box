@@ -10,7 +10,9 @@ No version has been released yet, so everything is listed under Unreleased.
 - A README, this changelog, a decision log, a release policy and project facts for contributors.
 - The MIT licence.
 - A start screen in the box maker with eight ready-made boxes to begin from, and a button to carry on with your last box.
-- Designs can be saved by name in the browser or to a file, and opened again. Pictures are not saved with them yet.
+- Designs can be saved by name in the browser or to a file, and opened again with their pictures, crops, colour matches and print order. They can be renamed and deleted. A design file from someone else finds its filaments in your own list by name and colour.
+- A question before unsaved changes, or another design of the same name, would be lost. The last box you left without saving can be opened again.
+- If the browser cannot read your pictures for a while, the page says so and shows a sample instead. You can carry on with the box, and the pictures are back once they can be read. If you choose another picture meanwhile, the box as it was appears under Load design.
 - A list of parts under the preview, in every section. Choose everything together, taken apart, or one part lying as it prints, with its size, weight and download.
 - Enter the size of your printer's bed under Print and download, and any part too big for it is marked in the list of parts, with how much it is over. A part that fits only when turned, even at an angle, says how far to turn it. The size is remembered for every box.
 - Shallow boxes and trays, down to 12 mm high, with or without a sliding lid. A wall style or lid that the box is too small for is greyed out and says what size it needs.
@@ -21,7 +23,9 @@ No version has been released yet, so everything is listed under Unreleased.
 - The box maker's page is rebuilt around a list of sections, the settings of the one you choose, and a preview that is always in view. Settings show only when they apply.
 - When a box can't be made, the reason appears beside the setting that caused it.
 - "Reset all settings" is replaced by picking a ready-made box. Filaments are kept, and have their own button to go back to the original ones.
-- Your last box still opens, and boxes with the same settings download exactly the same parts as before.
+- Filaments chosen by hand, the print order and the number of colours stay when you change the size, the crop or your filaments, and the first two when you change the number of colours. A choice goes only when its filament is unticked or its colour is no longer in the picture, and the page says so. A filament that is not in your print order goes where it would without one, so the background stays at the bottom.
+- A picture that takes a while to open goes to the wall you chose it for, and the page shows that it is on its way.
+- Your last box still opens, now with its pictures, and boxes with the same settings download exactly the same parts as before.
 
 ### Removed
 

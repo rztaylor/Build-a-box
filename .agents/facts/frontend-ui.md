@@ -60,8 +60,16 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 ## Ready-made boxes and saved designs
 
 - Ready-made boxes are in `maker/presets.js`, as what differs from the starting settings. After changing one, run `scripts/presets.mjs` to redraw its picture.
-- A saved design is its name and settings. It has no filaments, which belong to the printer, and no pictures yet; the page says so.
-- Settings read from a design file are checked one by one in `sound()`. Anything unusable keeps its starting value.
+- A saved design has its settings, pictures, crops, colour matches and print order. It has no filaments, which belong to the printer, only the names and colours of those it uses. A filament that is missing here is matched automatically, and never added to the list.
+- What was left out of a design, or could not be found here, is said in words above the settings, in every section, until it is closed or another design is opened.
+- A box has unsaved changes if anything in the design differs from what was last saved or opened, pictures and name included. Saving to a file counts. The filaments and the printer's bed do not.
+- Before another design replaces unsaved changes, a dialog offers to save and open, to open without saving, or to cancel. Opened without saving, the box becomes “The box before this one”. So does one saved only to a file, without a question, as the page cannot tell whether the file was ever written. That box always counts as unsaved when it is opened, as it is kept nowhere else. If it cannot be kept, nothing is changed, and the dialog asks again and says that the changes would be lost.
+- Filaments chosen by hand and the print order last through any change of size, crop, filaments or number of colours, and the number of colours through all but its own. A chosen filament goes only when it is no longer ticked or its colour is no longer in the picture, and the number of colours only falls to the number of filaments ticked. The print order goes when the filament at the bottom of it is taken off the list. Each time, the page says so. It also says so when a chosen filament goes to another colour close by, as its own is no longer in the picture: once for each choice, as every step of the zoom can give another shade. A new picture starts afresh.
+- If the design on the page is deleted, here or in another window, the box counts as unsaved, as it is now the only copy.
+- If the page itself drops something, on opening a design or because of the filaments, the saved design is not replaced without asking.
+- A picture goes to the wall that was shown when it was chosen, even if another is shown by the time it is ready. If another design has been opened, or a newer picture chosen for that wall, it is dropped.
+- Names are unique, whatever their capitals. Saving under a name that is taken asks first, unless it is the design on the page. So does saving one that another window has changed since.
+- Where the browser keeps nothing, saving to a file and opening one still work, and both sections say so. When there is no room, the older copy of a design stays.
 
 ## Styling
 
