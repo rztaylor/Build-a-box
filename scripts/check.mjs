@@ -28,15 +28,16 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
 ${text('maker/presets.js')}
 ${text('maker/parts.js')}
+${text('maker/bed.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, PRESETS, boxFrom, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -132,7 +133,7 @@ function partsOf(changes) {
   for (const key in meshes) if (!list.some(p => p.mesh === meshes[key])) throw new Error(`${key} is made but not listed`);
   return list;
 }
-report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, partsOf, colours }));
+report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
 let parts = 0;
 for (const [name, changes] of samples) {
   const passed = [], faults = [];

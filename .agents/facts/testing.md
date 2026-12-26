@@ -12,7 +12,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
-   - It also checks the list of parts: names, printed sizes, and what is shown together, taken apart and alone (`scripts/check-parts.mjs`).
+   - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
    - It does not check that a part prints without supports, or that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:

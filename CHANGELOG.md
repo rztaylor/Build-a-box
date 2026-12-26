@@ -12,6 +12,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - A start screen in the box maker with eight ready-made boxes to begin from, and a button to carry on with your last box.
 - Designs can be saved by name in the browser or to a file, and opened again. Pictures are not saved with them yet.
 - A list of parts under the preview, in every section. Choose everything together, taken apart, or one part lying as it prints, with its size, weight and download.
+- Enter the size of your printer's bed under Print and download, and any part too big for it is marked in the list of parts, with how much it is over. A part that fits only when turned, even at an angle, says how far to turn it. The size is remembered for every box.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed

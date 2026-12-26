@@ -2,9 +2,9 @@
 // and weight, its file, and how it is shown together, taken apart and alone. The
 // list on the page, the preview and the downloads all come from this. To give a
 // new part a place in all of them, add it to describeParts. Which view to show,
-// as parts come and go and sections are opened, is worked out here too. No page
-// code here, and no geometry: the meshes and the sizes of the box come from
-// makeBoxParts.
+// as parts come and go and sections are opened, is worked out here too, and
+// whether a part fits the printer's bed. No page code here, and no geometry: the
+// meshes and the sizes of the box come from makeBoxParts.
 //
 //   key       the part's name in the code, and the view that shows it alone
 //   name      what it is called on the page
@@ -27,6 +27,36 @@ const printedSize = positions => {
   positions.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
   return high.map((v, i) => v - low[i]);
 };
+// How a part of this `size` fits on the printer's `bed`, both as width, depth and
+// height in mm. A direction of the bed that is null is not checked. The part stays
+// lying as it prints, but may be turned on the bed.
+//   turn   how far to turn it, in degrees: 0 if it fits as it lies, else 90 if that
+//          does, else the whole angle with the most room to spare. Either direction
+//          of turn will do, as only its width and depth are looked at
+//   over   null if it fits. Otherwise how much it is over in width, depth and height,
+//          and `turn` is 0 or 90, whichever is least over, or 0 if they are equal
+// It counts in whole tenths, as sizes are shown, so nothing is too big by an amount
+// that cannot be seen.
+function fitOnBed([width, depth, height], bed) {
+  const past = (...size) => size.map((v, i) => bed[i] === null ? 0 : Math.round((v - bed[i]) * 10)), total = over => over.reduce((sum, v) => sum + v, 0);
+  const [asIs, turned] = [past(width, depth, height), past(depth, width, height)].map(way => way.map(v => Math.max(0, v)));
+  if (!total(asIs)) return { turn: 0, over: null };
+  if (!total(turned)) return { turn: 90, over: null };
+  let turn = 0, least = 1; // the first whole tenth that is too far
+  for (let angle = 1; angle < 90 && !asIs[2]; angle++) {
+    const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180), furthest = Math.max(...past(width * c + depth * s, width * s + depth * c));
+    if (furthest < least) { turn = angle; least = furthest; }
+  }
+  if (turn) return { turn, over: null };
+  const better = total(turned) < total(asIs);
+  return { turn: better ? 90 : 0, over: (better ? turned : asIs).map(v => v / 10) };
+}
+// What fitOnBed found, in words. Nothing if the part fits as it lies.
+function wordsForFit({ turn, over }) {
+  if (!over) return turn === 0 ? '' : turn === 90 ? 'Fits if turned a quarter turn' : `Fits if turned about ${turn}° on the bed`;
+  const [wide, deep, tall] = over, each = [[wide, 'wide'], [deep, 'deep'], [tall, 'tall']].filter(([v]) => v).map(([v, way]) => `${v} mm too ${way}`), last = each.pop();
+  return `Too big for the printer: ${each.length ? `${each.join(', ')} and ` : ''}${last}${turn && (wide || deep) ? ', even when turned a quarter turn' : ''}`;
+}
 const grams = volume => Math.round(volume / 1000 * 1.24);
 
 // `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
