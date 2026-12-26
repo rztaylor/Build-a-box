@@ -1,6 +1,6 @@
 // Sixteen faceplate ideas, drawn on a 160 x 100 mm canvas as flat colour art.
 // Only filament colours are used, and each design lists its colours from the
-// lowest level to the highest. render.mjs turns the art into relief previews.
+// lowest level to the highest. flat.mjs turns the art into sample pictures.
 
 export const FILAMENT = {
   blue: '#1f55a5', green: '#2f8049', white: '#f3f2ec', black: '#1c1c1f',
