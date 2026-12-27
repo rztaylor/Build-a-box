@@ -3,7 +3,8 @@
 // properly, that together, taken apart and alone each show the right things in
 // the right places, which view is kept when the parts or the section change, and
 // which parts are too big for the printer's bed.
-// It is given the maker's own functions and says what is wrong, if anything.
+// checkUnsound looks at what is said of parts with gaps or forced fills.
+// Both are given the maker's own functions and say what is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
 export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }) {
@@ -279,4 +280,33 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
     },
   };
   return Object.entries(tests).flatMap(([name, test]) => { try { test(); return []; } catch (e) { return [`${name}: ${e.message}`]; } });
+}
+
+// Of a part with gaps or forced fills the page must give the name and what may help, whichever
+// part it is. `spoilt` gives the parts as `partsOf` does, but with two forced fills in each mesh.
+export function checkUnsound({ partsOf, spoilt, wordsForGaps, RAISED }) {
+  const faults = [], plates = style => ({ front: style, right: 'plate', back: 'plain', left: 'plain' }), alone = { columns: [null, null], rows: [null], merged: [] };
+  const PICTURE = 'more smoothing for its picture, or a slightly different crop', BOX = 'a slightly different size for the box', sized = what => `a slightly different size for its ${what}`;
+  const tray = { floor: 1.6, wall: 1.6, divider: 1.2, below: 1, clear: 0.5, on: 'ledge', ledge: 3, list: [{ depth: 20, layout: alone }] };
+  for (const [changes, wanted] of [
+    [{ lid: 3, ...RAISED, walls: plates('plate') }, { 'sliding lid': sized('text'), 'front faceplate': PICTURE, 'right faceplate': PICTURE, 'right cap': BOX, 'front cap': BOX }],
+    [{ lid: 3, lidPattern: { style: 'waves', size: 12, line: 1.6, depth: 0.6 }, walls: { ...plates('plain'), right: 'plain' } }, { 'sliding lid': sized('pattern') }],
+    [{ lid: 3, lidPicture: { step: 1 }, walls: { ...plates('plain'), right: 'plain' } }, { 'sliding lid': PICTURE }],
+    [{ lid: 3 }, { 'sliding lid': BOX }],
+    [{ walls: { ...plates('plate'), right: 'plain' }, words: { size: 1 } }, { faceplate: sized('text'), cap: BOX }],
+    [{ layout: alone, wall: 5, divider: 3, loose: { at: ['x0,0'], every: null } }, { 'removable divider': BOX }],
+    [{ lifts: { at: ['s0,0'] }, trays: tray }, { 'lifting floor': BOX, 'lift-out tray': BOX }],
+  ]) {
+    const bad = spoilt(changes), said = wordsForGaps(bad), name = p => p.name[0].toLowerCase() + p.name.slice(1), what = JSON.stringify(wanted);
+    if (wordsForGaps(partsOf(changes))) faults.push(`good parts are said to have gaps, of ${what}`);
+    for (const p of bad) {
+      if (!(p.mesh.forced > 0)) faults.push(`the ${name(p)} does not say that it has forced fills, of ${what}`);
+      if (!said.includes(`There are gaps in the ${name(p)}. Try `)) faults.push(`the ${name(p)} is not named, of ${what}`);
+    }
+    for (const [part, cure] of Object.entries({ box: BOX, 'fit test': bad.some(p => p.key === 'fitTest') && 'a slightly different gap', ...wanted })) if (cure && !said.includes(`There are gaps in the ${part}. Try ${cure}.`)) faults.push(`of the ${part} the page says “${said}”`);
+  }
+  // One bad part is named and no other, whether it has forced fills or open edges.
+  const good = partsOf({ lid: 3 });
+  for (const fault of [{ forced: 1 }, { open: 1 }]) { const said = wordsForGaps(good.map(p => p.key === 'box' ? { ...p, mesh: { ...p.mesh, ...fault } } : p)); if (said !== `There are gaps in the box. Try ${BOX}.`) faults.push(`of a box with ${JSON.stringify(fault)} the page says “${said}”`); }
+  return faults;
 }

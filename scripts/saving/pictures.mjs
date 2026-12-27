@@ -4,7 +4,7 @@ import { deepStrictEqual as same, ok, match } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import {
   image, ready, preset, tab, question, answer, names, row, set, save, saved, choose, said, last, leave,
-  openRow, isNamed, fill, takeAway, stored, slowStorage, holdBack, held, letGo, parts,
+  openRow, isNamed, fill, takeAway, takeNow, stored, slowStorage, holdBack, held, letGo, parts,
 } from './page.mjs';
 
 export const pictureTests = {
@@ -43,7 +43,7 @@ export const pictureTests = {
   'a box that is left keeps its picture, whatever another window does': async ({ visit }) => {
     for (const when of ['before', 'meanwhile']) {
       const a = await visit(); await preset(a, 'pens'); await choose(a, 'koi'); const files = await parts(a); await stored(a);
-      if (when === 'before') { // the other window chooses another picture for the same box, which was the last to need this one. Nothing is changed here
+      if (when === 'before') { // the other window chooses another picture for the same box. Nothing is changed here
         const b = await visit(); await b.click('#carryOn'); await choose(b, 'heron'); await ready(b); await stored(b); await a.waitForTimeout(300); await b.close();
       } else await takeAway(a);
       await leave(a, 'plain'); await answer(a, 'Open without saving'); await isNamed(a, 'Plain box'); await ready(a); if (when === 'meanwhile') ok(await a.evaluate(() => window.taken)); await a.waitForTimeout(500); await a.reload(); await a.click('#carryOn'); await ready(a);
@@ -54,7 +54,7 @@ export const pictureTests = {
   'a picture that another window took is not lost when there is no room to put it back': async ({ visit }) => {
     const start = async () => { const a = await visit(); await a.evaluate(() => localStorage.clear()); await a.reload(); await preset(a, 'pens'); await choose(a, 'koi'); await stored(a); return a; };
     // Taken before the box is left, so it is not left without asking again.
-    let a = await start(); const files = await parts(a), b = await visit(); await b.click('#carryOn'); await choose(b, 'heron'); await ready(b); await stored(b); await a.waitForTimeout(300); await b.close();
+    let a = await start(); const files = await parts(a); await takeNow(a);
     await fill(a); await leave(a, 'plain'); await answer(a, 'Open without saving'); await a.waitForFunction(() => /no room left, so they are lost/.test(document.querySelector('#question').textContent)); await answer(a, 'Cancel'); same(await a.inputValue('#designName'), 'Pen holder'); await a.close();
     // Taken as it is left. The page says so, the box can still be opened, and the next change tries again.
     for (const then of ['open', 'change']) {

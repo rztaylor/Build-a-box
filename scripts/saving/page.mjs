@@ -27,6 +27,10 @@ export const takeAway = page => page.evaluate(() => new Promise(done => { indexe
   const { setItem } = Storage.prototype;
   Storage.prototype.setItem = function (name, text) { if (name === 'box-maker-before') { window.taken = true; e.target.result.transaction('pictures', 'readwrite').objectStore('pictures').delete(['box', JSON.parse(text).faces.front.picture]); } return setItem.call(this, name, text); }; done();
 }; }));
+// The same, at once, though the box on the page still needs it. A window with an older version of the page can do that.
+export const takeNow = page => page.evaluate(() => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => {
+  const at = e.target.result.transaction('pictures', 'readwrite'); at.oncomplete = done; at.objectStore('pictures').delete(['box', JSON.parse(localStorage['pen-holder-maker']).faces.front.picture]);
+}; }));
 // Changes one design where it is kept, as a newer version of the page might have it.
 export const alter = (page, name, change) => page.evaluate(([name, change]) => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => {
   const all = e.target.result.transaction('designs', 'readwrite'), rows = all.objectStore('designs'); all.oncomplete = done;
@@ -69,7 +73,7 @@ export async function parts(page) {
   }
   return all;
 }
-export const settings = page => page.evaluate(() => { const { signature, known, filaments, held, ...design } = JSON.parse(localStorage['pen-holder-maker']); for (const f of Object.values(design.faces)) delete f.picture; return design; });
+export const settings = page => page.evaluate(() => { const { signature, known, filaments, held, by, ...design } = JSON.parse(localStorage['pen-holder-maker']); for (const f of Object.values(design.faces)) delete f.picture; return design; });
 // A box with two pictures on three walls, one of them see-through, with everything
 // about them changed.
 export async function decorate(page) {

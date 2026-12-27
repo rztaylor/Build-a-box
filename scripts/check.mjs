@@ -18,7 +18,7 @@
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { isMainThread } from 'node:worker_threads';
-import { checkParts } from './check-parts.mjs';
+import { checkParts, checkUnsound } from './check-parts.mjs';
 import { checkStamps } from './check-stamps.mjs';
 import { checkLids } from './check-lids.mjs';
 import { checkRules } from './check-rules.mjs';
@@ -68,7 +68,7 @@ if (isMainThread) {
 function withPicture(b) {
   if (!b.lidPicture) return b;
   const { width, height } = boxParts.pictureRoom(b), inks = FIVE.slice(0, b.colours);
-  return { ...b, picture: engine.convert({ ...picture(width, height, inks), imageKey: `lid ${width} ${height} ${b.colours}`, options: { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6, filaments: FIVE, keepDrawn: true, placeNew: true, width, height, thickness: b.lid, step: b.lidPicture.step, levelsOnly: true } }) };
+  return { ...b, picture: engine.convert({ ...picture(width, height, inks), imageKey: `lid ${width} ${height} ${b.colours}`, options: { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6, filaments: FIVE, keepDrawn: true, width, height, thickness: b.lid, step: b.lidPicture.step, levelsOnly: true } }) };
 }
 // What is wrong with a part, if anything. A solid cannot be empty, inside out or
 // bigger than the space it fits in.
@@ -107,18 +107,18 @@ const plates = new Map(); // walls of the same size have the same faceplate, so 
 function faceplate(b, side) { // as the page asks for it
   const z = boxParts.sizes(b, side), { pictureWidth: width, pictureHeight: height, reach } = z;
   const options = {
-    ...b.words ? textOptions(b.words) : { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6 }, filaments: INKS, keepDrawn: true, placeNew: true,
+    ...b.words ? textOptions(b.words) : { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6 }, filaments: INKS, keepDrawn: true,
     width, height, thickness: b.plate, step: b.step, side: reach, below: reach + b.gap,
   }, key = JSON.stringify([options, b.words]);
   if (!plates.has(key)) plates.set(key, engine.convert({ ...b.words ? wording(width, height, b.words.size) : picture(width, height), imageKey: key, options }));
   return plates.get(key);
 }
-// The parts of a sample, listed as the page lists them.
+// The parts of a sample, listed as the page lists them. `make` and `plateOf` can spoil them.
 const colours = { box: INKS[0].hex, lid: INKS[1].hex };
-function partsOf(changes) {
+function partsOf(changes, make = boxParts.make, plateOf = mesh => mesh) {
   const box = withPicture({ ...PLAIN, ...changes }), sides = boxParts.sides.filter(s => box.walls[s] === 'plate');
-  const plates = Object.fromEntries(sides.map(s => [s, { name: 'sample', mesh: faceplate(box, s) }]));
-  const meshes = boxParts.make(box), list = describeParts({ box, meshes, plates, picture: box.picture?.levels.map(l => ({ ...l, hex: FIVE.find(k => k.id === l.filament).hex })), colours, layer: 0.2, sizes: boxParts.sizes });
+  const plates = Object.fromEntries(sides.map(s => [s, { name: 'sample', mesh: plateOf(faceplate(box, s)), text: !!box.words }]));
+  const meshes = make(box), list = describeParts({ box, meshes, plates, picture: box.picture?.levels.map(l => ({ ...l, hex: FIVE.find(k => k.id === l.filament).hex })), colours, layer: 0.2, sizes: boxParts.sizes });
   for (const key in meshes) if (!list.some(p => p.mesh === meshes[key])) throw new Error(`${key} is made but not listed`);
   return list;
 }
@@ -128,13 +128,9 @@ report('stamping levels onto a part', [], checkStamps(engine.solid, fill));
 // What the engine is given for a lid.
 const drawnLid = b => { let given; makeBoxParts((rects, more) => { given = more; return engine.solid(rects); }, patterns).makeLid(b); return given; };
 report('the lid', [], checkLids({ ...boxParts, withPicture, drawnLid, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET, styles: Object.keys(patterns.list) }));
-// An engine that cannot cut any part properly stands in for the rare pattern it cannot.
-const uncut = makeBoxParts((...shape) => ({ ...engine.solid(...shape), forced: 2 }), patterns);
-report('a lid that was not cut properly is not offered', [], [[{}, 'a slightly different size for its text'], [{ lidPattern: { style: 'waves', size: 12, line: 1.6, depth: 0.6 } }, 'a slightly different size for its pattern'], [{ lidPicture: { step: 1 }, text: null, letters: null }, 'more smoothing for its picture, or a slightly different crop']].flatMap(([changes, way]) => {
-  const box = withPicture({ ...PLAIN, ...RAISED, lid: 3, ...changes }), listed = make => describeParts({ box, meshes: make(box), plates: {}, colours, layer: 0.2, sizes: boxParts.sizes });
-  const bad = listed(uncut.make), { open } = bad.find(p => p.key === 'lid').mesh, said = wordsForGaps(bad, box), wanted = `The sliding lid has gaps in it. Try ${way}.`;
-  return [open !== 2 && `it has ${open} gaps, and not 2`, said !== wanted && `the page says “${said}”`, wordsForGaps(listed(boxParts.make), box) && 'a good lid is said to have gaps'].filter(Boolean);
-}));
+// An engine that cannot cut any part properly stands in for the rare one it cannot.
+const uncut = makeBoxParts((...shape) => ({ ...engine.solid(...shape), forced: 2 }), patterns), spoilt = changes => partsOf(changes, uncut.make, mesh => ({ ...mesh, forced: 2 }));
+report('a part that was not cut properly is named, with what may help', [], checkUnsound({ partsOf, spoilt, wordsForGaps, RAISED }));
 report('finger cutouts', [], checkCutouts({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('holes in the floor', [], checkHoles({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('removable dividers', [], checkDividers({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));

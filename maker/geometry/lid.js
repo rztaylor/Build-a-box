@@ -86,10 +86,7 @@ function makeLids({
       return [x < W / 2 ? x + inward : x - inward, close(y, L) ? y - lean : y, h];
     };
     const a = b.lidPattern ? lidMap(b) : b.letters, art = b.lidPicture ? pictureArt(b) : a && { ...a, at: [(W - a.W * a.mm) / 2, (L - a.H * a.mm) / 2], heights: [T, ...Array(4).fill(T + (b.lidPattern || b.text).depth)] };
-    // Now and then the engine cannot cut a big pattern into triangles properly. That counts
-    // as a gap, as in the fit test, so that such a lid is not offered.
-    const mesh = solid(out, { pins, bend, art });
-    return { ...mesh, open: mesh.open + mesh.forced, forced: 0 };
+    return solid(out, { pins, bend, art });
   }
   // The lid and where it goes.
   function makeLid(b) { const { left, front, seat } = lidSizes(b); return { ...lid(b), at: [left, front, seat] }; }

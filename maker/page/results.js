@@ -8,12 +8,12 @@ function pageResults({
   function listParts() {
     if (!state.made) return;
     const { parts: meshes, box } = state.made, hex = (inkOf(state.set.boxInk) || state.set.inks[0]).hex;
-    const plates = Object.fromEntries(plated(box.walls).map(s => [s, { name: fileFor(faces[s]), mesh: faces[s].result }]));
+    const plates = Object.fromEntries(plated(box.walls).map(s => [s, { name: fileFor(faces[s]), mesh: faces[s].result, text: isText(faces[s]) }]));
     state.PARTS = describeParts({ box, meshes, plates, picture: box.lidPicture && faces.lid.result.levels, colours: { box: hex, lid: (inkOf(state.set.lidInk) || { hex }).hex }, layer: state.set.layer, sizes: measures });
     preview.use(state.PARTS);
   }
   function report() { // what the status line and the list of sections say about them
-    const { parts, box } = state.made, sides = plated(box.walls), gaps = wordsForGaps(state.PARTS, box);
+    const { parts, box } = state.made, sides = plated(box.walls), gaps = wordsForGaps(state.PARTS);
     const inside = (key, one) => { const those = state.PARTS.filter(p => p.key.startsWith(key)), many = those.reduce((n, p) => n + p.at.length, 0); return many ? `, ${grams(those.reduce((v, p) => v + p.mesh.volume * p.at.length, 0))} g for the ${one}${many > 1 ? 's' : ''}` : ''; };
     page.summaries();
     say(gaps || (FACES.some(s => faces[s].coming) ? page.ARRIVING : 'Ready to print'), !!gaps);

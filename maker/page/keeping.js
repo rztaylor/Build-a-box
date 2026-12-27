@@ -14,7 +14,7 @@ function pageKeeping({
   $('toldOk').onclick = () => { tell([]); $('tab-' + state.tab).focus(); };
   const library = makeLibrary({
     at: { list: $('designs'), none: $('noDesigns'), loadNote: $('loadNote'), savedNote: $('savedNote'), where: document.querySelectorAll('.unkept'), name: $('designName'), save: $('saveDesign'), toFile: $('exportDesign'), fromFile: $('openDesign'), question: $('question') },
-    designs, shelf: makeShelf('box-maker-designs', designs.picturesOf), pictures, LAST: 'pen-holder-maker', BEFORE: 'box-maker-before',
+    designs, shelf: makeShelf('box-maker-designs', designs.picturesOf), pictures, LAST: 'pen-holder-maker', BEFORE: 'box-maker-before', WINDOW: 'box-maker-window-',
     now: () => {
       const design = designs.describe($('designName').value, state.set, faces), away = pictured().filter(s => designs.isAway(faces[s]));
       const canvases = Object.fromEntries(pictured().filter(s => !away.includes(s)).map(s => [faces[s].id, faces[s].picture]));

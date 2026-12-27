@@ -86,7 +86,8 @@ function pageNotes({
     put('picture', !plated().length ? 'On the lid' : (plated().length === 4 ? ['all four walls', ...pictured().slice(4)] : pictured()).map((s, i) => i ? s : s[0].toUpperCase() + s.slice(1)).join(' and '));
     put('filaments', `${state.set.inks.filter(f => f.on).length} to choose from`);
     put('save', $('designName').value.trim() || 'Not named yet');
-    if (!state.wrong && state.PARTS.length) put('print', `Ready, ${state.PARTS.length} part${state.PARTS.length === 1 ? '' : 's'}`);
+    const all = state.PARTS.length, sound = state.PARTS.filter(p => isSound(p.mesh)).length;
+    if (!state.wrong && all) put('print', `Ready, ${sound < all ? `${sound} of ` : ''}${all} part${all === 1 ? '' : 's'}`);
   }
 
   return { notes, liftNotes, offers, summaries, typedRight, offered };

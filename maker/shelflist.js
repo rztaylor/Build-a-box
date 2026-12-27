@@ -13,7 +13,8 @@ function makeShelfList({ list, open, remove, rename }) {
   function show(row) {
     const li = document.createElement('li');
     li.append(Object.assign(document.createElement('b'), { textContent: row.name }), button('Open', row.name, () => open(row)));
-    if (row.id) li.append(button('Rename', row.name, () => form(row, li)), button('Delete', row.name, () => remove(row)));
+    if (row.id) li.append(button('Rename', row.name, () => form(row, li)));
+    if (row.id || row.other) li.append(button('Delete', row.name, () => remove(row)));
     return li;
   }
   function form(row, li) {
@@ -31,10 +32,11 @@ function makeShelfList({ list, open, remove, rename }) {
     };
     li.replaceChildren(form); field.select();
   }
-  // Shows these rows: `name`, and `id` if it can be renamed and deleted. Unless it is to
+  // Shows these rows: `name`, `id` if it can be renamed and deleted, and `other` if it can only
+  // be deleted. Unless it is to
   // be done `always`, only if something has changed, so that the keyboard keeps its place.
   function draw(next, always) {
-    const now = JSON.stringify(next.map(({ id, name, old, before }) => [id, name, !!old, !!before]));
+    const now = JSON.stringify(next.map(({ id, name, old, before, other }) => [id, name, !!old, !!before, other]));
     rows = next;
     if (now !== shown || always) list.replaceChildren(...rows.map(show));
     shown = now;
