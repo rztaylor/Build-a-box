@@ -2,7 +2,7 @@
 // taken apart, or one part alone), the list to choose it from, and drawing it.
 // What the parts are, which view suits them, and which are too big for the printer,
 // comes from parts.js. Turning the view to suit a section, and making and saving the
-// parts, belong to app.js.
+// parts, belong to page/view.js, page/making.js and page/results.js.
 //
 //   viewer    from makeViewer, or null if this browser has no 3D
 //   list      the element for the list, and `toggle` the button that opens it on a

@@ -75,7 +75,7 @@ function tests() {
         ...conversionOf(set, { ...set, overrides: {}, order: [] }), filaments: set.inks.map(({ id, hex }) => ({ id, hex })), keepDrawn: true, placeNew: true,
         width: z.pictureWidth, height: z.pictureHeight, ...onLid ? { thickness: box.lid, step: box.lidPicture.step, levelsOnly: true } : { thickness: box.plate, step: box.step, side: z.reach, below: z.reach + box.gap },
       };
-      const worker = URL.createObjectURL(new Blob([`${makeEngine}\n${makePatterns}\n${makeBoxParts}
+      const worker = URL.createObjectURL(new Blob([`${engineText()}\n${makePatterns}\n${boxPartsText()}
         const engine = makeEngine(), parts = makeBoxParts(engine.solid, makePatterns()), box = ${JSON.stringify(onLid && box)};
         onmessage = ({ data }) => { try { const picture = engine.convert(data), { levels } = picture, { open, forced, volume } = box ? parts.makeLid({ ...box, picture }) : picture; postMessage({ open, forced, volume, high: levels.at(-1).to }); } catch (e) { postMessage({ error: String(e) }); } };`], { type: 'text/javascript' }));
       let made = 0;

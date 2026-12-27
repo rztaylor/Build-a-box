@@ -4,7 +4,7 @@
 // section, or a wall or divider, can have is in `haves`. It works on a layout and hands
 // back another. It does not know the settings, nor whether a layout can be made: checks.js
 // does. What a change does to a layout, and what everything is called, is in sections.js,
-// and where it all lies is worked out by layOut in box.js.
+// and where it all lies is worked out by layOut in geometry/inside.js.
 //
 //   at       the element for the plan and the controls that a fault can be about, and
 //            `more` the one for merging. Both are filled here. Between them is room for

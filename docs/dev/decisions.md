@@ -2,6 +2,17 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Big files are put together from pieces, without imports
+
+The box, the rules, the page and the engine had each grown into one function of 700 to 870 lines that did many jobs. Each is now a short file that puts together pieces from a folder, with one job for each piece.
+
+- The pages open straight from the folder, and browsers do not load ES modules from there. A bundler would be a build step. So a piece is a function in a plain script. It is given what it needs by name, and its first lines show what it depends on.
+- The worker gets its functions as text. One list of pieces is used both to put them together and to make that text, so neither can miss one.
+- The rules ask about each other, as a way out is only offered if nothing else is wrong then. That goes through one shared object, instead of being hidden by one big function.
+- The checks read the list of files from the maker's page, instead of having their own.
+- `converter/app.js`, about 300 lines, stays whole: it is one small page. So do the files with one job that are long because of what they list or draw, such as `gallery/designs.mjs`, `maker/settings.js`, `maker/designs.js`, `maker/library.js`, `scripts/check-samples.mjs` and the cases in `scripts/check-rules.mjs`.
+- `otherFaults` in `maker/checks.js` stays one function of about 100 lines. It has the order in which reasons are given, and the first one is what the page shows.
+
 ## 2026-12-27: A picture on the lid starts from the lid itself
 
 The lid is printed in the lowest filament of its picture, and each of the others stands one step higher. A layer of background on top would cost one more filament change and show nothing new. It also means that the lid has no colour of its own while it has a picture, so that setting is out of sight.
@@ -52,14 +63,14 @@ A box can have several trays, each as wide and deep as the box and with its own 
 - A tray is gripped by two hollows in its ends that are open to the wall of the box. A cutout in its wall would give no hold against a smooth wall in a full box, and small things would fall out through it. Each hollow has a floor for the same reason. They take some of the end sections.
 - Finger holds far down in a narrow box are only noted, not refused. How far a finger reaches is an estimate, and a box can be tipped.
 - There is no setting for the thickness of their walls and dividers. They are thinner than those of the box because a tray has walls on all sides and carries little, and grow with its depth. By calculation, a push of 2 N at the top then bends none by more than a thirtieth of its height, as for the tabs of a lifting floor.
-- **None has been printed yet.** Change these numbers after a test print: 0.2 mm more than the gap setting on each side (`EASE`), 2 mm of tray on the ledge, 0.6 mm of tray on tray at the worst, walls of 1.6 mm (`TRAY` in `maker/settings.js`), 15 mm of room for a finger (`TAB` in `maker/box.js`), and 80 mm of reach and 90 mm for a hand (`maker/app.js`).
+- **None has been printed yet.** Change these numbers after a test print: 0.2 mm more than the gap setting on each side (`EASE`), 2 mm of tray on the ledge, 0.6 mm of tray on tray at the worst, walls of 1.6 mm (`TRAY` in `maker/settings.js`), 15 mm of room for a finger (`TAB` in `maker/geometry/lifts.js`), and 80 mm of reach and 90 mm for a hand (`maker/app.js`).
 
 ## 2026-12-27: A lifting floor belongs to a section, and its tabs stand where a finger reaches them
 
 A lifting floor is given as a hole in the floor is: by picking its section in the plan, and kept by the id of that section. The whole box is the one section of a box that is not divided.
 
 - It has no settings of its own. Where its tabs stand and how thick they are follows from the section, and the page says how they are held and what room is left.
-- **It has not been printed yet.** Change these numbers in `maker/box.js` after a test print:
+- **It has not been printed yet.** Change these numbers in `maker/geometry/lifts.js` after a test print:
   - 0.2 mm more than the gap setting on each side (`EASE`). The gap setting is for short joins. This plate runs along four walls, and its first layer and the foot of the walls both print a little wide. It is small because beads could fall through anything larger, and it is added to the setting so that one number still governs every fit.
   - 15 mm of room for a finger behind a tab, the least width of a tab and of a cutout that counts, and 10 mm of tab to hold (`TAB`).
   - Tabs 2 mm thick and 1 mm more for each 40 mm above 40 mm, with a foot of 2 mm. They print upright, so they are weakest between two layers at the foot.
@@ -78,7 +89,7 @@ A divider is made removable as a finger cutout is given: by picking it in the pl
 - Two removable dividers cannot cross or meet. Halving joints would let them, but each would need cuts that only suit that one place, and could then not be moved. The page says which to keep fixed.
 - The slots are cut into the walls. Ribs on the walls instead would take room from the sections and catch what is in them.
 - A slot goes down to the floor and the plate stands on it. Nothing small can get under it.
-- **How deep a slot holds has not been printed yet.** It is 1 mm where every wall and divider with a slot has room for that, and otherwise 0.5 mm, measured with the plate pushed right over to its other end. 0.5 mm is shallow, but much more would refuse the dividers of 2 mm that boxes start with. The numbers are `HOLDS` in `maker/box.js`: change them there after a test print. The fit test has the same depth as the box.
+- **How deep a slot holds has not been printed yet.** It is 1 mm where every wall and divider with a slot has room for that, and otherwise 0.5 mm, measured with the plate pushed right over to its other end. 0.5 mm is shallow, but much more would refuse the dividers of 2 mm that boxes start with. The numbers are `HOLDS` in `maker/geometry/dividers.js`: change them there after a test print. The fit test has the same depth as the box.
 - It is one depth for the whole box. One for each slot would hold some plates better, but plates of the same section would then have different lengths and could not change places.
 - At least 0.8 mm stays behind a slot, two lines of a usual nozzle. So dividers with slots on both sides must be 3 mm thick with the usual gap. They are not made thicker without being asked, as that changes every section.
 - Extra slots have one spacing for the whole box, counted from the left and the front of the inside. They are left out where they would meet a corner, a cutout or another slot, and the page says how many places are left.

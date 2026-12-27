@@ -41,7 +41,7 @@ function makeSectionSizes({ at, number, changed }) {
     },
   };
 }
-// Marks a field as at fault or not, with the reason that explain() in app.js puts on the
+// Marks a field as at fault or not, with the reason that explain() in page/faults.js puts on the
 // page, for the fields here and in plan.js.
 function markField(field, wrong) {
   if (wrong) { field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', 'why'); } else { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }

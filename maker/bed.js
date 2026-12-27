@@ -1,5 +1,5 @@
 // The size of the printer's bed: its three fields, and what makes sense in them. It
-// belongs to the printer and not to a design, so it is not in SETTINGS, and app.js
+// belongs to the printer and not to a design, so it is not in SETTINGS, and page/controls.js
 // stores it on its own. Whether a part fits it is worked out in
 // parts.js, and shown by preview.js. The page builds the fields from BED, as it
 // does the settings.

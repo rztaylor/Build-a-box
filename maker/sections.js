@@ -11,7 +11,7 @@
 // used, so that nothing is lost while the number of them is being typed. There is one
 // way to write each layout, so that the same one never counts as a change. It is the
 // inside of the box for now, but nothing here depends on that. No page code here. Where
-// each section comes to lie is worked out by layOut in box.js, whose sections and edges
+// each section comes to lie is worked out by layOut in geometry/inside.js, whose sections and edges
 // have the ids, and are what `grown`, `sectionName` and `edgeName` take.
 //
 // In a box measured by section, every column and row has a size, and its outside follows

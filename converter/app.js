@@ -30,7 +30,7 @@ const say = (text, bad) => { $('status').textContent = text; $('status').classNa
 if (!viewer) say('This browser cannot show the 3D preview, but the STL still works.', true);
 
 // ---------- engine ----------
-const worker = new Worker(URL.createObjectURL(new Blob([`${makeEngine}
+const worker = new Worker(URL.createObjectURL(new Blob([`${engineText()}
   const engine = makeEngine();
   onmessage = ({ data }) => {
     try {
