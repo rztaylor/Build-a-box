@@ -37,6 +37,7 @@ const SETTINGS = (() => {
 
     toggle('lid', 'Sliding lid', false, 'lid'),
     number('lidThickness', 'Lid thickness (mm)', 3, 2, 8, 0.2, 'lidFine', on('lid')),
+    choice('lidPull', 'Pull', 'ridge', 'lidLook', { ...on('lid'), options: [['ridge', 'Rounded ridge'], ['scoop', 'Thumb scoop'], ['notch', 'Front notch'], ['none', 'None']] }),
     choice('lidInk', 'Colour', '', 'lidLook', on('lid')), // no colour means the same as the box
     text('lidText', 'Text on the lid', '', 'lidLook', { ...on('lid'), hint: 'Leave empty for a plain lid' }),
     choice('lidFont', 'Font', 'sans-serif', 'lidLook', on('lidText')),
@@ -114,6 +115,6 @@ function boxFrom(set) {
   return { ...size, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
     columns: set.dividers ? set.columns : 1, rows: set.dividers ? set.rows : 1, raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
-    lid: lidThickness(set), text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
+    lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }

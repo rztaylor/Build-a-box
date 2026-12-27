@@ -356,6 +356,12 @@ addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => 
 
 // ---------- controls ----------
 const FIELDS = SETTINGS.map(s => s.name);
+const PULLING = { // how to open the lid with each pull
+  ridge: 'Pull the ridge on top to open it.',
+  scoop: 'Put a thumb in the hollow and pull its front edge to open it.',
+  notch: 'Hook a fingertip in the notch and pull to open it.',
+  none: 'It has nothing to pull on, so push it open with a flat hand.',
+};
 const home = id => id in PER_FACE ? face() : set;
 // As many colours as there are filaments ticked can be chosen for a picture.
 function counts() {
@@ -394,6 +400,7 @@ function notes() {
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
   $('opening').textContent = o.width > 0 && o.height > 0 ? `The picture is ${number(o.width)} × ${number(o.height)} mm inside the frame.` : '';
+  $('pullNote').textContent = PULLING[set.lidPull];
   const text = lettering();
   $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.` : '';
   $('snapped').textContent = Number.isFinite(t + s) ? `Prints as ${number(t)} mm plus ${number(s)} mm per colour, so every filament change lands exactly between two layers. Use the same height for your first layer.` : '';

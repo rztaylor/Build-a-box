@@ -52,7 +52,7 @@ button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}butt
 button.plain{min-width:44px;justify-content:center;padding:6px 10px;border-color:var(--rule)}
 .file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within,:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 label.row{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:center}
-label.row:has(#fit){grid-template-columns:auto minmax(0,1fr)}
+label.row:has(#fit,#lidPull){grid-template-columns:auto minmax(0,1fr)}
 input[type=number],input[type=text],select,textarea{font:inherit;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--soft);border-radius:5px;background:var(--bg);color:inherit}
 textarea{display:block;text-align:center;resize:vertical}
 input[type=range]{width:100%;min-height:32px;accent-color:var(--blue)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue)}

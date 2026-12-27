@@ -1,9 +1,9 @@
 // The project's automatic check: every script parses, and every part of a range
 // of sample boxes is a closed solid with a sensible volume. It also runs the
-// checks of the list of parts, in check-parts.mjs, of the rules that say whether a box
-// can be made, in check-rules.mjs, and of the format of saved designs, in
-// check-designs.mjs. Run it with `node scripts/check.mjs` after any change. It needs
-// Node and nothing else.
+// checks of the list of parts, in check-parts.mjs, of the pulls of the lid, in
+// check-lids.mjs, of the rules that say whether a box can be made, in
+// check-rules.mjs, and of the format of saved designs, in check-designs.mjs. Run it
+// with `node scripts/check.mjs` after any change. It needs Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
 // text of its functions, out of reach of anything defined in this file.
@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkParts } from './check-parts.mjs';
+import { checkLids } from './check-lids.mjs';
 import { checkRules } from './check-rules.mjs';
 import { checkDesigns } from './check-designs.mjs';
 
@@ -75,7 +76,7 @@ const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id:
 // limits the page allows. The ready-made boxes are worked out as the page does it.
 const every = style => ({ front: style, right: style, back: style, left: style });
 const PLAIN = {
-  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, text: null, letters: null,
+  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null,
   columns: 1, rows: 1, divider: 2, raise: 0, dividerHeight: null,
   pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
   frame: 7, lip: 2, gap: 0.3, plate: 2, step: 1,
@@ -127,7 +128,23 @@ const samples = [
   ['raised lid text', { lid: 3, ...RAISED }],
   ['inset lid text', { lid: 3, ...INSET }],
   ['raised lid text over a faceplate', { lid: 3, ...RAISED, ...MANY, walls: SIDED }],
-  ['thinnest lid', { lid: 2 }],
+  // Each pull, on the thinnest lid it can have and the thickest, on the smallest lid
+  // there is, and with text. The samples above have the ridge.
+  ...['ridge', 'scoop', 'notch', 'none'].flatMap(pull => {
+    const least = boxParts.leastLid(pull) || 2, small = { width: 50, depth: 30, height: 20, wall: 3, floor: 0.6 };
+    return [
+      [`lid with ${pull}`, { lid: 3, pull }],
+      [`lid with ${pull}, raised text`, { lid: 3, pull, ...RAISED }],
+      [`lid with ${pull}, inset text`, { lid: 3, pull, ...INSET }],
+      [`lid with ${pull}, deep inset text as low as a hollow`, { lid: 3, pull, letters, text: { depth: -2.2 } }],
+      [`lid with ${pull}, over a faceplate`, { lid: 3, pull, ...RAISED, walls: SIDED }],
+      [`thinnest lid with ${pull}`, { lid: least, pull, ...RAISED }],
+      [`thickest lid with ${pull}`, { lid: 8, pull, ...INSET }],
+      ...[0.1, 1].map(gap => [`smallest box, lid with ${pull}, gap of ${gap} mm`, { lid: least, pull, gap, ...small }]),
+      [`smallest box, thickest lid with ${pull}`, { lid: 8, pull, ...small }],
+      [`largest box, lid with ${pull}`, { lid: 3, pull, width: 400, depth: 400, height: 12, ...INSET }],
+    ];
+  }),
   ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
   ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
 ];
@@ -162,6 +179,7 @@ function partsOf(changes) {
   return list;
 }
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
+report('the pulls of the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET }));
 report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 // Filaments chosen by hand stay with their colour of the picture, whatever the order of

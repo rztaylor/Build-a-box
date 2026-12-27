@@ -29,6 +29,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/presets.mjs` | Script that draws the pictures of the ready-made boxes, with Playwright | Run as part of a page |
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright | Be needed by `check.mjs` |
@@ -40,8 +41,11 @@ Each source file opens with a comment that states its purpose. That comment is i
 
 - A part is a height map: one height at each point, seen from its printing position. `solid` takes rectangles `[x0, y0, x1, y1, height]`, later ones replacing earlier ones; a height of 0 cuts right through.
 - Curves and slopes come from `bend`, which moves finished corners, with `pins` and `levels` adding corners to move.
+- A rounded shape on a top face, such as the lid's ridge or scoop, is made by `nested` in `maker/box.js`: an outline at each of several heights, joined by slopes. Between two slopes is a level strip 0.02 mm wide, so each outline must be at least that much inside the one before it.
 - A raised wall pattern is a `relief` that replaces one flat outside wall.
 - Lid text is `art`: a bitmap stamped onto a top face, raised or sunk.
+- `pullArea` in `maker/box.js` gives the area of the lid that its pull takes up. `lidRoom` works out the room for text from it. Anything else that goes on the lid must keep clear of it too.
+- The thumb scoop and the front notch are hollows that leave 0.8 mm of lid beneath them, as inset text does, so the box stays closed. They must be 1.6 mm deep to be of use, so they need a lid 2.4 mm thick (`leastLid`).
 - Round pockets in the underside exist in the mesh builder. Only the converter uses them, for magnets.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
 
@@ -76,7 +80,7 @@ Each page builds a Web Worker from the text of `makeEngine` (and, in the maker, 
 
 Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 
-- A new setting in `SETTINGS`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it.
+- A new setting in `SETTINGS`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it. A box that was saved and not changed since does not count as changed because it gets one: `restore` in `maker/library.js` sees to that.
 - Anything else needs a new version: a setting that is renamed, removed, or means something else than before, one whose starting value would change existing designs, and anything new in a design outside `set` and the settings of a face, which an older page would drop without a word. So does a setting without which a design should not be opened at all.
 - For a new version, add a step to `UPDATES` and one to `DESIGN_VERSION`. Every older design goes through all the steps after its own, and so does the box last worked on, which may date from before there were versions (0). Add a case to `scripts/check-designs.mjs`.
 - `read` is the only way in, for a file and for what this browser kept. It checks every value by itself, gives words for what it left out, and says with `less` that there was something. Check anything new there too. Nothing may be left out or changed without both. The page keeps to the same rule for what it must drop itself, with `library.forced` and a note.

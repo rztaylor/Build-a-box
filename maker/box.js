@@ -3,7 +3,8 @@
 // into a mesh; `patterns` is the gallery for the walls. The page also runs this
 // whole function inside its Web Worker.
 function makeBoxParts(solid, patterns) {
-  const { abs, min, max, sqrt, floor } = Math, close = (a, b) => abs(a - b) < 1e-3;
+  const { abs, min, max, sqrt, floor, sin, cos, PI } = Math, close = (a, b) => abs(a - b) < 1e-3;
+  const tidy = v => Math.round(v * 1e4) / 1e4; // as solid does it, so that a point is found again
   // Every wall is worked out as if it were the front one and then turned into
   // place: u runs left to right along it, and v is below zero outside the box.
   const SIDES = ['front', 'right', 'back', 'left']; // each one's right-hand end meets the next
@@ -21,7 +22,7 @@ function makeBoxParts(solid, patterns) {
   // The lid slides in from the front, over a lower cap on the front frame, and its
   // edge makes up the rest of the frame's top. It sits between two rims, thin at
   // the bottom and leaning in by LEAN at the top.
-  const RIM = 1.8, LEAN = 1.2, LID_SPRING = 1.2, LID_CLICK = 0.4, RIDGE_END = 10;
+  const RIM = 1.8, LEAN = 1.2, LID_SPRING = 1.2, LID_CLICK = 0.4;
   const BORDER = 3; // the smooth strip round a patterned wall
   function sizes(b, side = 'front') {
     const reach = b.frame - STRIP, { run } = onSide(b, side); // reach: how far the base layer goes behind the lip
@@ -43,8 +44,22 @@ function makeBoxParts(solid, patterns) {
     const spring = min(24, length - 10);
     return { front, length, width: b.width - 2 * RIM - 2 * b.gap, left: RIM + b.gap, seat: b.height - b.lid, spring, click: 3 + spring / 2 };
   }
-  // How much room there is for text in the middle of the lid, clear of the ridge.
-  const lidRoom = b => { const { width, length } = lidSizes(b); return { width: width - 10, height: length - 2 * (RIDGE_END + 2) }; };
+  // The area of the lid that its pull takes up, as [x0, y0, x1, y1] from the lid's
+  // front left corner, or null without one. Whatever else goes on the lid keeps clear
+  // of it. Each fits the smallest lid there is.
+  function pullArea(b) {
+    const { width } = lidSizes(b), [wide, front, back] = { ridge: [min(60, width * 0.5), 7, 10], scoop: [26, 4, 16], notch: [26, 0, 16] }[b.pull] || [];
+    return wide ? [(width - wide) / 2, front, (width + wide) / 2, back] : null;
+  }
+  // The scoop and the notch are hollows in the top. One leaves UNDER of the lid beneath
+  // it, is no deeper than DEEPEST, and must be CATCH deep to be of use.
+  const UNDER = 0.8, CATCH = 1.6, DEEPEST = 4;
+  const leastLid = pull => ['scoop', 'notch'].includes(pull) ? tidy(UNDER + CATCH) : 0; // the thinnest lid that can have it
+  // How much room there is for text in the middle of the lid, clear of the pull.
+  function lidRoom(b) {
+    const { width, length } = lidSizes(b), area = pullArea(b);
+    return { width: width - 10, height: length - 2 * (area ? area[3] + 2 : 5) };
+  }
   // A bump that rises and falls along an edge: 1 in the middle, 0 at its ends.
   const bump = (d, flat, end) => max(0, min(1, (end - abs(d)) / (end - flat)));
   // Stands upright. The front wall's face is y = 0 and any frame is outside it.
@@ -99,15 +114,98 @@ function makeBoxParts(solid, patterns) {
     };
     return solid(out, { levels, pins, bend, reliefs });
   }
+  // ---------- the pull of the lid ----------
+  // Curves are made of outlines at several heights, each a list of points that goes
+  // round to the left. A slope joins the outline `start` at height `from` to `end` at
+  // height `to`, up or down, point by point. It is laid down as straight `edges`, which
+  // are then moved, and those must not touch the edges of another slope.
+  const arc = (x, y, rx, ry, start, end, steps) => Array.from({ length: steps + 1 }, (_, i) => { const a = (start + (end - start) * i / steps) * PI / 180; return [x + rx * cos(a), y + ry * sin(a)]; });
+  // `count` points along straight edges, every corner among them.
+  function along(corners, count) {
+    const last = corners.length - 1, at = corners.map((_, i) => Math.round(i * (count - 1) / last));
+    return corners.slice(1).flatMap(([x, y], i) => Array.from({ length: at[i + 1] - at[i] }, (_, k) => {
+      const part = k / (at[i + 1] - at[i]), [x0, y0] = corners[i];
+      return [x0 + (x - x0) * part, y0 + (y - y0) * part];
+    })).concat([corners[last]]).map(p => p.map(tidy));
+  }
+  function sloped(slopes) {
+    const moved = new Map(slopes.flatMap(({ edges, ...slope }) => edges.map((p, i) => [p.join(), { ...slope, i }])));
+    return {
+      pins: slopes.flatMap(s => s.edges),
+      bend: ([x, y, h]) => {
+        const p = moved.get(x + ',' + y);
+        if (!p) return null;
+        const part = max(0, min(1, (h - p.from) / (p.to - p.from))), [a, b] = [p.start[p.i], p.end[p.i]];
+        return [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, h];
+      },
+    };
+  }
+  // Slopes one inside the other, down into a hollow or up over a ridge. `outline(n, by)`
+  // is outline n of `count`, drawn in by a hair so that a level strip that cannot be
+  // seen lies between two slopes, and `height(n)` is how high it is.
+  function nested([x0, y0, x1, y1], count, outline, height) {
+    const HAIR = 0.02, step = min(x1 - x0, y1 - y0) / 2 / count, rects = [], slopes = [];
+    for (let n = 0; n < count; n++) {
+      const e = n * step, [a, b, c, d] = [x0 + e, y0 + e, x1 - e, y1 - e], start = outline(n, n ? HAIR : 0);
+      rects.push([a, b, c, d, height(n + 1)]);
+      slopes.push({ edges: along([[a, b], [c, b], [c, d], [a, d], [a, b]], start.length + 1).slice(0, -1), start, end: outline(n + 1, 0), from: height(n), to: height(n + 1) });
+    }
+    return { rects, ...sloped(slopes) };
+  }
+  // The outline of a hollow: straight in front, with rounded corners, and half an
+  // ellipse behind, `back` deep.
+  const hollow = (x, half, front, corner, back) => [
+    ...arc(x + half - corner, front + corner, corner, corner, -90, 0, 4),
+    ...arc(x, front + corner, half, back, 0, 180, 16).slice(1),
+    ...arc(x - half + corner, front + corner, corner, corner, 180, 270, 4).slice(1),
+  ];
+  // What makes the pull: rectangles to lay on the lid, points to keep, and how to
+  // move them. The lid slides out towards the front, so a finger pulls on whatever
+  // faces the back.
+  const PULLS = {
+    // Rounded over the top and at both ends. Its sides start upright, to hold on to.
+    ridge(b, area) {
+      const [x0, y0, x1, y1] = area, y = (y0 + y1) / 2, half = (y1 - y0) / 2, END = 4, STEPS = 6, angle = n => n / STEPS * 80;
+      const outline = (n, by) => {
+        const across = cos(angle(n) * PI / 180), end = END * across - by, side = half * across - by;
+        return [...arc(x1 - END, y, end, side, -90, 90, 8), ...arc(x0 + END, y, end, side, 90, 270, 8)];
+      };
+      return nested(area, STEPS, outline, n => b.lid + 2.4 * sin(angle(n) * PI / 180) / sin(angle(STEPS) * PI / 180));
+    },
+    // Slopes gently down from the back and the sides to a steep front with a rounded
+    // foot, which the thumb pulls against.
+    scoop(b, area) {
+      const [x0, y0, x1, y1] = area, x = (x0 + x1) / 2, deep = min(b.lid - UNDER, DEEPEST), CORNER = 4, STEPS = 8, LAST = 0.15;
+      const out = n => 1 - n / STEPS * (1 - LAST), down = n => (1 - out(n) ** 2) / (1 - LAST ** 2); // how far out from the deepest part, and how far down
+      const outline = (n, by) => hollow(x, (x1 - x0) / 2 * (0.6 + 0.4 * out(n)) - by, y0 + 0.15 * deep * down(n) + 0.35 * (n / STEPS) ** 2 + by, CORNER, (y1 - y0 - CORNER) * out(n) - 2 * by);
+      return nested(area, STEPS, outline, n => b.lid - deep * down(n));
+    },
+    // A hollow of the same size with a flat floor, open at the front edge. A finger
+    // lies in the opening and pulls against the lid on both sides of it. The floor
+    // stays, so it does not matter whether a wall or a cap is beneath it, and the box
+    // stays closed.
+    notch(b, area) {
+      const [x0, y0, x1, y1] = area, x = (x0 + x1) / 2, half = (x1 - x0) / 2, deep = min(b.lid - UNDER, DEEPEST), MOUTH = 4.5, BAR = 4, ROUND = 1.5, CORNER = 4;
+      const outline = drawn => { // in from the slope at the sides and the back
+        const right = [...arc(MOUTH + ROUND, ROUND, ROUND, ROUND, 270, 180, 4), ...arc(MOUTH + ROUND, BAR - ROUND, ROUND, ROUND, 180, 90, 4)];
+        return [...right.map(([u, v]) => [x + u, y0 + v]), ...hollow(x, half - 0.4 * drawn, y0 + BAR, CORNER, y1 - y0 - BAR - CORNER - 1.2 * drawn), ...right.reverse().map(([u, v]) => [x - u, y0 + v])];
+      };
+      const start = outline(0), edges = along([[x + MOUTH, y0], [x + MOUTH, y0 + BAR], [x1, y0 + BAR], [x1, y1], [x0, y1], [x0, y0 + BAR], [x - MOUTH, y0 + BAR], [x - MOUTH, y0]], start.length);
+      return { rects: [[x - MOUTH, y0, x + MOUTH, y0 + BAR, b.lid - deep], [x0, y0 + BAR, x1, y1, b.lid - deep]], ...sloped([{ edges, start, end: outline(deep), from: b.lid, to: b.lid - deep }]) };
+    },
+    none: () => ({ rects: [], pins: [], bend: () => null }),
+  };
   // Lies as it prints, front edge first. Its sides and back slope to match the
   // rims, and a slit behind each front corner leaves a thin spring with a nub.
   // `letters` is a map of the text, which is raised or sunk by `text.depth`.
   function lid(b) {
-    const { width: W, length: L, spring, click } = lidSizes(b), T = b.lid, grip = min(60, W * 0.5), slit = [LID_SPRING, LID_SPRING + SLIT];
-    const out = [[0, 0, W, L, T], [(W - grip) / 2, RIDGE_END - 3, (W + grip) / 2, RIDGE_END, T + 2.4]];
+    const { width: W, length: L, spring, click } = lidSizes(b), T = b.lid, pull = PULLS[b.pull](b, pullArea(b)), slit = [LID_SPRING, LID_SPRING + SLIT];
+    const out = [[0, 0, W, L, T], ...pull.rects];
     for (const [x0, x1] of [slit, [W - slit[1], W - slit[0]]]) out.push([x0, 3, x1, 3 + spring, 0]);
-    const pins = [0, W].flatMap(x => [-2.2, -0.6, 0.6, 2.2].map(d => [x, click + d]));
+    const pins = [...pull.pins, ...[0, W].flatMap(x => [-2.2, -0.6, 0.6, 2.2].map(d => [x, click + d]))];
     const bend = ([x, y, h]) => {
+      const curved = pull.bend([x, y, h]);
+      if (curved) return curved;
       const lean = LEAN * min(1, h / T), nub = (b.gap + LID_CLICK) * bump(y - click, 0.6, 2.2);
       const inward = (close(x, 0) || close(x, W) ? lean - nub : x < slit[1] + 1e-3 || x > W - slit[1] - 1e-3 ? lean : 0);
       return [x < W / 2 ? x + inward : x - inward, close(y, L) ? y - lean : y, h];
@@ -130,7 +228,8 @@ function makeBoxParts(solid, patterns) {
     }
     return solid(out);
   }
-  // A short piece of each kind of join used, with its own small plate, cap and lid.
+  // A short piece of each kind of join used, with its own small plate, cap and lid. The
+  // lid has the pull of the real one, so that it can be tried too.
   function fitTest(b, capped) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
@@ -165,5 +264,5 @@ function makeBoxParts(solid, patterns) {
     return parts;
   }
 
-  return { sizes, lidRoom, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }

@@ -292,6 +292,29 @@ function tests() {
       ok(!await page.isVisible('#question')); await tab(page, 'box'); await set(page, 'width', 150); same(await page.locator('#savedNote').textContent(), '');
       await save(page); await saved(page, 'Pen holder'); await set(page, 'designName', 'Other'); same(await page.locator('#savedNote').textContent(), '');
     },
+    'a saved box is not asked about because the page has a new setting since': async ({ visit }) => {
+      let page = await visit(); const asks = async () => { await leave(page, 'plain'); await page.waitForFunction(() => document.querySelector('#question[open]') || document.querySelector('#designName').value === 'Plain box'); return page.isVisible('#question'); };
+      // Stores the last box as a page without two of the settings would have, one of them of a picture, and carries on with it. `more` is set in it as well.
+      const older = async (more = {}, notes = /^$/) => {
+        await page.evaluate(more => {
+          const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { delete set.lidPull; delete faces.front.fit; Object.assign(set, more); }
+          localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
+        }, more);
+        await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);
+      };
+      const open = async () => { await openRow(page, 'Mine'); await isNamed(page, 'Mine'); await ready(page); };
+      await preset(page, 'pens'); await choose(page, 'koi'); await save(page, 'Mine'); await saved(page, 'Mine'); const files = await parts(page); await stored(page);
+      await older(); same(await parts(page), files); ok(!await asks(), 'saved and untouched');
+      await open(); await older(); await set(page, 'width', 150); ok(await asks(), 'changed on this visit'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box');
+      await open(); await set(page, 'width', 150); await older(); ok(await asks(), 'changed on an earlier visit'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box');
+      await openRow(page, 'The box before this one (Mine)'); await isNamed(page, 'Mine'); await older(); ok(await asks(), 'kept nowhere else'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box');
+      // If another window has changed the saved design since, it is still not replaced without asking.
+      await open(); const other = await visit(); await other.click('#startLoad'); await openRow(other, 'Mine'); await isNamed(other, 'Mine'); await set(other, 'width', 170); await save(other); await saved(other, 'Mine'); await other.close();
+      await set(page, 'width', 150); await set(page, 'width', 160); await older(); await save(page); match(await question(page), /another window/); await answer(page, 'Cancel'); ok(!await asks(), 'untouched, though the saved one is not');
+      // Something of it that cannot be used here is a change, though it was untouched where it was saved.
+      await open(); await older({ lidFont: 'No Such Font' }, /“No Such Font” is not on this computer/); ok(await asks(), 'without its font');
+    },
     'a box saved only to a file is still kept when it is left': async ({ visit }) => {
       const page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); const files = await parts(page);
       await tab(page, 'save'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#exportDesign')]); await file.cancel(); // which the page cannot know

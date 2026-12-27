@@ -139,7 +139,10 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     if (unread.some(own)) notes.push(retry = `${unreadable(why)}, but nothing was deleted. To try again, close this page and open it again. You can change the rest of the box meanwhile.`);
     place(design, canvases); introduce(notes);
     // What was left out is a change to it, as is whatever was changed on the last visit.
-    signature = typeof last.signature === 'string' ? last.signature : null; known = last.known ? { ...last.known, less: !!(less || last.known.less) } : null; filed = last.filed === true;
+    // A setting that this page has and the one before did not is no such change: a box that
+    // was as it was last saved still is, now with that setting's starting value.
+    const untouched = !less && last.signature === designs.signature(last);
+    signature = untouched ? designs.signature(now().design) : typeof last.signature === 'string' ? last.signature : null; known = last.known ? { ...last.known, less: !!(less || last.known.less) } : null; filed = last.filed === true;
     return { last: true };
   }
 

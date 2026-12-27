@@ -16,6 +16,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - A list of parts under the preview, in every section. Choose everything together, taken apart, or one part lying as it prints, with its size, weight and download.
 - Enter the size of your printer's bed under Print and download, and any part too big for it is marked in the list of parts, with how much it is over. A part that fits only when turned, even at an angle, says how far to turn it. The size is remembered for every box.
 - Shallow boxes and trays, down to 12 mm high, with or without a sliding lid. A wall style or lid that the box is too small for is greyed out and says what size it needs.
+- Four ways to pull the sliding lid open: a rounded ridge, a thumb scoop, a notch in the front edge, or nothing. The scoop and the notch do not stand above the top, so they are not in the way when boxes are stacked. Text on the lid keeps clear of the one you choose, and the lid in the fit test has it too, so you can try it first.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed
@@ -25,7 +26,8 @@ No version has been released yet, so everything is listed under Unreleased.
 - "Reset all settings" is replaced by picking a ready-made box. Filaments are kept, and have their own button to go back to the original ones.
 - Filaments chosen by hand, the print order and the number of colours stay when you change the size, the crop or your filaments, and the first two when you change the number of colours. A choice goes only when its filament is unticked or its colour is no longer in the picture, and the page says so. A filament that is not in your print order goes where it would without one, so the background stays at the bottom.
 - A picture that takes a while to open goes to the wall you chose it for, and the page shows that it is on its way.
-- Your last box still opens, now with its pictures, and boxes with the same settings download exactly the same parts as before.
+- The ridge on the sliding lid is rounded instead of square, also on boxes you designed before. It is in the same place and as high, and leaves as much room for text. Nothing else about the lid has changed.
+- Your last box still opens, now with its pictures, and boxes with the same settings download exactly the same parts as before, apart from the ridge on the lid.
 
 ### Removed
 

@@ -36,6 +36,10 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
     [{ lid: true, lidText: 'TOO LONG' }, 'lidText', /room for 145.8 × 53.9 mm/, { width: 200, height: 8 }],
     [{ lid: true, depth: 30, lidText: 'HI' }, 'lidText', /room for/, words],
     [{ lid: true, lidThickness: 2, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 1.4 }, 'lidTextStyle', /0.8 mm of lid/, words],
+    ...[['scoop', /^The thumb scoop needs a lid at least 2.4 mm thick/], ['notch', /^The front notch needs a lid at least 2.4 mm/]].map(([lidPull, reason]) => [{ lid: true, lidThickness: 2.2, lidPull }, 'lidPull', reason]),
+    [{ lid: true, lidThickness: 2.4, layer: 0.45, lidPull: 'scoop' }, 'lidPull', /at least 2.7 mm thick/], // in whole layers
+    [{ lid: true, lidPull: 'scoop', depth: 50, lidText: 'HI' }, 'lidText', /room for 145.8 × 11.9 mm. Make the text smaller, or choose the rounded ridge or no pull\.$/, { width: 30, height: 12 }],
+    [{ lid: true, lidPull: 'notch', depth: 38, lidText: 'HI' }, 'lidText', /^With this pull, there is no room for text on the lid. Make the box deeper, or choose the rounded ridge or no pull\.$/, words],
     [{ height: 30, walls: { ...every('plain'), left: 'plate' } }, 'gallery', /left faceplate needs a height of 34.6 mm/],
     [{ depth: 30, walls: { ...every('plain'), left: 'plate' } }, 'gallery', /left faceplate needs a depth of 34.6 mm/],
     [{ walls: every('ribs'), ribPitch: 3 }, 'ribPitch', /run into each other/],
@@ -81,6 +85,25 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
       fine(plain({ walls: every('dots'), patternSize: 12, patternLine: 8.4 }));
       fine(plain({ lid: true, lidThickness: 3, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 2.2 }));
       fine(plain({ lid: true, lidThickness: 6.2, frame: 8.2, walls: { ...every('plain'), front: 'plate' } }));
+    },
+    'another pull is offered for text that is too big only if the text would then fit': () => {
+      const NAMES = { ridge: /the rounded ridge/, scoop: /scoop/, notch: /notch/, none: /no pull/ };
+      for (const lidPull in NAMES) for (const depth of [30, 38, 50, 60]) for (const [width, height] of [[30, 3], [30, 8], [30, 13], [30, 23], [30, 26], [30, 60], [200, 8]]) {
+        const set = plain({ lid: true, depth, lidText: 'HI', lidPull }), [fault] = faults(set, { width, height });
+        if (!fault) continue;
+        const fitting = Object.keys(NAMES).filter(pull => !faults({ ...set, lidPull: pull }, { width, height }).length);
+        same(Object.keys(NAMES).filter(pull => NAMES[pull].test(fault.text)), fitting, fault.text); same(fault.ids.includes('lidPull'), fitting.length > 0, fault.text);
+      }
+    },
+    'a pull is only checked with a lid, and a lid as thick as it is said to need will do': () => {
+      fine(plain({ lidPull: 'scoop', lidThickness: 2 }));
+      for (const lidPull of ['scoop', 'notch']) for (const layer of [0.05, 0.12, 0.2, 0.32, 0.45, 0.6]) {
+        const set = plain({ lid: true, lidPull, layer, lidThickness: 2 }), thick = Number(/at least ([\d.]+) mm/.exec(faults(set)[0]?.text)?.[1] || 2.4);
+        fine({ ...set, lidThickness: thick }); if (faults(set).length) ok(first({ ...set, lidThickness: thick - layer }));
+      }
+      for (const lidPull of ['ridge', 'none']) fine(plain({ lid: true, lidPull, lidThickness: 2 }));
+      fine(plain({ lid: true, lidPull: 'scoop', width: 50, depth: 30, height: 12, gap: 1, floor: 0.6 })); // the smallest lid has room for any
+      same(lidNeeds(plain({ lidPull: 'scoop', lidThickness: 2 })), ''); // the lid's own settings put it right
     },
     'every setting that the words offer to change is named, so that the reason can go beside it': () => {
       const ids = (changes, letters) => first(plain(changes), letters).ids;

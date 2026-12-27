@@ -2,6 +2,16 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: The lid has a choice of pulls, and all but the ridge leave its top flat
+
+The square ridge caught on things and got in the way of stacking. A rounded one takes its place, in the same spot and as high, and is what a lid starts with. Designs saved before get it too. That is a deliberate exception to the rule that an old design makes exactly the same parts: no one is likely to want the square one, and keeping it would have meant a fifth choice.
+
+- The lid slides out towards the front, so a finger can only pull on something that faces the back. The scoop therefore has a steep front, and slopes gently elsewhere.
+- For the same reason a plain cut in the front edge would be of no use, and a finger cannot get under the lid, as the front wall or the front cap is right below it. So the notch is wider behind the edge than at it, and the fingertip pulls on the lid at both sides of the opening.
+- The notch does not go right through the lid. A finger's length reaches past the wall, so that would leave a hole into the box. It also makes no difference then what is below.
+- Both leave 0.8 mm of lid, as inset text does, and must be 1.6 mm deep to catch a finger. A lid thinner than 2.4 mm is refused with that reason. They are no deeper than 4 mm, however thick the lid. All pulls fit on the smallest lid there is, so there is no rule for its size.
+- The small lid of the fit test has the pull that was chosen. It is cheap to print, and shows whether the lid can be opened that way, also with no pull at all.
+
 ## 2026-12-26: A picture is never written over, and one that cannot be read stays part of its box
 
 The browser's storage can be slow, or fail for one visit. The page waits three seconds and then carries on, as a box can be designed without it. It must not take that for an empty store, or the next change would lose a photo that is still there.

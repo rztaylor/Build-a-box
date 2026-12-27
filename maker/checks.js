@@ -5,8 +5,8 @@
 // limits, when each applies and the box they describe come from settings.js, by its
 // SETTINGS, limitsOf, RULES, allowance and boxFrom.
 //
-//   sizes, lidRoom, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lidRoom, onSide, sides }) {
+//   sizes, lidRoom, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lidRoom, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
@@ -69,10 +69,16 @@ function makeChecks({ sizes, lidRoom, onSide, sides }) {
     check(b.lid && b.wall < 3, 'lid wall', 'A sliding lid needs outer walls at least 3 mm thick. Those are under Box dimensions, Fine-tune.', { needs: { wall: 3 }, lid });
     check(b.lid && b.depth < 30, 'lid depth', 'A sliding lid needs a box at least 30 mm deep on the outside.', { needs: { depth: 30 }, lid });
     check(b.lid && b.walls.front === 'plate' && lack(b.frame - b.lid, 2), 'lid lidThickness frame', 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.', { lid });
+    // The lid is a whole number of layers thick, so what it needs is too.
+    const thin = lack(b.lid, leastLid(b.pull)), thicker = Math.ceil(leastLid(b.pull) / set.layer - 1e-6) * set.layer;
+    check(thin, 'lidPull lidThickness', `The ${b.pull === 'scoop' ? 'thumb scoop' : 'front notch'} needs a lid at least ${number(thicker)} mm thick, to be deep enough to pull on and leave some lid beneath it. Make the lid thicker, or choose the rounded ridge or no pull.`, { lid });
     if (b.text) {
-      const space = lidRoom(b), over = letters ? [letters.width > space.width && 'width', letters.height > space.height && 'depth'].filter(Boolean) : [];
+      const past = space => letters ? [letters.width > space.width && 'width', letters.height > space.height && 'depth'].filter(Boolean) : [];
+      const space = lidRoom(b), over = past(space);
+      const pulls = [['ridge', 'the rounded ridge'], ['none', 'no pull']].filter(([pull]) => !past(lidRoom({ ...b, pull })).length).map(([, name]) => name).join(' or '); // those with room for it. The other two take up the most
       const shallow = space.height < 3; // for even the smallest letters
-      check(over.length, ['lidText', !shallow && 'lidTextSize', ...over].filter(Boolean).join(' '), shallow ? 'The box is not deep enough for text on its lid.' : `The text is ${number(letters?.width)} × ${number(letters?.height)} mm, but the lid has room for ${number(space.width)} × ${number(space.height)} mm. Make the text smaller.`, { lid });
+      const shallowText = pulls ? `With this pull, there is no room for text on the lid. Make the box deeper, or choose ${pulls}.` : 'The box is not deep enough for this text on its lid.';
+      check(over.length, ['lidText', !shallow && 'lidTextSize', pulls && 'lidPull', ...over].filter(Boolean).join(' '), shallow ? shallowText : `The text is ${number(letters?.width)} × ${number(letters?.height)} mm, but the lid has room for ${number(space.width)} × ${number(space.height)} mm. Make the text smaller${pulls && `, or choose ${pulls}`}.`, { lid });
       check(lack(b.lid + b.text.depth, 0.8), 'lidTextStyle lidTextDepth lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.', { lid });
     }
     const styled = rule => sides.filter(s => RULES[rule](set, s)), plated = styled('plateHere'), ribbed = styled('ribsHere'), patterned = styled('patternHere');

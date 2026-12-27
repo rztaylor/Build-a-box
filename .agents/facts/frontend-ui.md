@@ -54,6 +54,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - The size needed can depend on a setting that is out of sight until the thing is chosen: the lid's thickness, the width of the frame or the size of a pattern's repeat. The line then says what that is now, as in “for a 12 mm repeat”. To use a smaller one on a very low box, make the box higher, choose the style, change its setting and lower the box again.
 - Greyed out is `aria-disabled` with the reason as its description, not `disabled`, so the keyboard reaches it and it is read out.
 - Use this style on every wall is greyed out if any wall cannot take it. It does not skip walls.
+- The pull of the lid is a plain list, so none is greyed out. One that needs a thicker lid is refused with the reason beside it.
 - Nothing already chosen is changed. If the height is lowered under a style or a lid, that stays, and the reason goes beside the height. A lid that is on can always be taken off.
 - The least heights, with the starting settings: 12 mm for plain walls, ribs and a lid, 20.4 mm for patterns (23.4 mm in front, under a lid) and 34.6 mm for faceplates. They follow from the rules and change with the floor, lid, frame, gap and pattern.
 

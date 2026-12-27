@@ -47,7 +47,7 @@ Your last box is kept in the browser. Save design keeps as many as you like, in 
 
 - Every part is saved the right way up to print without supports.
 - A faceplate gets its colours from height. Each filament sits one step above the last, so every printed layer is a single colour. The tool lists the height of each filament change.
-- When a box has a lid or a faceplate, print the fit test first. It has a small piece of each join. If it is tight or loose, change the gap setting and download the parts again.
+- When a box has a lid or a faceplate, print the fit test first. It has a small piece of each join, and its lid has the pull you chose. If it is tight or loose, change the gap setting and download the parts again.
 - Weights shown are estimates for PLA.
 
 ## Project layout

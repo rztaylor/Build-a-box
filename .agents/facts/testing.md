@@ -4,7 +4,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
 ## Checks to run before handing off
 
-1. Run the check. It needs Node, no packages and no browser, and takes about fifteen seconds:
+1. Run the check. It needs Node, no packages and no browser, and takes about twenty seconds:
 
    ```bash
    node scripts/check.mjs
@@ -13,9 +13,10 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges.
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
+   - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text (`scripts/check-lids.mjs`).
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
-   - It does not check that a part prints without supports, or that parts fit each other.
+   - Apart from the pulls, it does not check that a part prints without supports. It does not check that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
 
