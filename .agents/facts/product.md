@@ -9,7 +9,7 @@
 
 ## The tools
 
-- Box maker (`maker/`): ready-made boxes to start from, size on the outside, on the inside or by section, sections of any size, sliding lid with text and a choice of pull, wall styles (plain, ribs, raised patterns, framed faceplates from a picture or typed text), saved designs, a warning when a part is too big for the printer, and STL downloads with a fit test.
+- Box maker (`maker/`): ready-made boxes to start from, size on the outside, on the inside or by section, sections of any size, finger cutouts in walls and dividers, sliding lid with text and a choice of pull, wall styles (plain, ribs, raised patterns, framed faceplates from a picture or typed text), saved designs, a warning when a part is too big for the printer, and STL downloads with a fit test.
 - Image to faceplate (`converter/`): one image, SVG included, to a standalone layered plate, with optional magnet pockets.
 - Picture gallery, inside both tools: 64 subjects in four themes, each nearly square, wide and tall (`images/gallery/`). All are original and may be published under the project's licence.
 - Sample pictures (`images/`): faceplate designs in seven filament colours, drawn in `gallery/designs.mjs`. The gallery page that showed them was removed on 2026-12-26.

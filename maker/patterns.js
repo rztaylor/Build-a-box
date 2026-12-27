@@ -62,12 +62,14 @@ function makePatterns() {
     bands: ['Bands', (u, v, s, w) => abs(wrap(v, s)) - w / 2],
   };
   // How far a pattern stands out at each point of a wall. Raised parts slope back
-  // to the wall at 45 degrees, so they print on an upright wall without supports.
-  function reliefHeight(style, { size, line, depth, swap }, width, height, edge) {
-    const far = PATTERNS[style][1], inset = edge + depth;
+  // to the wall at 45 degrees, so they print on an upright wall without supports. The
+  // outer `edge` of the wall stays smooth, and so does what is that close to a hole in it:
+  // `far` says how far away the nearest is.
+  function reliefHeight(style, { size, line, depth, swap }, width, height, edge, far = () => Infinity) {
+    const shape = PATTERNS[style][1], inset = edge + depth;
     return (u, v) => {
-      const f = far(u - width / 2, v - height / 2, size, line);
-      return min(depth, max(0, depth - max(swap ? -f : f, inset - u, u - width + inset, inset - v, v - height + inset)));
+      const f = shape(u - width / 2, v - height / 2, size, line);
+      return min(depth, max(0, depth - max(swap ? -f : f, inset - u, u - width + inset, inset - v, v - height + inset, inset - far(u, v))));
     };
   }
 

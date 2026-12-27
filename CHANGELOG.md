@@ -22,6 +22,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - A gallery of 192 pictures for faceplates, in the box maker and the image converter, under Choose from the gallery. Each of 64 subjects comes nearly square, wide and tall, and the shape that suits the wall is shown first. A gallery picture can be cropped, matched with other filaments and saved in a design like your own.
 - Sections of different sizes. Under Inside, a plan shows the sections and how big they are. Pick one to set how wide its column or how deep its row is, or to merge it with its neighbours. Sizes left empty share what is left, and sizes that do not fit are refused with what would.
 - Size a box by what its sections must hold. Under Box dimensions, choose Measured by section, then enter how wide each column is, how deep each row is and the usable height. The page adds the dividers, walls, floor and lid, and shows the outside. A box can be measured on the outside, on the inside or by section, and stays the same when you switch.
+- Finger cutouts, to reach what is in a section. Pick an outside wall or a divider in the plan under Inside and switch one on. All cutouts share one width and depth, and their bottom is round. A wall with a faceplate cannot have one, nor can a wall that holds the sliding lid, and the page says why. One that leaves too little wall is refused, with what would fit.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed

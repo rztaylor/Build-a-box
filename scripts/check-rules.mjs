@@ -5,7 +5,7 @@
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok, match } from 'node:assert';
 
-export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, resized, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
+export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf, resized, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
   const every = style => ({ front: style, right: style, back: style, left: style });
   const plain = changes => ({ ...defaults, walls: every('plain'), dividers: false, ...changes }); // 160 × 80 × 100 mm
   const first = (set, letters) => faults(set, letters)[0], fine = set => same(faults(set), []);
@@ -93,6 +93,16 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, resized, bo
     [{ walls: every('dots'), patternLine: 10 }, 'patternLine', /too wide/],
     [{ height: 20, walls: { ...every('plain'), back: 'dots' } }, 'gallery', /pattern on the back wall needs a height of 20.4 mm/],
     [{ sizeBy: 'inside', depth: 12, wall: 3.8, walls: { ...every('plain'), right: 'dots' } }, 'gallery', /right wall needs a depth of 12.4 mm inside/],
+    // Finger cutouts, 25 mm wide and 20 mm deep, of which at least 3 mm of wall is left all round.
+    [{ dividers: true, columns: 5, cutouts: ['front0'] }, 'cutoutWidth', /^The cutout in the front wall at column 1 leaves less than 3 mm of wall on each side\. Make cutouts 22\.8 mm wide or less, use fewer columns, give the box a width of 171 mm, or take this one off\.$/],
+    [{ dividers: true, columns: 5, cutouts: ['x0,0', 'y2,0', 'back4'] }, 'cutoutWidth', /^2 cutouts leave less .* or take these off\.$/],
+    [{ dividers: true, rows: 5, cutouts: ['left0'] }, 'rows', /^The cutout in the left wall at the front row .* side\. Use 2 rows, give the box a depth of 171 mm, or take this one off\.$/], // too narrow for any
+    [{ height: 26, cutouts: ['front0'] }, 'cutoutDepth', /^The cutout in the front wall leaves less than 3 mm of wall above the floor\. Make cutouts 19 mm deep or less, give the box a height of 27 mm, or take this one off\.$/],
+    [{ sizeBy: 'inside', height: 22, lid: true, cutouts: ['front0'] }, 'cutoutDepth', /a height of 23 mm inside, or take/], // under the lid
+    [{ dividers: true, fullDividers: false, dividerHeight: 15, cutouts: ['front0', 'x0,0'] }, 'cutoutDepth', /^The cutout in the divider between columns 1 and 2 at the front row .* Make cutouts 12 mm deep or less, make the dividers 23 mm high, or take/],
+    [{ dividers: true, raise: 75, cutouts: ['y0,0', 'x0,1', 'back0'] }, 'cutoutDepth', /^The cutout in the divider between the front row and row 2 at column 1 .* raise the front row less, give the box a height of 102 mm, or/],
+    [{ lid: true, cutouts: ['left0'] }, 'lid', /^The left wall holds the lid, .* Take it off, or do without the lid\. You can have one in the front wall\.$/],
+    [{ dividers: true, lid: true, walls: { ...every('plain'), front: 'plate' }, cutouts: ['front0', 'back0', 'right1', 'x0,0'] }, 'lid', /^The right and back walls hold the lid, .* Take them off, .* You can have one in any divider\.$/],
     [plated(), 'plateTextSize', /^On the front faceplate, choose a number from 3 to 200/, null, worded(9, 9, { plateTextSize: 2 })],
     [plated({ inks: defaults.inks.slice(0, 1) }), 'inks', /needs two filaments.*Tick another/, null, worded(9, 9)],
     [plated(), 'plateInk', /front faceplate and its background have the same filament/, null, worded(9, 9, { plateInk: 'f2' })],
@@ -188,6 +198,72 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, resized, bo
       const thin = plain(by({ rows: 2, rowDepths: [12, 12], wall: 1, floor: 2 })); same(lidNeeds(thin), 'outer walls 3 mm thick (under Box dimensions, Fine-tune)'); fine({ ...thin, wall: 3, lid: true }); // with the walls it is deep enough
       same(lidNeeds(plain(by({ dividers: false, rowDepths: [12], wall: 4 }))), 'a depth of 22 mm inside'); same(lidNeeds(plain(by({ height: 5, floor: 8 }))), '');
       same(styleNeeds(plain(by({ columnWidths: [20, 20], frame: 20 })), ['front'], 'plate'), 'a width of 60.6 mm on the outside for a 20 mm frame');
+    },
+    'every way out of a cutout that leaves too little wall clears it, and only those are offered': () => {
+      const seen = new Set(), ABOUT = /^(The cutout in|\d+ cutouts leave)/, find = set => faults(set).find(f => ABOUT.test(f.text));
+      for (const sizeBy of ['outside', 'inside']) for (const lid of [false, true]) for (const columns of [1, 3, 5, 9]) for (const rows of [1, 4]) for (const height of [22, 60, 395]) for (const raise of [0, 30]) for (const more of [{}, { fullDividers: false, dividerHeight: 15 }, { columnWidths: [24, null] }]) for (const [cutoutWidth, cutoutDepth] of [[25, 20], [70, 5], [11, 300]]) {
+        const set = plain({ dividers: true, sizeBy, lid, columns, rows, height, raise, cutoutWidth, cutoutDepth, cutouts: ['front0', 'x0,0', 'y0,0', ...lid ? [] : ['left1']], ...more });
+        if (faults(set)[0]?.line?.of !== 'edges') continue;
+        const [fault] = faults(set), beside = /each side/.test(fault.text), about = beside ? /each side/ : /above the floor/, clears = changes => !faults({ ...set, ...changes }).some(f => about.test(f.text)), note = JSON.stringify([sizeBy, lid, columns, rows, height, raise, more, cutoutWidth, fault]);
+        const one = (id, words, less) => { const v = Number(words.exec(fault.text)?.[1]); same(v > 0, fault.ids.includes(id), note); if (v > 0) { seen.add(id); ok(clears({ [id]: v }), note); ok(!clears({ [id]: v + less }), note); } };
+        one('cutoutWidth', /cutouts ([\d.]+) mm wide/, 0.2); one('cutoutDepth', /cutouts ([\d.]+) mm deep/, 0.2); one('dividerHeight', /dividers ([\d.]+) mm high/, -0.05); one('height', /a height of ([\d.]+) mm/, -0.05); one('width', /a width of ([\d.]+) mm/, -1); one('depth', /a depth of ([\d.]+) mm/, -1);
+        same(/raise the front row less/.test(fault.text), fault.ids.includes('raise'), note); if (fault.ids.includes('raise')) { seen.add('raise'); ok(clears({ raise: 0 }), note); }
+        for (const [id, word] of [['columns', 'column'], ['rows', 'row']]) { const use = new RegExp(` use (\\w+) ${word}`, 'i').exec(fault.text)?.[1]; same(!!use, fault.ids.includes(id), note); if (use) { seen.add(id); ok(clears({ [id]: use === 'fewer' ? set[id] - 1 : Number(use) }), note); } }
+        same(fault.ids.at(-1), 'plan'); ok(clears({ cutouts: set.cutouts.filter(id => !fault.line.at.includes(id)) }), note); ok(/(^|or |\. )take (this one|these) off\.$/i.test(fault.text), note);
+      }
+      same([...seen].sort(), ['columns', 'cutoutDepth', 'cutoutWidth', 'depth', 'dividerHeight', 'height', 'raise', 'rows', 'width']);
+    },
+    'by section, a cutout that is too wide points at the sizes of the columns and rows, and never at those of the box': () => {
+      const seen = new Set(), LISTS = [[20], [60], [30.99], [31], [20, 67], [30, 20, 25], [12, 12, 12, 12], [383], [20, 370], [12, 12, 350, 12]];
+      for (const wall of [3, 3.15]) for (const lid of [false, true]) for (const list of LISTS) for (const [count, sizes, at] of [['columns', 'columnWidths', ['front0', 'y0,0', 'front2']], ['rows', 'rowDepths', ['x0,0', 'x0,1']]]) for (const mergedSections of [[], [[0, 0, 2, 1]]]) for (const cutoutWidth of [25, 80]) for (const dividers of [true, false]) {
+        const set = plain(by({ columns: 2, rows: 2, columnWidths: [120, 120], rowDepths: [120, 120], wall, lid, mergedSections, cutoutWidth, dividers, [count]: list.length, [sizes]: list, cutouts: dividers ? at : ['front0'], height: 60 })), [fault] = faults(set);
+        if (fault?.line?.of !== 'edges') continue;
+        const { text, ids } = fault, note = JSON.stringify([wall, lid, sizes, list, mergedSections, cutoutWidth, dividers, fault]), changed = changes => !first({ ...set, ...changes }), offered = /under Box dimensions/.test(text);
+        ok(!/the box a (width|depth)|use (\w+) (column|row)/i.test(text), note); ok(!ids.some(id => ['width', 'depth', 'columns', 'rows'].includes(id)), note); same(ids.includes('sectionSizes'), offered, note);
+        const [, one, i, v, wide] = /make (column|row|the front row|the sections?) ?(\d+)? ?at least ([\d.]+) mm (wide|deep)/i.exec(text) || [];
+        if (v) {
+          const [name, n] = [wide === 'wide' ? 'columnWidths' : 'rowDepths', (i || 1) - 1], put = v => ({ [name]: set[name].map((old, k) => k === n ? v : old) });
+          ok(changed(put(Number(v))), note); ok(!changed(put(v - 0.05)), note); seen.add(one);
+        } else { const some = Array.from({ length: 80 }, (_, k) => k + 1).some(k => ['columnWidths', 'rowDepths'].some(name => changed({ [name]: set[name].map(v => Math.max(v, 12 + k)) }))); if (some) ok(offered, note); if (offered) seen.add(/make the columns wider/i.test(text) ? 'columns' : 'rows'); else seen.add('none'); }
+      }
+      same([...seen].sort(), ['column', 'columns', 'none', 'row', 'rows', 'the front row', 'the section', 'the sections']);
+      const low = plain(by({ floor: 1.35, height: 21, cutouts: ['front0'] })); match(first(low).text, /Make cutouts 18 mm deep or less, give the box a height of 23 mm inside, or take/); fine({ ...low, height: 23 });
+      fine(plain(by({ columnWidths: [31, 31], cutouts: ['front0', 'front1'] }))); same(first(plain(by({ columnWidths: [100 / 3, 100 / 3], cutouts: ['front0'] }))), undefined);
+      match(first(plain(by({ lid: true, cutouts: ['left0'] }))).text, /or do without the lid\./);
+    },
+    'by section, a column just wide enough for a cutout is, also beside columns that are thirds': () => {
+      const fault = set => first(plain(by({ rowDepths: [82], ...set }))), third = 128 / 3; let wider = 0;
+      fine(plain(by({ columns: 3, columnWidths: [42.666667, 42.666667, 31], rowDepths: [82], cutouts: ['back2'] }))); match(fault({ columns: 3, columnWidths: [42.666667, 42.666667, 30.99], cutouts: ['back2'] }).text, /^The cutout in the back wall at column 3 /);
+      for (const count of [2, 3, 4, 6, 7, 9]) for (const size of [third, 100 / 7, 41 / 3, 200 / 9]) for (const at of [0, count - 1]) for (const cutoutWidth of [25, 31.3]) {
+        const least = cutoutWidth + 6, columnWidths = Array(count).fill(Math.round(size * 1e6) / 1e6), put = v => ({ columns: count, columnWidths: columnWidths.map((old, i) => i === at ? v : old), cutoutWidth, cutouts: [`back${at}`] }), note = JSON.stringify([count, size, at, cutoutWidth]);
+        if ([20, least].some(v => faults(plain(by({ rowDepths: [82], ...put(v), cutouts: [] }))).length)) continue; // too small or big a box without one
+        same(fault(put(least)), undefined, note); const { text } = fault(put(20)); ok(text.includes(`make column ${at + 1} at least ${least} mm wide under Box dimensions`), note + text); wider++;
+      }
+      ok(wider > 40, `${wider}`);
+    },
+    'a cutout that leaves just enough is allowed, and one that is not in use does not matter': () => {
+      fine(plain({ width: 50, wall: 4, cutoutWidth: 36, cutouts: ['front0'] })); ok(first(plain({ width: 50, wall: 4, cutoutWidth: 36.1, cutouts: ['front0'] })));
+      fine(plain({ height: 27, cutouts: ['front0', 'left0'] })); ok(first(plain({ height: 26.9, cutouts: ['front0'] })));
+      const all = ['front0', 'right0', 'back0', 'left0']; fine(plain({ cutouts: all })); fine(plain({ lid: true, cutouts: ['front0'] }));
+      const wide = { cutoutWidth: 300, cutoutDepth: 300 }; fine(plain({ ...wide, walls: every('plate'), cutouts: all })); fine(plain({ ...wide, cutouts: ['x0,0', 'front3', 'left1'] })); fine(plain(wide)); // under frames, not there, and none at all
+      fine(plain({ lid: true, walls: every('plate'), cutouts: all })); // nor does the lid mind those
+      same([lidNeeds(plain({ cutouts: ['left0'] })), styleNeeds(plain({ cutouts: ['left0'], cutoutDepth: 99 }), sides, 'dots')], ['', '']); // a clash is put right afterwards
+    },
+    'doing without the lid is offered for a cutout in its rim only if the box can be made then': () => {
+      const seen = { true: 0, false: 0 };
+      for (const sizeBy of ['outside', 'inside', 'section']) for (const height of [22, 24, 30, 60]) for (const columns of [1, 5]) for (const raise of [0, 10]) for (const cutoutWidth of [25, 60, 90]) for (const cutoutDepth of [5, 20, 55]) for (const at of [['left0'], ['back0', 'front0'], ['right1', 'x0,0']]) for (const style of ['plain', 'dots']) {
+        const set = plain({ dividers: true, lid: true, sizeBy, columnWidths: sizeBy === 'section' ? Array(columns).fill(150 / columns) : [], rowDepths: sizeBy === 'section' ? [40, 40] : [], height, columns, raise, cutoutWidth, cutoutDepth, cutouts: at, walls: every(style) }), [fault] = faults(set);
+        if (!/hold/.test(fault?.text)) continue;
+        const without = !first({ ...set, lid: false }), note = JSON.stringify([sizeBy, height, columns, raise, cutoutWidth, cutoutDepth, at, style, fault]); seen[without]++;
+        same([/do without the lid/.test(fault.text), fault.ids.includes('lid')], [without, without], note); match(fault.text, /Take (it|them) off/); same(fault.ids.at(-1), 'plan');
+        ok(!faults({ ...set, cutouts: at.filter(id => !fault.line.at.includes(id)) }).some(f => /hold/.test(f.text)), note);
+      }
+      ok(seen.true > 50 && seen.false > 50, JSON.stringify(seen));
+    },
+    'an edge that can have no cutout says why': () => {
+      const inside = plain({ dividers: true, lid: true, walls: { ...every('plain'), left: 'plate' } }), why = (id, set = inside) => cutoutBars(set)[id];
+      same([why('front0'), why('x0,0'), why('y1,0'), why('left1', { ...inside, walls: every('dots'), lid: false })], Array(4).fill(undefined));
+      match(why('left1'), /has a faceplate.*frame.*Outer walls\.$/); match(why('back2'), /^This wall holds the lid.* do without the lid\. You can have one in the front wall or any divider\.$/); match(why('back0', plain({ lid: true, walls: { ...every('plain'), front: 'plate' } })), /do without the lid\.$/);
     },
     'raising is only checked if a section is raised': () => {
       const deep = plain({ dividers: true, height: 12, floor: 2, raise: 9, fullDividers: false, dividerHeight: 1 }); ok(faults(deep).length > 1);

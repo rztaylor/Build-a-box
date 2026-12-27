@@ -22,7 +22,7 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     if (s.type === 'text') return 'Zoë’s “cards”\n<b>2</b>';
     return { boxInk: 'f2', lidInk: 'f3', lidFont: 'Futura', plateFont: 'Futura', plateInk: 'f4', plateGround: 'f5' }[s.name] ?? s.options.at(-1)[0];
   };
-  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
+  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], cutouts: ['front2', 'x1,1'], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
   const WORDS = Object.fromEntries(SETTINGS.filter(s => s.name.startsWith('plate')).map(s => [s.name, other(s)])), NONE = Object.fromEntries(Object.keys(WORDS).map(k => [k, faceStart[k]])); // a faceplate made from text, with everything about it changed, and one without any
   const face = more => ({ ...faceStart, id: null, name: '', label: '', overrides: {}, order: [], out: {}, key: 'x', ...more });
   const faces = {
@@ -58,6 +58,10 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
         const d = changed(d => { delete d.set[s.name]; for (const f of Object.values(d.faces)) delete f[s.name]; }), found = opened(d);
         same(s.each ? found.design.faces.front[s.name] : found.design.set[s.name], s.initial, s.name); same(found.notes, [], s.name);
       }
+    },
+    'a design from before cutouts has none, and a bad one goes by itself': () => {
+      const { design, notes, less } = opened(changed(d => { for (const name of ['cutouts', 'cutoutWidth', 'cutoutDepth']) delete d.set[name]; })); same([design.set.cutouts, design.set.cutoutWidth, design.set.cutoutDepth, notes, less], [[], 25, 20, [], false]);
+      const bad = opened(changed(d => { d.set.cutouts.push('roof1'); })); same([bad.design.set.cutouts, bad.notes.length, bad.less], [['front2', 'x1,1'], 1, true]); match(bad.notes[0], /: Finger cutouts\.$/);
     },
     'a design from before sections had sizes opens with equal ones': () => {
       const { design, notes, less } = opened(changed(d => { for (const name of ['columnWidths', 'rowDepths', 'mergedSections']) delete d.set[name]; }));
@@ -108,8 +112,8 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
       for (const bad of [null, 5, [], { front: 9 }]) opened(changed(d => { d.faces = bad; d.inks = bad; d.pictures = bad; d.name = bad; }));
     },
     'a setting of a newer version is named when it is left out': () => {
-      const newer = changed(d => { d.set.cutoutDepth = 3; d.set['<b>'] = 1; d.faces.front.tilt = 4; }), { design, notes, less, unknown } = opened(newer);
-      same([less, unknown, notes.length], [true, true, 1]); match(notes[0], /does not know these settings.*: cutout depth, <b>, tilt of the front picture\. Use a newer version/); same(signature(onPage({ design })), signature(whole()));
+      const newer = changed(d => { d.set.madeUpThing = 3; d.set['<b>'] = 1; d.faces.front.tilt = 4; }), { design, notes, less, unknown } = opened(newer);
+      same([less, unknown, notes.length], [true, true, 1]); match(notes[0], /does not know these settings.*: made up thing, <b>, tilt of the front picture\. Use a newer version/); same(signature(onPage({ design })), signature(whole()));
       match(opened(changed(d => { for (let i = 0; i < 900; i++) d.set['x' + i] = 1; })).notes[0], /x11 and 888 more/);
       for (const change of [d => { d.set.walls.right = 'zigzag'; }, ...SETTINGS.filter(s => s.options).map(s => d => { (s.each ? d.faces.front : d.set)[s.name] = 'new'; })]) { const { less, unknown } = opened(changed(change)); same([less, unknown], [true, true], String(change)); }
       same(opened(changed(d => { d.set.walls.right = 4; d.set.width = 'x'; })).unknown, false); // which are only faults
