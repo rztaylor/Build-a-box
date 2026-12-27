@@ -74,6 +74,13 @@ export const designTests = {
     await tab(a, 'box'); await set(a, 'width', 172); await save(a); await saved(a, 'Mine'); await closeAll(c); await lists(a, 'Mine', FROM('Card box')); await closeAll(a, b);
     a = await visit(); await a.click('#startLoad'); await openRow(a, 'Mine'); await isNamed(a, 'Mine'); same(await width(a), '172');
   },
+  'two windows with a box each lose neither when one is put back as it was': async ({ visit }) => {
+    const FROM = 'A box from another window (Pen holder)', to = async (page, width) => { await tab(page, 'box'); await set(page, 'width', width); await page.waitForTimeout(300); };
+    // The first one goes back to exactly what the second one started from, after the second has a box of its own.
+    let a = await visit(); await preset(a, 'pens'); await to(a, 171); const b = await visit(); await b.click('#carryOn'); await to(b, 180); await to(a, 172); await to(a, 171); await a.close(); await to(b, 181);
+    same((await last(b)).set.width, 181); await b.close(); a = await visit(); await a.waitForSelector('#resume:not([hidden])'); match(await a.locator('#lastNote').textContent(), /^181 .*from another window/);
+    await a.click('#carryOn'); await openRow(a, FROM); await answer(a, 'Open without saving'); await a.waitForFunction(() => document.querySelector('#width').value === '171');
+  },
   'a box from another window can be deleted, and has to fit': async ({ visit }) => {
     const FROM = 'A box from another window (Plain box)', a = await visit(), b = await visit();
     await preset(b, 'plain'); await tab(b, 'box'); await set(b, 'width', 151); await preset(a, 'pens'); await isNamed(a, 'Pen holder'); await tab(a, 'load'); await row(a, FROM).waitFor();

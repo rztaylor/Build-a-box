@@ -31,15 +31,16 @@ function makeUnsaved({ LAST, BEFORE, WINDOW, designs, shelf, able }) {
   // `seen` has the keys of pictures that this page has had, and `missed` of those that it
   // tried to read and could not.
   // `copied` has those of boxes that were put aside.
-  // `came` is the last box as it was when this page was opened, and `spared` has the keys of
-  // its pictures. They stay for this visit, as the window that stored it may be open still.
+  // `came` is the last box as it was when this page was opened, until this page stores one. Any
+  // other that is there later is of a window open at the same time, even if it is just like it.
+  // `spared` has the keys of its pictures. They stay for this visit, as the window that stored it may be open still.
   let held = new Set(), mine = null, owed = null, came = null, spared = new Set();
   const seen = new Set(), missed = new Set(), copied = new Set(), refersTo = (...boxes) => new Set(boxes.flat().flatMap(designs.picturesOf));
   const withHeld = box => ({ ...box, held: designs.picturesOf({ faces: box.faces }).filter(key => held.has(key)) });
   const aside = (box, why) => ({ ...box, name: `${String(box.name || 'My box').slice(0, 40)} (${why})` });
 
-  // Moves the last box to a record of its own if another window has stored it since this page
-  // was opened, and it is not saved in this browser. Gives whether there was room.
+  // Moves the last box to a record of its own if another window has stored it, it is not the
+  // one that this page started from, and it is not saved in this browser. Gives whether there was room.
   function makeWay() {
     const now = text(LAST), old = stored(LAST);
     if (!old || old.by === me || now === came || old.signature === designs.signature(old) && !old.filed) return true;
@@ -77,7 +78,7 @@ function makeUnsaved({ LAST, BEFORE, WINDOW, designs, shelf, able }) {
     keepLast(box, canvases) {
       for (const key in canvases) seen.add(key);
       const done = makeWay() && replace(LAST, { ...box, by: me });
-      if (done) { mine = localStorage.getItem(LAST); drop(own); }
+      if (done) { mine = localStorage.getItem(LAST); came = null; drop(own); }
       return done;
     },
     keepBefore: box => replace(BEFORE, box),
