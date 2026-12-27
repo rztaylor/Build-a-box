@@ -1,8 +1,9 @@
 // The project's automatic check: every script parses, and every part of a range
 // of sample boxes is a closed solid with a sensible volume. It also runs the
-// checks of the list of parts, in check-parts.mjs, and of the rules that say whether
-// a box can be made, in check-rules.mjs. Run it with
-// `node scripts/check.mjs` after any change. It needs Node and nothing else.
+// checks of the list of parts, in check-parts.mjs, of the rules that say whether a box
+// can be made, in check-rules.mjs, and of the format of saved designs, in
+// check-designs.mjs. Run it with `node scripts/check.mjs` after any change. It needs
+// Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
 // text of its functions, out of reach of anything defined in this file.
@@ -11,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkParts } from './check-parts.mjs';
 import { checkRules } from './check-rules.mjs';
+import { checkDesigns } from './check-designs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let failures = 0;
@@ -30,7 +32,7 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
@@ -38,9 +40,10 @@ ${text('maker/checks.js')}
 ${text('maker/presets.js')}
 ${text('maker/parts.js')}
 ${text('maker/bed.js')}
+${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -160,6 +163,39 @@ function partsOf(changes) {
 }
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
 report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
+report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
+// Filaments chosen by hand stay with their colour of the picture, whatever the order of
+// the filaments and if it has shifted a little, and a colour that is gone is reported.
+// So does an order chosen by hand, but a background it does not know goes to the bottom.
+function checkMatches() {
+  const convert = (overrides, filaments = INKS, order = [], placeNew = true) => engine.convert({ ...picture(40, 30), imageKey: 'matches', options: { colours: 0, filaments, overrides, order, keepDrawn: true, placeNew, smoothing: 0.3, minimum: 0.8, speck: 0.6, width: 40, height: 30, thickness: 2, step: 1 } });
+  const inkFor = (out, hex) => out.colours.find(c => c.hex === hex)?.filament, faults = [], [, blue, green] = INKS;
+  for (const [what, hex, filaments] of [['the same list', blue.hex], ['a list in another order', blue.hex, [...INKS].reverse()], ['a shade that has shifted', '#2157a7']]) {
+    const out = convert({ [hex]: green.id }, filaments);
+    if (inkFor(out, blue.hex) !== green.id || out.unmatched.length) faults.push(`a filament chosen by hand is lost with ${what}`);
+  }
+  // Two for one colour, as when it was another shade before: the nearer one has it.
+  const two = convert({ '#2157a7': INKS[0].id, [blue.hex]: green.id }), taken = two.colours.find(c => c.hex === blue.hex);
+  if (taken.filament !== green.id || taken.chosen !== blue.hex || two.unmatched.join() !== '#2157a7') faults.push('of two filaments chosen for one colour, the wrong one is used or the other is not reported');
+  for (const [hex, far] of [[blue.hex, false], ['#2157a7', false], ['#275db0', true]]) {
+    const { colours, unmatched } = convert({ [hex]: green.id });
+    if (unmatched.length || colours.find(c => c.chosen === hex)?.shifted !== far) faults.push(`a filament chosen for ${hex} is used for ${blue.hex}, and it is not said whether that looks the same`);
+  }
+  const levels = (order, filaments) => convert({}, filaments, order).levels.map(l => l.filament).join(), auto = levels([]).split(','), [ground, a, b, c] = auto;
+  if (convert({}, INKS, [c, b, a], false).levels.at(-1).filament !== ground) faults.push('a filament that the order does not name is not on top, as the converter has it');
+  const rest = INKS.filter(k => k.id !== ground), [next] = levels([], rest).split(','), others = rest.map(k => k.id).filter(id => id !== next);
+  for (const [what, got, wanted] of [
+    ['naming every filament', levels([c, ground, b, a]), [c, ground, b, a]], ['naming more than are used', levels([c, ground, 'x', b, a]), [c, ground, b, a]],
+    ['that leaves one out', levels([ground, c, b]), [ground, a, c, b]], ['that leaves the background out', levels([c, b, a]), [ground, c, b, a]],
+    ['whose background is not ticked', levels([ground, ...others, next], rest).split(',')[0], [next]],
+  ]) {
+    if (got !== wanted.join()) faults.push(`an order ${what} gives ${got} and not ${wanted}`);
+  }
+  const { unmatched, colours } = convert({ '#ff00ff': green.id });
+  if (unmatched.join() !== '#ff00ff' || colours.some(c => c.filament !== INKS.find(k => k.hex === c.hex)?.id)) faults.push('a colour that is not in the picture changes its filaments, or is not reported');
+  return faults;
+}
+report('filaments chosen by hand', [], checkMatches());
 let parts = 0;
 for (const [name, changes] of samples) {
   const passed = [], faults = [];

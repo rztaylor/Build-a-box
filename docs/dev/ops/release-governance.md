@@ -7,7 +7,8 @@ It is licensed under MIT, and its pages are opened straight from the folder.
 
 - Changes merge to `main` through pull requests.
 - Each notable change adds a line under Unreleased in `CHANGELOG.md`.
-- Before merging, run the checks in `.agents/facts/testing.md`.
+- Before merging, run the checks in `.agents/facts/testing.md`, in Chromium.
+- Before a release, run them in Firefox and WebKit too.
 
 ## What blocks a change
 

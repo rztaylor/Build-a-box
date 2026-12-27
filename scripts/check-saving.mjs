@@ -1,0 +1,519 @@
+// The check of saving and opening designs, on the page itself, straight from the
+// folder: that every part comes back exactly as it was, that designs from before are
+// moved without loss, that nothing is replaced or left without asking, and that
+// nothing goes over the network. Run it after a change to how designs are kept. It
+// needs Playwright; pass its path, and the browsers to use if not all three. Any other
+// words choose the checks that have them in their name.
+//   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-saving.mjs chromium
+import { deepStrictEqual as same, ok, match } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const playwright = await import(process.env.PLAYWRIGHT || 'playwright');
+const root = new URL('..', import.meta.url), MAKER = new URL('maker/index.html', root).href, image = name => fileURLToPath(new URL(`images/${name}.png`, root));
+const BROWSERS = ['chromium', 'firefox', 'webkit'], asked = BROWSERS.filter(b => process.argv.includes(b)), browsers = asked.length ? asked : BROWSERS, only = process.argv.slice(2).filter(a => !BROWSERS.includes(a));
+let failures = 0;
+
+for (const name of browsers) {
+  const browser = await playwright[name].launch();
+  for (const [title, test] of Object.entries(tests())) {
+    if (only.length && !only.some(words => title.includes(words))) continue;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), beyond = [], errors = [];
+    context.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) beyond.push(r.url()); });
+    const visit = async () => { const page = await context.newPage(); page.on('pageerror', e => errors.push(String(e))); await page.goto(MAKER); return page; };
+    let fault = '';
+    try { await test({ context, visit, name }); same(beyond, [], 'nothing goes over the network'); same(errors, [], 'no errors'); } catch (e) { fault = e.stack.split('\n').slice(0, 12).join('\n      '); failures++; }
+    console.log(`${fault ? 'FAIL' : 'pass'}  ${name}: ${title}${fault ? '\n      ' + fault : ''}`);
+    await context.close();
+  }
+  await browser.close();
+}
+process.exitCode = failures ? 1 : 0;
+
+// ---------- using the page ----------
+function tests() {
+  // The page waits a moment after a change before it starts. Its own clock is used, which a busy computer cannot put out of step.
+  const ready = async page => { await page.evaluate(() => new Promise(done => setTimeout(done, 250))); await page.waitForFunction(() => document.querySelector('#status').textContent === 'Ready to print' && !document.querySelector('[data-get][aria-disabled=true]')); };
+  const preset = (page, id) => page.click(`#presets button:has(img[src$="/${id}.png"])`), tab = (page, id) => page.click('#tab-' + id);
+  const question = async page => { await page.waitForSelector('#question[open]'); return page.locator('#question').textContent(); };
+  const answer = (page, text) => page.click(`#question button:text-is("${text}")`), names = page => page.locator('#designs b').allTextContents();
+  const row = (page, name) => page.locator('#designs li').filter({ has: page.locator(`b:text-is("${name}")`) });
+  const set = async (page, id, value) => { await page.fill('#' + id, String(value)); await page.waitForTimeout(50); };
+  const save = async (page, name) => { await tab(page, 'save'); if (name) await page.fill('#designName', name); await page.click('#saveDesign'); };
+  const saved = (page, name) => page.waitForFunction(name => document.querySelector('#savedNote').textContent === `Saved as “${name}”.`, name);
+  const choose = async (page, name, file = image(name)) => { await tab(page, 'picture'); await page.setInputFiles('#file', file); await page.waitForFunction(name => document.querySelector('#name').textContent === name, file.name || name + '.png'); };
+  const said = page => page.locator('#told').textContent(), last = page => page.evaluate(() => JSON.parse(localStorage['pen-holder-maker']));
+  const leave = async (page, id) => { await page.click('#again'); await preset(page, id); }, openRow = async (page, name) => { await tab(page, 'load'); await row(page, name).getByText('Open').click(); };
+  const isNamed = (page, name) => page.waitForFunction(name => document.querySelector('#designName').value === name, name);
+  // Stands in for a full disk: the browser ends the transaction in the same way. There is room again once `room` is set.
+  const fill = page => page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'pictures' && !window.room) { this.transaction.abort(); throw new DOMException('full', 'QuotaExceededError'); } return put.apply(this, a); }; });
+  // Another window takes the front picture of a box away, just before the record is written that it was replaced.
+  const takeAway = page => page.evaluate(() => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (name, text) { if (name === 'box-maker-before') { window.taken = true; e.target.result.transaction('pictures', 'readwrite').objectStore('pictures').delete(['box', JSON.parse(text).faces.front.picture]); } return setItem.call(this, name, text); }; done();
+  }; }));
+  // Changes one design where it is kept, as a newer version of the page might have it.
+  const alter = (page, name, change) => page.evaluate(([name, change]) => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => {
+    const all = e.target.result.transaction('designs', 'readwrite'), rows = all.objectStore('designs'); all.oncomplete = done;
+    rows.getAll().onsuccess = e => { const row = e.target.result.find(r => r.name === name); Object.assign(row.design, change.top); Object.assign(row.design.set, change.set); rows.put(row); };
+  }; }), [name, change]);
+  // Waits until the front picture of the box on the page is stored, which takes a moment longer than its settings.
+  const stored = page => page.evaluate(async () => { for (const start = Date.now(); ;) {
+    const key = JSON.parse(localStorage['pen-holder-maker']).faces.front.picture, held = await new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { const at = e.target.result; at.transaction('pictures').objectStore('pictures').get(['box', key]).onsuccess = e => { at.close(); done(e.target.result); }; }; });
+    if (held) return;
+    if (Date.now() - start > 20000) throw new Error('The front picture is not stored');
+    await new Promise(done => setTimeout(done, 50));
+  } });
+  // The browser’s storage answers after six seconds or not at all, is not there, cannot read pictures, has no room for them or cuts them short.
+  // With the key of a picture, as text, only that one cannot be read.
+  const slowStorage = () => {
+    const { storage } = localStorage, { open } = IDBFactory.prototype, { get, put } = IDBObjectStore.prototype;
+    if (storage === 'blocked') Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('no', 'SecurityError'); } });
+    if (storage === 'broken' || storage?.startsWith('[')) IDBObjectStore.prototype.get = function (...a) { if (this.name === 'pictures' && (storage === 'broken' || storage === JSON.stringify(a[0]))) throw new Error('broken'); return get.apply(this, a); };
+    if (storage === 'cut') IDBObjectStore.prototype.put = function (value, ...key) { return put.call(this, value instanceof Uint8Array ? value.slice(0, 9) : value, ...key); };
+    if (storage === 'full') IDBObjectStore.prototype.put = function (...a) { if (this.name === 'pictures') { this.transaction.abort(); throw new DOMException('full', 'QuotaExceededError'); } return put.apply(this, a); };
+    if (storage === 'late' || storage === 'silent') IDBFactory.prototype.open = function (...a) {
+      const asked = {};
+      if (storage === 'late') setTimeout(() => { const real = open.apply(this, a); for (const name of ['onsuccess', 'onerror', 'onupgradeneeded']) real[name] = e => { asked.result = real.readyState === 'done' ? real.result : undefined; asked[name]?.(e); }; }, 6000);
+      return asked;
+    };
+  };
+  // Every picture is read back once it is stored. The first few answers wait until they are let go.
+  const holdBack = (page, most) => page.evaluate(most => { const { get } = IDBObjectStore.prototype; window.held = []; IDBObjectStore.prototype.get = function (...a) {
+    const real = get.apply(this, a); if (this.name !== 'pictures' || !Array.isArray(a[0]) || held.length === most) return real;
+    const late = {}; held.push(() => { late.result = real.result; late.onsuccess(); }); return late;
+  }; }, most);
+  const held = (page, n) => page.waitForFunction(n => window.held.length === n, n), letGo = (page, i) => page.evaluate(i => window.held[i](), i);
+  // Every part on the list, as its file name and what is in the file.
+  async function parts(page) {
+    await ready(page);
+    const all = {};
+    for (const get of await page.locator('[data-get]').all()) {
+      const [file] = await Promise.all([page.waitForEvent('download'), get.click()]);
+      all[file.suggestedFilename()] = createHash('sha256').update(readFileSync(await file.path())).digest('hex');
+    }
+    return all;
+  }
+  const settings = page => page.evaluate(() => { const { signature, known, filaments, held, ...design } = JSON.parse(localStorage['pen-holder-maker']); for (const f of Object.values(design.faces)) delete f.picture; return design; });
+  // A box with two pictures on three walls, one of them see-through, with everything
+  // about them changed.
+  async function decorate(page) {
+    await preset(page, 'pictures'); await ready(page);
+    await tab(page, 'walls'); await page.click('[data-wall=left]'); await page.click('#styles summary'); await page.click('[data-style=ribs]');
+    await tab(page, 'lid'); await page.check('#lid'); await page.fill('#lidText', 'Zoë');
+    await tab(page, 'picture'); await page.click('[data-plate=front]');
+    await page.setInputFiles('#file', { name: 'glass.png', mimeType: 'image/png', buffer: Buffer.from(await page.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 900, height: 700 }), g = c.getContext('2d');
+      for (let i = 0; i < 300; i++) { g.fillStyle = `hsla(${i * 37 % 360},70%,50%,${i % 10 / 10 + .05})`; g.beginPath(); g.arc(i * 97 % 900, i * 61 % 700, 30 + i % 50, 0, 7); g.fill(); }
+      return c.toDataURL().split(',')[1];
+    }), 'base64') });
+    await page.waitForFunction(() => document.querySelector('#name').textContent === 'glass.png');
+    await page.selectOption('#fit', 'whole'); await page.fill('#behind', '#ffcc33');
+    for (const wall of ['right', 'back']) {
+      await page.click(`[data-plate=${wall}]`); await page.setInputFiles('#file', image('koi')); await page.waitForFunction(() => document.querySelector('#name').textContent === 'koi.png');
+    }
+    await page.focus('#box'); for (const key of ['+', '+', '+', 'ArrowLeft', 'ArrowUp']) await page.keyboard.press(key);
+    await ready(page);
+    await page.click('summary:text("Colours and print order")');
+    const now = await page.inputValue('#match1'), other = (await page.locator('#match1 option').evaluateAll(all => all.map(o => o.value))).find(v => v !== now);
+    await page.selectOption('#match1', other); await ready(page); await page.click('#up1'); await ready(page);
+  }
+
+  return {
+    'a design comes back with exactly the same parts, from the browser and from a file': async ({ visit }) => {
+      let page = await visit();
+      await decorate(page);
+      const before = await settings(page), files = await parts(page), again = async () => { await parts(page).then(now => same(now, files)); same({ ...await settings(page), name: before.name, inks: [] }, { ...before, inks: [] }); };
+      ok(Object.keys(files).length >= 6); ok(Object.keys(before.faces.back.matches).length && before.faces.back.order.length && before.faces.back.zoom > 1);
+      await save(page, 'Zoë’s box'); await saved(page, 'Zoë’s box');
+      same(await page.evaluate(() => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { e.target.result.transaction('pictures').objectStore('pictures').getAll().onsuccess = e => done(e.target.result.map(p => p instanceof Uint8Array ? 'one' : Object.keys(p).length)); }; })), [2, 'one', 'one']); // the design's, and those of the box on the page. One is on two walls, and kept once
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('#exportDesign')]), text = readFileSync(await file.path());
+      same(file.suggestedFilename().normalize(), 'Zoë’s box.json'); ok(!text.includes('eXIf'));
+      await page.close(); page = await visit(); // the last box
+      await page.click('#carryOn'); await again();
+      await page.click('#again'); await preset(page, 'plain'); await ready(page); // nothing to lose, so nothing is asked
+      await tab(page, 'load'); await row(page, 'Zoë’s box').getByText('Open').click(); await again();
+      same(await page.locator('#told').textContent(), '');
+      await page.evaluate(() => { localStorage.clear(); return new Promise((done, fail) => { const r = indexedDB.deleteDatabase('box-maker'); r.onsuccess = done; r.onerror = fail; }); });
+      await page.close(); page = await visit();
+      ok(await page.isHidden('#resume')); await page.click('#startLoad'); same(await names(page), []);
+      await page.setInputFiles('#openDesign', { name: 'x.json', mimeType: 'application/json', buffer: text });
+      await page.waitForFunction(() => document.querySelector('#designName').value === 'Zoë’s box'); await again();
+    },
+    'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
+      let page = await visit();
+      await decorate(page); const files = await parts(page);
+      await page.click('#again'); await preset(page, 'plain'); await answer(page, 'Cancel');
+      ok(await page.isVisible('#start')); await preset(page, 'plain'); await answer(page, 'Open without saving'); await ready(page);
+      await page.reload(); await page.click('#startLoad'); await row(page, 'The box before this one (Picture box)').getByText('Open').click(); same(await parts(page), files);
+      await page.click('#again'); await preset(page, 'pens'); match(await question(page), /changes that are not saved/); // it is kept nowhere else
+      await page.keyboard.press('Escape'); await preset(page, 'pens'); await answer(page, 'Save and open'); await ready(page);
+      await tab(page, 'load'); ok((await names(page)).includes('Picture box'));
+    },
+    'designs from before are moved once, even after an interruption': async ({ visit, context }) => {
+      const old = [{ version: 1, name: 'One', set: { width: 91, walls: { front: 'plain', back: 'plain', left: 'plain', right: 'plain' } } }, { version: 1, name: 'Two', set: { width: 92 } }, { version: 1, name: 'One', set: { width: 91, walls: { front: 'plain', back: 'plain', left: 'plain', right: 'plain' } } }];
+      const page = await visit(), put = () => page.evaluate(v => localStorage.setItem('box-maker-designs', v), JSON.stringify(old)), left = p => p.evaluate(() => localStorage.getItem('box-maker-designs'));
+      // Stopped once the new copy is written, before the old one is removed.
+      await put(); await page.evaluate(() => { localStorage.stop = 1; }); await page.addInitScript(() => { const remove = Storage.prototype.removeItem; Storage.prototype.removeItem = function (key) { if (localStorage.stop) return; remove.call(this, key); }; });
+      await page.reload(); await page.click('#startLoad'); await row(page, 'Two').first().waitFor(); ok(await left(page));
+      await page.evaluate(() => { delete localStorage.stop; }); await page.reload(); await page.click('#startLoad'); await page.waitForFunction(() => !localStorage.getItem('box-maker-designs'));
+      same((await names(page)).sort(), ['One', 'Two']);
+      // Stopped while the new copy is being written.
+      await put(); await page.evaluate(() => { localStorage.stop = 1; });
+      await page.addInitScript(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'designs' && localStorage.stop) { this.transaction.abort(); throw new Error('stopped'); } return put.apply(this, a); }; });
+      await page.evaluate(() => new Promise(done => { indexedDB.deleteDatabase('box-maker').onsuccess = done; }));
+      await page.reload(); await page.click('#startLoad'); await row(page, 'Two').waitFor(); ok(await left(page)); await page.evaluate(() => { delete localStorage.stop; }); // still there to be opened
+      await row(page, 'Two').getByText('Open').click(); await ready(page); same(await page.inputValue('#width'), '92');
+      match(await page.locator('#told').textContent(), /before pictures were kept/);
+      const [a, b] = await Promise.all([visit(), visit()]); // two windows at once
+      for (const p of [a, b]) { await p.click('#startLoad'); await p.waitForFunction(() => document.querySelectorAll('#designs b').length === 2); }
+      ok(!await left(a)); same((await names(b)).sort(), ['One', 'Two']);
+    },
+    'a name that is taken is never replaced without asking, nor is a design from another window': async ({ visit }) => {
+      const a = await visit(), b = await visit();
+      await preset(a, 'plain'); await save(a, 'Box'); await saved(a, 'Box');
+      await preset(b, 'cards'); await save(b, ' box '); match(await question(b), /Replace “Box”.*Another design/); await answer(b, 'Cancel');
+      await save(b, 'Cards'); await saved(b, 'Cards'); await tab(b, 'load'); same(await names(b), ['Cards', 'Box']);
+      await row(b, 'Box').getByText('Open').click(); await ready(b); await set(b, 'width', 111); await save(b); await saved(b, 'Box'); // its own, so it is not asked
+      await tab(a, 'box'); await set(a, 'width', 222); await save(a); match(await question(a), /another window/); await answer(a, 'Cancel');
+      await tab(a, 'load'); await row(a, 'Cards').waitFor(); same((await names(a)).sort(), ['Box', 'Cards']);
+      await row(a, 'Box').getByText('Rename').click(); await a.fill('#designs input', 'cards'); await a.keyboard.press('Enter');
+      await a.locator('#whyName:text-is("There is already a design called “Cards”.")').waitFor(); await a.fill('#designs input', 'Crate'); await a.keyboard.press('Enter'); await row(a, 'Crate').waitFor();
+      a.once('dialog', d => d.dismiss()); await row(a, 'Cards').getByText('Delete').click(); same((await names(a)).sort(), ['Cards', 'Crate']);
+      a.once('dialog', d => d.accept()); await row(a, 'Cards').getByText('Delete').click(); await a.waitForFunction(() => document.querySelectorAll('#designs b').length === 1);
+      await row(a, 'Crate').getByText('Open').click(); await answer(a, 'Open without saving'); await ready(a); same(await a.inputValue('#width'), '111'); same(await a.inputValue('#designName'), 'Crate');
+    },
+    'only changes to the design are asked about': async ({ visit }) => {
+      const page = await visit(), leaves = async () => { await page.click('#again'); await preset(page, 'pens'); await page.waitForTimeout(400); return !await page.isVisible('#question'); };
+      await preset(page, 'pens'); await ready(page); ok(await leaves(), 'nothing changed');
+      await tab(page, 'filaments'); await page.uncheck('#on5'); await page.fill('#ink0', 'Navy'); await page.click('#inks li:nth-child(6) [data-drop]'); await ready(page); await tab(page, 'print'); await page.fill('#bedWidth', '180'); ok(await leaves(), 'the printer changed');
+      await set(page, 'width', 161); await set(page, 'width', 160); ok(await leaves(), 'changed and changed back');
+      await set(page, 'width', 161); await page.reload(); await page.click('#carryOn'); ok(!await leaves(), 'the width changed, on an earlier visit'); await page.keyboard.press('Escape');
+      await page.click('#carryOn'); await save(page, 'Mine'); await saved(page, 'Mine'); ok(await leaves(), 'saved'); await ready(page);
+      await tab(page, 'picture'); await page.setInputFiles('#file', image('heron')); await page.waitForFunction(() => document.querySelector('#name').textContent === 'heron.png'); ok(!await leaves(), 'another picture');
+    },
+    'without a place to keep designs, files still work': async ({ context, visit }) => {
+      await context.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('no', 'SecurityError'); } }); localStorage.setItem('box-maker-designs', '[{"name":"Old","set":{"width":93}}]'); });
+      const page = await visit();
+      await decorate(page); const files = await parts(page); match(await page.locator('#told').textContent(), /keeps nothing here, so the pictures/);
+      await tab(page, 'save'); ok(await page.isVisible('#panel-save .unkept')); await page.click('#saveDesign'); await page.waitForFunction(() => /Save it to a file/.test(document.querySelector('#savedNote').textContent));
+      await tab(page, 'load'); same(await names(page), ['Old']);
+      const [file] = await Promise.all([page.waitForEvent('download'), row(page, 'Old').getByText('Open').click().then(() => answer(page, 'Save to a file and open'))]), path = await file.path();
+      await ready(page); same(await page.inputValue('#width'), '93');
+      await tab(page, 'load'); await page.setInputFiles('#openDesign', path); await page.waitForFunction(() => document.querySelector('#designName').value === 'Picture box'); same(await parts(page), files);
+    },
+    'when there is no room, the older copy stays': async ({ context, visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await save(page, 'Pens'); await saved(page, 'Pens');
+      await fill(page);
+      await tab(page, 'box'); await set(page, 'width', 300); await save(page); await page.waitForFunction(() => /no room left.*still there/.test(document.querySelector('#savedNote').textContent));
+      await page.click('#again'); await preset(page, 'plain'); await answer(page, 'Save and open'); await page.waitForFunction(() => /Nothing was opened.*no room/.test(document.querySelector('#question').textContent)); await answer(page, 'Close'); ok(await page.isVisible('#start'));
+      await page.reload(); await page.click('#startLoad'); await row(page, 'Pens').getByText('Open').click(); await answer(page, 'Open without saving'); await ready(page); same(await page.inputValue('#width'), '160');
+    },
+    'any picture that can be chosen is kept': async ({ visit }) => {
+      let page = await visit(); await preset(page, 'pens');
+      const svg = (name, size) => ({ name: name + '.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect width="100%" height="50%" fill="#2f8049"/><circle cx="20" cy="20" r="15" fill="#1f55a5"/></svg>`) });
+      for (const [name, size] of [['big', 'width="5000" height="3000"'], ['long', 'width="90000" height="30"'], ['small', 'width="40" height="30"'], ['bare', 'viewBox="0 0 40 30"']]) {
+        await choose(page, name, svg(name, size)); await stored(page); await page.close(); page = await visit(); await page.click('#carryOn');
+        same([await said(page), await page.locator('#name').textContent()], ['', name + '.svg'], name);
+      }
+    },
+    'a picture goes to the wall it was chosen for, or nowhere': async ({ context, visit }) => {
+      await context.addInitScript(() => { // every picture takes as long as `wait` was when it was chosen
+        const { decode } = HTMLImageElement.prototype, make = URL.createObjectURL, waits = {}; window.wait = 0;
+        URL.createObjectURL = file => { const url = make(file); waits[url] = window.wait; return url; };
+        HTMLImageElement.prototype.decode = async function () { await new Promise(done => setTimeout(done, waits[this.src])); return decode.call(this); };
+      });
+      const page = await visit(), slow = ms => page.evaluate(ms => { window.wait = ms; }, ms), names = async () => Object.fromEntries(Object.entries((await last(page)).faces).map(([side, f]) => [side, f.label]));
+      await preset(page, 'pictures'); await ready(page); await choose(page, 'heron'); await ready(page); await save(page, 'Mine'); await saved(page, 'Mine');
+      await tab(page, 'picture'); const before = await names(); await slow(700);
+      await page.setInputFiles('#file', image('koi')); same([await page.locator('#name').textContent(), await page.locator('#status').textContent()], ['Opening koi.png…', 'Opening the picture…']);
+      await page.click('[data-plate=right]'); same(await page.locator('#name').textContent(), before.right); await page.waitForTimeout(1200); await ready(page);
+      same(await names(), { ...before, front: 'koi.png' }); same(await page.locator('#name').textContent(), before.right);
+      await page.click('[data-plate=front]'); await page.setInputFiles('#file', image('aliens')); await slow(0); await page.setInputFiles('#file', image('ink')); await page.waitForTimeout(1500); same(await names(), { ...before, front: 'ink.png' }); // the newer one
+      await save(page); await saved(page, 'Mine'); await tab(page, 'picture'); await slow(900); await page.setInputFiles('#file', image('koi')); await slow(0); await leave(page, 'pens'); await isNamed(page, 'Pen holder'); await page.waitForTimeout(1500); await ready(page); // the box is gone
+      ok(!Object.values(await names()).includes('koi.png')); await openRow(page, 'Mine'); await ready(page); same(await names(), { ...before, front: 'ink.png' });
+      await tab(page, 'picture'); await page.setInputFiles('#file', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nothing') }); await page.waitForFunction(() => /not an image/.test(document.querySelector('#status').textContent)); same(await page.locator('#name').textContent(), 'ink.png');
+    },
+    'nothing is left behind on a promise that cannot be kept': async ({ visit }) => {
+      const page = await visit(), before = () => page.evaluate(() => localStorage['box-maker-before']), warned = () => page.waitForFunction(() => /no room left, so they are lost if you open without saving/.test(document.querySelector('#questionText').textContent));
+      await preset(page, 'pens'); await choose(page, 'koi'); await ready(page); await leave(page, 'pictures'); match(await question(page), /you can still go back to it/); await answer(page, 'Open without saving'); await isNamed(page, 'Picture box');
+      const kept = await before(); await fill(page); await choose(page, 'heron'); await ready(page);
+      for (const open of [() => leave(page, 'cards'), async () => { await page.click('#carryOn'); await openRow(page, 'The box before this one (Pen holder)'); }]) {
+        await open(); await answer(page, 'Open without saving'); await warned(); await answer(page, 'Cancel'); same([await before(), (await last(page)).name], [kept, 'Picture box']);
+      }
+      await leave(page, 'cards'); await answer(page, 'Open without saving'); await warned(); await answer(page, 'Open without saving'); await isNamed(page, 'Card box'); same(await before(), kept); // it was told what it would cost
+      // One whose pictures are kept already needs no more room.
+      await page.reload(); await page.click('#startLoad'); await openRow(page, 'The box before this one (Pen holder)'); await isNamed(page, 'Pen holder'); await fill(page); await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await page.reload(); await page.click('#startLoad'); await openRow(page, 'The box before this one (Pen holder)'); await isNamed(page, 'Pen holder'); same([await said(page), (await last(page)).faces.front.label], ['', 'koi.png']);
+    },
+    'going back to the box before is safe at every moment': async ({ visit, context }) => {
+      let page = await visit(); const names = [];
+      await preset(page, 'pens'); await choose(page, 'koi'); await ready(page); await leave(page, 'pictures'); await answer(page, 'Open without saving'); await choose(page, 'heron'); await ready(page);
+      // The page goes away at each thing it stores, one further every time.
+      await context.addInitScript(() => {
+        window.left = Infinity;
+        const count = (on, name, counts) => { const was = on[name]; on[name] = function (...a) { if (counts(a) && window.left-- <= 0) { try { this.transaction?.abort(); } catch {} throw new Error('gone'); } return was.apply(this, a); }; };
+        count(IDBObjectStore.prototype, 'put', () => true); count(Storage.prototype, 'setItem', ([key]) => key === 'box-maker-before'); // the other box's record is stored in the same moment as this one
+      });
+      for (let left = 0; left < 6; left++) {
+        await page.close(); page = await visit(); page.removeAllListeners('pageerror'); await page.click('#startLoad');
+        const now = (await last(page)).name, other = now === 'Pen holder' ? 'Picture box' : 'Pen holder', wanted = { 'Pen holder': 'koi.png', 'Picture box': 'heron.png' };
+        await page.evaluate(left => { window.left = left; }, left); await openRow(page, `The box before this one (${other})`); await answer(page, 'Open without saving'); await page.waitForTimeout(500);
+        await page.close(); page = await visit(); await page.click('#startLoad'); names.push((await last(page)).name);
+        same([await said(page), (await last(page)).faces.front.label], ['', wanted[names.at(-1)]], `the box on the page, stopped after ${left}`);
+        const before = await page.evaluate(() => JSON.parse(localStorage['box-maker-before'])); ok(before.name !== names.at(-1));
+        await openRow(page, `The box before this one (${before.name})`); await answer(page, 'Open without saving'); await isNamed(page, before.name); same([await said(page), (await last(page)).faces.front.label], ['', wanted[before.name]], `the box before, stopped after ${left}`);
+        await page.waitForTimeout(400);
+      }
+    },
+    'a last box from a newer version is put aside, whole': async ({ visit }) => {
+      let page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); const files = await parts(page);
+      const newer = change => page.evaluate(change => { const d = JSON.parse(localStorage['pen-holder-maker']); Object.assign(d, change.top); Object.assign(d.set, change.set); localStorage['pen-holder-maker'] = JSON.stringify(d); return localStorage['pen-holder-maker']; }, change);
+      const copyOf = text => { const box = JSON.parse(text); return JSON.stringify({ ...box, name: `${box.name} (newer version)` }); };
+      const text = await newer({ top: { version: 3, extra: [1] } }); await page.close(); page = await visit(); await page.waitForSelector('#resume:not([hidden])');
+      match(await page.locator('#lastNote').textContent(), /newer version.*kept under Load design, with “\(newer version\)” after its name\. Open it there with the newer version/); await page.reload(); // which adds no second one
+      await preset(page, 'plain'); await ready(page); await tab(page, 'load'); same(await names(page), ['Pen holder (newer version)']);
+      await openRow(page, 'Pen holder (newer version)'); await page.waitForFunction(() => /newer version/.test(document.querySelector('#loadNote').textContent)); same((await last(page)).name, 'Plain box');
+      same(await page.evaluate(() => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { e.target.result.transaction('designs').objectStore('designs').getAll().onsuccess = e => done(JSON.stringify(e.target.result[0].design)); }; })), copyOf(text));
+      await alter(page, 'Pen holder (newer version)', { top: { version: 2 } }); await openRow(page, 'Pen holder (newer version)'); await isNamed(page, 'Pen holder (newer version)'); same(await parts(page), files); // as the newer version would
+      const styled = await newer({ set: { walls: { front: 'plate', back: 'zigzag', left: 'ribs', right: 'ribs' } } }); await page.close(); page = await visit(); await page.click('#carryOn'); match(await said(page), /Style of the back wall.*As it was, this box is kept under Load design/); // a choice that is new
+      await set(page, 'width', 170); await tab(page, 'load'); await row(page, 'Pen holder (newer version) (newer version)').waitFor(); same(await page.evaluate(id => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { e.target.result.transaction('designs').objectStore('designs').get(id).onsuccess = e => done(e.target.result.design.set.walls.back); }; }), copyOf(styled)), 'zigzag');
+      await newer({ set: { cutoutDepth: 3 } }); await page.close(); page = await visit(); await page.click('#carryOn'); match(await said(page), /left out: cutout depth.*As it was, this box is kept under Load design/);
+    },
+    'what was left out of a saved design is not lost by saving again': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); await save(page, 'Mine'); await saved(page, 'Mine');
+      await alter(page, 'Mine', { set: { cutoutDepth: 3 } }); await openRow(page, 'Mine'); await page.waitForFunction(() => /cutout depth/.test(document.querySelector('#told').textContent));
+      await page.reload(); await page.click('#carryOn'); await save(page); match(await question(page), /Replace “Mine”.*left out/); await answer(page, 'Cancel');
+      await save(page, 'Copy'); await saved(page, 'Copy'); await save(page); await saved(page, 'Copy'); // its own, and whole
+      await openRow(page, 'Mine'); await page.waitForFunction(() => /cutout depth/.test(document.querySelector('#told').textContent)); await save(page); await answer(page, 'Replace it'); await saved(page, 'Mine'); await set(page, 'designName', 'mine'); await save(page); await saved(page, 'mine'); // asked once
+    },
+    'a double click saves once, and what is said of it does not go stale': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await ready(page); await tab(page, 'save'); await page.dblclick('#saveDesign'); await saved(page, 'Pen holder'); await page.waitForTimeout(500);
+      ok(!await page.isVisible('#question')); await tab(page, 'box'); await set(page, 'width', 150); same(await page.locator('#savedNote').textContent(), '');
+      await save(page); await saved(page, 'Pen holder'); await set(page, 'designName', 'Other'); same(await page.locator('#savedNote').textContent(), '');
+    },
+    'a box saved only to a file is still kept when it is left': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); const files = await parts(page);
+      await tab(page, 'save'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#exportDesign')]); await file.cancel(); // which the page cannot know
+      await page.reload(); await page.click('#carryOn'); await ready(page); await leave(page, 'plain'); await isNamed(page, 'Plain box'); ok(!await page.isVisible('#question'));
+      await openRow(page, 'The box before this one (Pen holder)'); await isNamed(page, 'Pen holder'); same(await parts(page), files);
+    },
+    'filaments chosen by hand last until they no longer fit': async ({ visit }) => {
+      const page = await visit(), face = async () => { const { matches, order, colours } = (await last(page)).faces.front; return { matches, order, colours }; };
+      await preset(page, 'pens'); await choose(page, 'koi'); await ready(page); await page.click('summary:text("Colours and print order")'); const auto = await parts(page);
+      const all = await page.locator('#matches select').evaluateAll(all => all.map(s => [s.dataset.match, s.value])), used = all.map(m => m[1]), free = ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6'].filter(id => !used.includes(id)), spare = page.locator('#on' + free[1][1]);
+      await page.selectOption('#match0', free[0]); await ready(page); await page.click('#up1'); await ready(page); const mine = await face(), files = await parts(page); same(mine.matches, { [all[0][0]]: free[0] }); same(mine.order.length, used.length);
+      await save(page, 'Mine'); await saved(page, 'Mine'); await tab(page, 'filaments'); await spare.focus(); await page.keyboard.press('Space'); ok(!await spare.isChecked()); await ready(page); await page.keyboard.press('Space'); ok(await spare.isChecked()); ok(await spare.evaluate(e => e === document.activeElement), 'the keyboard keeps its place'); same(await face(), mine); same(await parts(page), files);
+      await tab(page, 'box'); await set(page, 'width', 180); await ready(page); await tab(page, 'picture'); await page.fill('#zoom', '1.1'); await ready(page); same((await face()).matches, mine.matches); same(await page.inputValue('#match0'), free[0]); same(await said(page), ''); // the same colour, at another size and crop
+      await page.fill('#zoom', '1'); await tab(page, 'box'); await set(page, 'width', 160); same(await parts(page), files); await save(page); await saved(page, 'Mine');
+      await tab(page, 'filaments'); await page.uncheck('#on' + free[0][1]); await ready(page); match(await said(page), /chose for the front picture is no longer ticked/); same((await face()).matches, {});
+      await page.check('#on' + free[0][1]); await ready(page); await save(page); match(await question(page), /Replace “Mine”.*left out/); await answer(page, 'Cancel');
+      await openRow(page, 'Mine'); await ready(page); same(await parts(page), files); await choose(page, 'koi'); same(await parts(page), auto); // a new picture starts afresh
+      await page.selectOption('#colours', '5'); await ready(page); for (let i = 0; i < 4; i++) { await tab(page, 'filaments'); await page.uncheck('#on' + i); } await ready(page); match(await said(page), /had 5 colours, but only 4/); same((await face()).colours, 3);
+      // What goes with a filament that is taken off the list.
+      await openRow(page, 'Mine'); await answer(page, 'Open without saving'); await isNamed(page, 'Mine'); await ready(page); const { order } = await face(), drop = async id => { await tab(page, 'filaments'); await page.click(`#inks li:has([data-key=hex]) [data-drop="${(await last(page)).filaments.findIndex(k => k.id === id)}"]`); await ready(page); };
+      await drop(order[1]); same((await face()).order, order.filter(id => id !== order[1])); match(await said(page), /print order of the front picture is without the filament/); await drop(order[0]); same((await face()).order, []); match(await said(page), /print order of the front picture is automatic/);
+      const { boxInk } = (await last(page)).set; if (boxInk !== order[0] && boxInk !== order[1]) await drop(boxInk); match(await said(page), /filament of the box is no longer in your list, so its colour is “/);
+    },
+    'a filament chosen for a colour that has shifted': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); await ready(page); await tab(page, 'save');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('#exportDesign')]), design = JSON.parse(readFileSync(await file.path())), blue = '#1f55a5', matches = async () => (await last(page)).faces.front.matches;
+      for (const [shade, words] of [['#2157a7', /^$/], ['#275db0', /no longer has a colour you chose a filament for, so the colour closest to it/]]) { // the second can be told apart
+        design.faces.front.matches = { [shade]: 'f6' }; design.inks = [...design.inks.filter(k => k.id !== 'f6'), { id: 'f6', name: 'Brown', hex: '#754a2b' }]; design.name = shade;
+        await tab(page, 'load'); await page.setInputFiles('#openDesign', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(design)) }); await isNamed(page, shade); await ready(page);
+        match(await said(page), words); await tab(page, 'picture'); if (!await page.isVisible('#matches')) await page.click('summary:text("Colours and print order")');
+        const choice = page.locator(`[data-match="${blue}"]`); same(await choice.inputValue(), 'f6'); if (await page.isVisible('#toldOk')) await page.click('#toldOk');
+        await tab(page, 'picture'); await choice.selectOption('f1'); await ready(page); same([await matches(), await said(page)], [{ [blue]: 'f1' }, '']); // in place of the other, which is not said to be lost
+        await save(page); await saved(page, shade);
+      }
+      // In a picture whose shades run into each other, every zoom gives another one. It is said once.
+      const buffer = Buffer.from(await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 750 }), g = c.getContext('2d'), run = g.createLinearGradient(0, 0, 1200, 0); run.addColorStop(0, '#1f55a5'); run.addColorStop(1, '#f3782d'); g.fillStyle = run; g.fillRect(0, 0, 1200, 750); return c.toDataURL().split(',')[1]; }), 'base64');
+      await choose(page, 'run.png', { name: 'run.png', mimeType: 'image/png', buffer }); await page.selectOption('#colours', '3'); await ready(page);
+      const zoom = async to => { await tab(page, 'picture'); await page.fill('#zoom', to); await ready(page); const line = await said(page); if (line) await page.click('#toldOk'); return /colour closest to it/.test(line); }, bluest = () => page.locator('#matches select').evaluateAll(all => all.map(s => s.dataset.match).sort()[0]);
+      const pick = async ink => { await tab(page, 'picture'); await page.selectOption(`[data-match="${await bluest()}"]`, ink); await ready(page); }, shades = new Set();
+      await pick('f4'); const heard = []; for (const to of ['1.25', '1.4', '1.25', '1.3']) { heard.push(await zoom(to)); shades.add(await bluest()); }
+      same(heard, [true, false, false, false]); ok(shades.size > 2); await zoom('1'); await pick('f5'); same(await zoom('1.4'), true); // another choice
+    },
+    'two windows do not take each other’s pictures': async ({ visit }) => {
+      const a = await visit(), b = await visit(); await preset(a, 'pens'); await choose(a, 'koi'); const files = await parts(a);
+      await preset(b, 'pens'); await choose(b, 'heron'); await ready(b); await tab(a, 'box'); await set(a, 'width', 161); await ready(a); await set(a, 'width', 160); await ready(a); await b.close(); await a.close();
+      const page = await visit(); await page.click('#carryOn'); same([await said(page), (await last(page)).faces.front.label], ['', 'koi.png']); same(await parts(page), files);
+      // The other window makes a change while a picture is being stored and the next one waits for it.
+      await holdBack(page, 1); await choose(page, 'heron'); await held(page, 1); await choose(page, 'ink'); await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'pen-holder-maker' }))); await letGo(page, 0); await stored(page);
+    },
+    'a box that is left keeps its picture, whatever another window does': async ({ visit }) => {
+      for (const when of ['before', 'meanwhile']) {
+        const a = await visit(); await preset(a, 'pens'); await choose(a, 'koi'); const files = await parts(a); await stored(a);
+        if (when === 'before') { // the other window chooses another picture for the same box, which was the last to need this one. Nothing is changed here
+          const b = await visit(); await b.click('#carryOn'); await choose(b, 'heron'); await ready(b); await stored(b); await a.waitForTimeout(300); await b.close();
+        } else await takeAway(a);
+        await leave(a, 'plain'); await answer(a, 'Open without saving'); await isNamed(a, 'Plain box'); await ready(a); if (when === 'meanwhile') ok(await a.evaluate(() => window.taken)); await a.waitForTimeout(500); await a.reload(); await a.click('#carryOn'); await ready(a);
+        await openRow(a, 'The box before this one (Pen holder)'); await isNamed(a, 'Pen holder'); same([await said(a), (await last(a)).faces.front.label], ['', 'koi.png'], when); same(await parts(a), files);
+        await a.evaluate(() => localStorage.clear()); await a.close(); // and not a reload at the start, as Firefox can crash if that comes while the worker is busy
+      }
+    },
+    'a picture that another window took is not lost when there is no room to put it back': async ({ visit }) => {
+      const start = async () => { const a = await visit(); await a.evaluate(() => localStorage.clear()); await a.reload(); await preset(a, 'pens'); await choose(a, 'koi'); await stored(a); return a; };
+      // Taken before the box is left, so it is not left without asking again.
+      let a = await start(); const files = await parts(a), b = await visit(); await b.click('#carryOn'); await choose(b, 'heron'); await ready(b); await stored(b); await a.waitForTimeout(300); await b.close();
+      await fill(a); await leave(a, 'plain'); await answer(a, 'Open without saving'); await a.waitForFunction(() => /no room left, so they are lost/.test(document.querySelector('#question').textContent)); await answer(a, 'Cancel'); same(await a.inputValue('#designName'), 'Pen holder'); await a.close();
+      // Taken as it is left. The page says so, the box can still be opened, and the next change tries again.
+      for (const then of ['open', 'change']) {
+        a = await start(); await takeAway(a); await fill(a); await leave(a, 'plain'); await answer(a, 'Open without saving'); await isNamed(a, 'Plain box'); await ready(a); ok(await a.evaluate(() => window.taken));
+        await a.waitForFunction(() => /no room left, so the pictures of the box before this one may be lost/.test(document.querySelector('#told').textContent));
+        if (then === 'change') { await a.evaluate(() => { window.room = true; }); await tab(a, 'box'); await set(a, 'width', 141); await a.waitForFunction(() => !document.querySelector('#told').textContent); await ready(a); await a.reload(); await a.click('#carryOn'); await ready(a); }
+        await openRow(a, 'The box before this one (Pen holder)'); if (then === 'change') await answer(a, 'Open without saving'); await isNamed(a, 'Pen holder'); same((await last(a)).faces.front.label, 'koi.png'); same(await parts(a), files);
+        if (then === 'open') match(await said(a), /no room left, so the pictures of this box are lost/); else same(await said(a), '');
+        await a.close();
+      }
+      // The same if the browser stops giving pictures back once the box is left.
+      a = await start(); await a.evaluate(() => { const { setItem } = Storage.prototype, { get } = IDBObjectStore.prototype; let broken = false;
+        Storage.prototype.setItem = function (name, text) { broken ||= name === 'box-maker-before'; return setItem.call(this, name, text); };
+        IDBObjectStore.prototype.get = function (...a) { if (broken && this.name === 'pictures') throw new Error('broken'); return get.apply(this, a); }; });
+      await leave(a, 'plain'); await answer(a, 'Open without saving'); await isNamed(a, 'Plain box'); await a.waitForFunction(() => /cannot read back.*the box before this one may be lost/.test(document.querySelector('#told').textContent));
+      await openRow(a, 'The box before this one (Pen holder)'); await isNamed(a, 'Pen holder'); same((await last(a)).faces.front.label, 'koi.png'); same(await parts(a), files); match(await said(a), /the pictures of this box are lost/); await a.close();
+      // If the next box has a picture of its own, both are named, and both can be saved to a file.
+      a = await start(); await takeAway(a); await fill(a); await leave(a, 'pictures'); await answer(a, 'Open without saving'); await isNamed(a, 'Picture box'); await choose(a, 'heron');
+      await a.waitForFunction(() => /no room left, so the pictures of this box and the one before it may be lost.*Save this one.*Then open the other/.test(document.querySelector('#told').textContent)); await ready(a);
+      const toFile = async () => { await tab(a, 'save'); const [file] = await Promise.all([a.waitForEvent('download'), a.click('#exportDesign')]); return JSON.parse(readFileSync(await file.path())).faces.front.label; };
+      same(await toFile(), 'heron.png'); await openRow(a, 'The box before this one (Pen holder)'); await isNamed(a, 'Pen holder'); same(await parts(a), files); same(await toFile(), 'koi.png'); await a.close();
+    },
+    'pictures chosen while a box is being left are kept too': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'plain'); await save(page, 'Other'); await saved(page, 'Other'); await leave(page, 'pens'); await isNamed(page, 'Pen holder'); await choose(page, 'koi'); await stored(page); await ready(page); await takeAway(page);
+      await holdBack(page, 2); // so that the older answer comes after the newer one
+      await openRow(page, 'Other'); await answer(page, 'Open without saving'); await held(page, 1); await choose(page, 'heron'); await held(page, 2); await choose(page, 'ink');
+      await letGo(page, 0); await isNamed(page, 'Other'); ok(await page.evaluate(() => window.taken)); await letGo(page, 1); await ready(page); await page.waitForTimeout(500);
+      await page.reload(); await page.click('#carryOn'); await openRow(page, 'The box before this one (Pen holder)'); await isNamed(page, 'Pen holder'); same([await said(page), (await last(page)).faces.front.label], ['', 'ink.png']);
+    },
+    'a box whose saved design is deleted is asked about': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'pens'); await save(page, 'Mine'); await saved(page, 'Mine'); await save(page, 'Other'); await saved(page, 'Other'); await tab(page, 'load'); page.on('dialog', d => d.accept());
+      await row(page, 'Mine').getByText('Delete').click(); await page.waitForFunction(() => document.querySelectorAll('#designs b').length === 1); await leave(page, 'plain'); await isNamed(page, 'Plain box'); // another design
+      await openRow(page, 'Other'); await isNamed(page, 'Other'); await tab(page, 'load'); await row(page, 'Other').getByText('Delete').click(); await page.waitForFunction(() => !document.querySelectorAll('#designs b').length); await leave(page, 'plain'); match(await question(page), /changes that are not saved/);
+      // By another window, while it is open here.
+      await answer(page, 'Save and open'); await isNamed(page, 'Plain box'); await openRow(page, 'Other'); await isNamed(page, 'Other');
+      const other = await visit(); other.on('dialog', d => d.accept()); await other.click('#startLoad'); await row(other, 'Other').getByText('Delete').click(); await other.waitForFunction(() => !document.querySelectorAll('#designs b').length); await other.close();
+      await tab(page, 'load'); await page.waitForFunction(() => !document.querySelectorAll('#designs b').length); await leave(page, 'plain'); match(await question(page), /changes that are not saved/);
+    },
+    'choices made for the sample picture stay, whether it was kept or not': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage);
+      for (const storage of ['late', 'blocked']) {
+        let page = await visit(); const face = async side => { const { zoom, matches, order } = (await last(page)).faces[side]; return { zoom, matches, order }; };
+        const again = async how => { await page.evaluate(how => { if (how) localStorage.storage = how; else delete localStorage.storage; }, how); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); };
+        if (storage === 'blocked') { await page.evaluate(() => { localStorage.clear(); localStorage.storage = 'blocked'; }); await page.reload(); }
+        // The sample on the front, and a picture of somebody's own on the right.
+        await preset(page, 'pictures'); await tab(page, 'picture'); await page.click('[data-plate=front]'); if (storage === 'late') { await page.click('[data-plate=right]'); await choose(page, 'koi'); await page.click('[data-plate=front]'); }
+        await page.fill('#zoom', '2'); await ready(page); if (!await page.isVisible('#matches')) await page.click('summary:text("Colours and print order")');
+        await page.selectOption('#match0', await page.inputValue('#match0') === 'f0' ? 'f1' : 'f0'); await ready(page); await page.click('#up1'); await ready(page);
+        const mine = await face('front'), files = await parts(page); ok(mine.zoom === 2 && Object.keys(mine.matches).length && mine.order.length);
+        if (storage === 'late') {
+          await save(page, 'S'); await saved(page, 'S'); await again('late'); same(await face('front'), mine); match(await said(page), /^The right picture could not be read/); same(await page.evaluate(() => document.querySelectorAll('#told p').length), 2);
+          await again('late'); await page.waitForTimeout(3500); await tab(page, 'picture'); await page.click('[data-plate=right]'); await choose(page, 'koi'); await tab(page, 'box'); await set(page, 'width', 170); await set(page, 'width', 120); await ready(page); // it has answered by now
+          // It asks, as the design has a picture that could not be read.
+          await save(page); match(await question(page), /^Replace “S”\?/); await answer(page, 'Replace it'); await saved(page, 'S'); await again(''); same(await said(page), ''); same(await parts(page), files);
+          await leave(page, 'plain'); await isNamed(page, 'Plain box'); await openRow(page, 'S'); await isNamed(page, 'S');
+        } else {
+          await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await openRow(page, 'The box before this one (Picture box)'); await isNamed(page, 'Picture box'); same(await said(page), ''); same(await parts(page), files); await again('blocked');
+        }
+        same([await said(page), await face('front')], ['', mine]); same(await parts(page), files); await page.close();
+      }
+    },
+    'a picture that could not be read stays part of its box': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage);
+      for (const storage of ['late', 'silent', 'broken']) {
+        let page = await visit(), files;
+        const next = async how => { await page.evaluate(how => { if (how) localStorage.storage = how; else delete localStorage.storage; }, how); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); };
+        const start = async () => { await page.evaluate(() => new Promise(done => { localStorage.clear(); indexedDB.deleteDatabase('box-maker').onsuccess = done; })); await page.close(); page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); await page.fill('#zoom', '1.5'); files = await parts(page); await stored(page); await page.waitForTimeout(100); };
+        const label = async () => (await last(page)).faces.front?.label, waiting = () => page.evaluate(() => JSON.parse(localStorage['box-maker-designs'] || '[]').map(d => d.name)), aside = 'Pen holder (put aside)';
+        const whole = async name => { await openRow(page, name); if (await page.waitForSelector('#question[open]', { timeout: 1000 }).catch(() => 0)) await answer(page, 'Open without saving'); await isNamed(page, name.replace(/.*\((Pen holder)\)$/, '$1')); same([await said(page), await parts(page)], ['', files], `${storage}: ${name}`); };
+        // Two such visits, with a change on each. It can be neither saved without its picture nor lost.
+        await start(); await next(storage); match(await said(page), /front picture could not be read, so a sample picture is shown for now.*nothing was deleted.*close this page and open it again/); same([await label(), await page.locator('#name').textContent()], ['koi.png', 'Showing a sample picture']);
+        await set(page, 'width', 161); await next(storage); await set(page, 'width', 162); await save(page, 'X'); await page.waitForFunction(() => /could not be read, so the box was not saved/.test(document.querySelector('#savedNote').textContent)); await page.click('#exportDesign'); await page.waitForTimeout(100);
+        await leave(page, 'plain'); same(await page.locator('#question .bar button').allTextContents(), ['Open without saving', 'Cancel']); await answer(page, 'Cancel'); await page.click('#carryOn'); await tab(page, 'save'); await set(page, 'designName', 'Pen holder');
+        if (storage === 'late') await page.waitForTimeout(3500); // it has answered by now
+        await tab(page, 'box'); await set(page, 'width', 163); await ready(page); same(await waiting(), []); await next(''); same([await said(page), await label(), (await last(page)).set.width], ['', 'koi.png', 163]); await set(page, 'width', 160); same(await parts(page), files);
+        // Another picture in its place, on several visits. Only what was stored is put aside. One that could only not be read back is there the next time.
+        await start(); for (const name of ['heron', 'ink', 'aliens']) { await next(storage); await choose(page, name); await ready(page); await page.waitForTimeout(storage === 'late' ? 3500 : 300); if (storage === 'late') break; same(await waiting(), [aside]); match(await said(page), storage === 'silent' ? /storage does not answer, so the pictures of this box are lost/ : /cannot read back the pictures it stores, so the pictures of this box are lost/); }
+        if (storage === 'late') { await tab(page, 'box'); await set(page, 'width', 161); await stored(page); await page.waitForFunction(() => !/are lost/.test(document.querySelector('#told').textContent)); } // so what had failed is stored now
+        await next(''); match(await said(page), storage !== 'silent' ? /^$/ : /front picture was left out because it was not stored with the box/);
+        await whole(aside); await tab(page, 'load'); same((await names(page)).filter(name => name.includes('aside')), [aside]);
+        // Left for another box, and that one for a third. Meanwhile it cannot be opened.
+        await start(); await next(storage); await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await ready(page); await next(''); await whole('The box before this one (Pen holder)');
+        await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await ready(page); await next(storage);
+        await openRow(page, 'The box before this one (Pen holder)'); if (storage !== 'late') await page.waitForFunction(() => /nothing was opened.*open it again/.test(document.querySelector('#loadNote').textContent)); else { await page.waitForFunction(() => /nothing was opened/.test(document.querySelector('#loadNote').textContent) || document.querySelector('#designName').value === 'Pen holder'); }
+        if ((await last(page)).name === 'Plain box') { await tab(page, 'box'); await set(page, 'width', 141); await leave(page, 'cards'); await answer(page, 'Open without saving'); await isNamed(page, 'Card box'); await next(''); await tab(page, 'load'); await row(page, aside).waitFor(); await whole(aside); }
+        // Two such visits, and another box on each. The first box is replaced as the one before while nothing can be read.
+        if (storage === 'silent') { await start(); for (const [id, name] of [['plain', 'Plain box'], ['cards', 'Card box']]) { await next(storage); await tab(page, 'box'); await set(page, 'depth', 81); if (id === 'plain') await set(page, 'depth', 80); await leave(page, id); await answer(page, 'Open without saving'); await isNamed(page, name); await ready(page); } await next(''); await tab(page, 'load'); await row(page, aside).waitFor(); await whole(aside); }
+        // A saved design has its own copy, so there is nothing to put aside.
+        await start(); await save(page, 'Pen holder'); await saved(page, 'Pen holder'); await next(storage); for (const name of ['plain', 'cards']) { await leave(page, name); await page.waitForSelector('#start', { state: 'hidden' }); await ready(page); } same(await waiting(), []); await next(''); await whole('Pen holder');
+        await page.close();
+      }
+    },
+    'a sample that was only there for now says so when it is changed': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage); const lines = page => page.locator('#told p').allTextContents(), COPY = ' The box as it was is under Load design, with “(put aside)” after its name.', instead = what => `The front wall ${what} the picture that could not be read.`;
+      const UNREAD = 'The front picture could not be read, so a sample picture is shown for now.', CROPPED = instead('now has the sample picture instead of'), CHOSEN = instead('now has the picture you chose instead of'), GONE = instead('no longer has');
+      const zoom = async (page, to) => { await tab(page, 'picture'); await page.fill('#zoom', to); await ready(page); };
+      const changes = { crop: [page => zoom(page, '2'), CROPPED], picture: [page => choose(page, 'heron'), CHOSEN], wall: [async page => { await tab(page, 'walls'); await page.click('[data-wall=front]'); if (!await page.isVisible('[data-style=ribs]')) await page.click('#styles summary'); await page.click('[data-style=ribs]'); }, GONE] };
+      for (const [change, [make, words]] of Object.entries(changes)) {
+        let page = await visit(); const next = async how => { await page.evaluate(how => { localStorage.storage = how; }, how); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); };
+        await page.evaluate(() => new Promise(done => { localStorage.clear(); indexedDB.deleteDatabase('box-maker').onsuccess = done; })); await page.reload();
+        await preset(page, 'pens'); await choose(page, 'koi'); const files = await parts(page); await stored(page); await save(page, 'Mine'); await saved(page, 'Mine'); await page.waitForTimeout(100);
+        await next('broken'); same((await lines(page))[0], UNREAD); same((await lines(page)).length, 2); await make(page); await ready(page);
+        same((await lines(page))[0], words + COPY); ok(!(await lines(page)).some(line => line === UNREAD || /To try again/.test(line)));
+        // It is not said again at the next change, and the saved design is not replaced without asking.
+        await page.click('#toldOk'); if (change === 'crop') { await zoom(page, '2.5'); same(await lines(page), []); }
+        await save(page); match(await question(page), /^Replace “Mine”\?.*That would be lost/); await answer(page, 'Cancel');
+        await next(''); await openRow(page, 'Mine'); if (await page.waitForSelector('#question[open]', { timeout: 1000 }).catch(() => 0)) await answer(page, 'Open without saving'); await isNamed(page, 'Mine'); same(await parts(page), files);
+        await tab(page, 'load'); await row(page, 'Mine (put aside)').waitFor(); await page.close();
+      }
+      // Put back as it was, it is there only for now again, so nothing is lost by saving once the picture is back.
+      { let page = await visit(); const next = async how => { await page.evaluate(how => { localStorage.storage = how; }, how); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); };
+        await page.evaluate(() => new Promise(done => { localStorage.clear(); indexedDB.deleteDatabase('box-maker').onsuccess = done; })); await page.reload();
+        await preset(page, 'pens'); await choose(page, 'koi'); await stored(page); await save(page, 'Mine'); await saved(page, 'Mine'); await page.waitForTimeout(100);
+        await next('broken'); await zoom(page, '2'); await zoom(page, '1'); await next(''); same([await said(page), (await last(page)).faces.front.label], ['', 'koi.png']); await save(page); await saved(page, 'Mine');
+        // Changed on one visit, and saved on the next. Once it has been replaced, it is not asked again.
+        await next('broken'); await zoom(page, '2'); await next(''); await save(page); match(await question(page), /^Replace “Mine”\?/); await answer(page, 'Cancel');
+        await openRow(page, 'Mine'); await answer(page, 'Open without saving'); await page.waitForFunction(() => document.querySelector('#name').textContent === 'koi.png'); await ready(page); await stored(page); await next('broken'); await zoom(page, '2'); await save(page); await answer(page, 'Replace it'); await saved(page, 'Mine');
+        await tab(page, 'box'); await set(page, 'width', 161); await ready(page); await save(page); await saved(page, 'Mine'); await page.close(); }
+      // If nothing was put aside, that is not said. As it was before, it is there only for now again.
+      let page = await visit(); await page.evaluate(() => { localStorage.clear(); localStorage.storage = 'silent'; }); await page.reload(); await preset(page, 'pens'); await choose(page, 'koi'); await ready(page); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page);
+      await zoom(page, '2'); same((await lines(page))[0], CROPPED); await zoom(page, '1'); same(await lines(page), [UNREAD]); same((await last(page)).faces.front.label, 'koi.png'); same(await page.evaluate(() => localStorage['box-maker-designs']), undefined);
+    },
+    'pictures go when no box needs them, and not before': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage); let page = await visit(); const key = async () => (await last(page)).faces.front.picture;
+      const kept = () => page.evaluate(() => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { const at = e.target.result; at.transaction('pictures').objectStore('pictures').getAllKeys().onsuccess = e => { at.close(); done(e.target.result.filter(Array.isArray).map(([, key]) => key).sort()); }; }; }));
+      await preset(page, 'pens'); for (const name of ['heron', 'ink', 'koi']) { await choose(page, name); await stored(page); same(await kept(), [await key()]); }
+      // One can never be read, so the box with it cannot be moved in. Other pictures are kept meanwhile, and it is still there.
+      const files = await parts(page), koi = await key(); await page.evaluate(key => { localStorage.storage = JSON.stringify(['box', key]); }, koi); await page.reload(); await page.click('#carryOn'); await ready(page);
+      for (const name of ['heron', 'ink', 'heron']) { await choose(page, name); await stored(page); same(await kept(), [koi, await key()].sort()); }
+      await page.evaluate(() => { delete localStorage.storage; }); await page.reload(); await page.click('#carryOn'); await openRow(page, 'Pen holder (put aside)'); if (await page.waitForSelector('#question[open]', { timeout: 1000 }).catch(() => 0)) await answer(page, 'Open without saving'); await page.waitForFunction(() => document.querySelector('#name').textContent === 'koi.png'); same([await said(page), await parts(page)], ['', files]);
+    },
+    'every box is warned about when its pictures cannot be kept': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage);
+      for (const [storage, words] of [['blocked', /^This browser keeps nothing here, so the pictures of this box are lost/], ['full', /^This browser has no room left, so the pictures of this box are lost/], ['cut', /^This browser cannot read back the pictures it stores, so the pictures of this box are lost/]]) {
+        const page = await visit(); await page.evaluate(storage => { localStorage.clear(); localStorage.storage = storage; }, storage); await page.reload(); const warned = () => page.waitForFunction(() => /are lost/.test(document.querySelector('#told').textContent)).then(async () => match(await said(page), words));
+        await preset(page, 'pens'); await choose(page, 'koi'); await warned(); await page.click('#toldOk'); await tab(page, 'box'); await set(page, 'width', 150); await ready(page); await page.waitForTimeout(300); same(await said(page), ''); // once is enough
+        for (const [id, name] of [['pictures', 'heron'], ['cards', '']]) { await leave(page, id); await answer(page, 'Open without saving'); if (storage !== 'blocked') await answer(page, 'Open without saving'); await page.waitForSelector('#start', { state: 'hidden' }); await ready(page); same(await said(page), ''); if (name) { await choose(page, name); await warned(); } }
+        await page.close();
+      }
+    },
+    'a browser that never answers is treated as one that keeps nothing': async ({ context, visit }) => {
+      await context.addInitScript(() => { IDBFactory.prototype.open = () => ({}); localStorage['pen-holder-maker'] ||= '{"width":150}'; });
+      const page = await visit(); await preset(page, 'pens'); await answer(page, 'Open without saving'); await isNamed(page, 'Pen holder'); await ready(page); await choose(page, 'koi'); await page.waitForFunction(() => /storage does not answer, so the pictures/.test(document.querySelector('#told').textContent));
+      await leave(page, 'plain'); match(await question(page), /does not answer, so they are lost/); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box');
+      await tab(page, 'load'); same([await page.isVisible('#noDesigns'), await page.isVisible('#panel-load .unkept'), await page.textContent('#sum-load')], [false, true, 'Not available now']); // not that nothing is saved
+    },
+    'a bad file leaves everything as it was, and is never followed or run': async ({ visit }) => {
+      const page = await visit(); await preset(page, 'plain'); await ready(page); await tab(page, 'load');
+      const open = d => page.setInputFiles('#openDesign', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(typeof d === 'string' ? d : JSON.stringify(d)) }), told = text => page.waitForFunction(text => document.querySelector('#loadNote').textContent.includes(text), text);
+      await open('{"version":'); await told('not a design'); await open({ version: 99, set: { width: 90 } }); await told('newer version'); same(await page.inputValue('#designName'), 'Plain box');
+      const bad = '<img src=x onerror=window.hurt=1>', plate = { front: 'plate', back: 'plate', left: bad, right: 'plain' };
+      await open({ version: 2, name: bad, set: { width: 150, depth: bad, walls: plate, boxInk: 'x', lid: true, lidText: 'x', lidFont: bad }, inks: [{ id: 'x', name: bad, hex: '#ff0000' }], faces: { front: { picture: 'a', name: bad, label: bad, matches: { '#112233': 'x' }, order: ['x'] }, back: { picture: 'b', name: 'b' } }, pictures: { a: 'https://example.com/a.png', b: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } });
+      await ready(page); same(await page.inputValue('#designName'), bad); same(await page.inputValue('#width'), '150');
+      const said = await page.locator('#told p').allTextContents(); for (const words of [/front picture was left out/, /Depth, Style of the left wall/, /is not on this computer/, /not one of your filaments/]) ok(said.some(line => words.test(line)), `${words} in ${said.join(' / ')}`);
+      ok(!said.some(line => /back picture/.test(line)), 'the good picture stays'); await save(page); await tab(page, 'load'); await row(page, bad).waitFor();
+      same(await page.evaluate(() => [window.hurt, document.querySelectorAll('#editor img').length]), [undefined, 0]);
+      // One that is another size than it says it is, once the browser has looked.
+      await page.evaluate(() => Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { get: () => 20000 })); await openRow(page, bad); await page.waitForFunction(() => /back picture was left out because it is damaged/.test(document.querySelector('#told').textContent));
+    },
+  };
+}

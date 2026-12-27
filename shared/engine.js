@@ -635,7 +635,15 @@ function makeEngine() {
 
     const share = new Array(k).fill(0), rim = new Array(k).fill(0);
     labels.forEach((l, i) => { share[l] += 1 / labels.length; const x = i % W; if (!x || x === W - 1 || i < W || i >= W * (H - 1)) rim[l]++; });
-    const fixed = centres.map((_, i) => o.filaments.findIndex(f => f.id === o.overrides[i]));
+    // Filaments chosen by hand, each for a colour of the picture. The colours can shift
+    // a little when the filaments, the size or the crop change, so each goes to the
+    // nearest one, if that is still the same to the eye and none is nearer to it.
+    const fixed = centres.map(() => -1), chosen = [], shifted = [], unmatched = [];
+    const near = Object.entries(o.overrides).map(([hex, id]) => {
+      const far = centres.map(c => gap2(c, hexLab(hex))), least = Math.min(...far);
+      return { hex, least, at: far.indexOf(least), f: o.filaments.findIndex(k => k.id === id) };
+    });
+    for (const { hex, least, at, f } of near.sort((a, b) => a.least - b.least)) if (least < 0.002 && f >= 0 && !chosen[at]) { fixed[at] = f; chosen[at] = hex; shifted[at] = least > 0.018 ** 2; } else unmatched.push(hex);
     const match = matchFilaments(centres, share, o.filaments, fixed);
 
     // One level per filament: the background first, then large areas to small.
@@ -643,8 +651,14 @@ function makeEngine() {
     match.forEach((f, i) => { const u = used.find(v => v.f === f); u.share += share[i]; u.rim += rim[i]; });
     const back = used.reduce((a, b) => b.rim > a.rim ? b : a);
     used.sort((a, b) => (b === back) - (a === back) || b.share - a.share);
-    const rank = u => { const i = o.order.indexOf(o.filaments[u.f].id); return i < 0 ? 1e6 : i; };
-    if (o.order.length) used.sort((a, b) => rank(a) - rank(b));
+    // An order chosen by hand. Filaments it does not name go on top. With `placeNew`, for an
+    // order that is kept when the filaments change, they have their automatic place. So does
+    // the background, at the bottom, if the filament that was to be there is not in use:
+    // high up, it would raise most of the plate.
+    const idOf = u => o.filaments[u.f].id, moved = o.placeNew && !used.some(u => idOf(u) === o.order[0]);
+    const rank = u => moved && u === back ? -1 : o.order.indexOf(idOf(u)), named = used.filter(u => rank(u) >= 0).sort((a, b) => rank(a) - rank(b));
+    if (o.placeNew) used.forEach((u, i) => { if (rank(u) >= 0) used[i] = named.shift(); });
+    else if (named.length) used.splice(0, used.length, ...named, ...used.filter(u => rank(u) < 0));
     const levelOf = match.map(f => used.findIndex(u => u.f === f));
 
     let levels = labels.map(l => levelOf[l]);
@@ -667,7 +681,7 @@ function makeEngine() {
       if (!mesh.open && !mesh.forced) break;
     }
     return {
-      colours: centres.map((c, i) => ({ hex: toHex(c), share: share[i], filament: o.filaments[match[i]].id })),
+      colours: centres.map((c, i) => ({ hex: toHex(c), share: share[i], filament: o.filaments[match[i]].id, chosen: chosen[i], shifted: !!shifted[i] })), unmatched,
       levels: used.map((u, i) => ({ filament: o.filaments[u.f].id, share: final[i], from: i ? tops[i - 1] : 0, to: tops[i] })),
       map, W: FW, H: FH, side, below, ...mesh,
     };
