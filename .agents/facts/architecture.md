@@ -61,6 +61,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
 | `scripts/check-gallery.mjs` | The check of the gallery on both pages, and of the faceplate that each picture gives, with Playwright | Be needed by `check.mjs` |
+| `scripts/check-making.mjs` | The check of what both pages do with what the engine made, with Playwright: the print order in the converter | Be needed by `check.mjs` |
 | `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright. The checks are in `scripts/saving/`, by subject, and `page.mjs` there uses the page as a person would | Be needed by `check.mjs` |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
@@ -222,7 +223,7 @@ Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 - A newer version is refused whole.
 - The size of a picture is read from the picture itself, without opening it, and checked. `shared/picturefile.js` then draws it only if the browser finds the same size.
 - Colour matches are kept by the colour of the picture, not by its place in the list, because the list depends on the filaments. The engine gives each to the nearest colour, with `chosen` to say which it was, and reports those with none in `unmatched`. It marks one with `shifted` if the two colours can be told apart, 0.018 or more, and the page says so.
-- A print order is a list of filaments, the lowest first. The maker keeps it when the filaments change, so it asks the engine for `placeNew`: a filament that the order does not name gets its automatic place, and so does the background if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The converter clears its order when the filaments change, and does not ask for it.
+- A print order is a list of filaments, the lowest first. It can be older than the filaments in use, as one is matched with another colour or the crop changes. So the engine gives a filament that the order does not name its automatic place, and the background too if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The maker keeps the order when a filament is ticked or unticked, and the converter clears it.
 - A filament is the same if its name and colour are. Its id counts only with one of those, as every printer's list starts with the same ids.
 
 ## Opening an SVG

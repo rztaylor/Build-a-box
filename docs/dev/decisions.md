@@ -193,8 +193,8 @@ A saved design still has its own copies, so that deleting one can harm no other.
 
 ## 2026-12-26: A print order that is kept leaves the background at the bottom
 
-The maker keeps a print order when the filaments change. A filament that it does not name used to go on top, so a new background was printed last and took much more filament. With `placeNew`, the maker asks the engine for its automatic place instead.
-The converter does not ask for it, so it still has the old behaviour when a colour is matched with another filament after the order was set. That is BAB-26.
+The maker keeps a print order when the filaments change. A filament that it does not name used to go on top, so a new background was printed last and took much more filament. It now gets its automatic place instead. The converter follows the same rule, as a colour can be matched with another filament after the order was set there too.
+If the filament at the bottom of the order is no longer in use, the background goes there, even if the order names it higher up.
 
 ## 2026-12-26: What was chosen by hand for a picture lasts until it no longer fits
 

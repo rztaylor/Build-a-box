@@ -36,7 +36,7 @@ function pageMaking({
     for (const s of pictured()) {
       const f = faces[s], { width, height } = opening(s), { reach } = s === 'lid' ? {} : measures(box, s);
       const options = {
-        ...conversionOf(state.set, f), filaments: state.set.inks.filter(k => k.on).map(({ id, hex }) => ({ id, hex })), keepDrawn: true, placeNew: true, width, height,
+        ...conversionOf(state.set, f), filaments: state.set.inks.filter(k => k.on).map(({ id, hex }) => ({ id, hex })), keepDrawn: true, width, height,
         ...s === 'lid' ? { thickness: box.lid, step: box.lidPicture.step, levelsOnly: true } : { thickness: box.plate, step: box.step, side: reach, below: reach + box.gap },
       };
       const shown = isText(f) ? ['text', f.plateText, f.plateFont, f.plateTextBold, f.plateTextSize] : [f.id, f.fit, f.zoom, f.panX, f.panY, f.behind];

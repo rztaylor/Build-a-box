@@ -46,6 +46,10 @@ No version has been released yet, so everything is listed under Unreleased.
 - A picture that cannot be opened is refused with what is wrong with it, and what was there stays. An SVG with nothing to see in it, or a very large one, no longer gives a blank plate.
 - For contributors: the box geometry, the rules, the box maker's page and the mesh engine are split into short files with one job each. The pages and the parts they make are the same as before.
 
+### Fixed
+
+- In the image converter, matching a colour with a filament that was not in use no longer puts that filament on top of a print order you set. It goes where it would without one, so a new background is printed first and the rest keep their order.
+
 ### Removed
 
 - The faceplate gallery page and the script that rendered its previews. Its designs remain as sample pictures for the box maker.

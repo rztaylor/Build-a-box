@@ -69,10 +69,18 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    It opens every picture, and makes a faceplate of each for a wall at its lowest, a usual one and the largest, and puts each on the largest lid. All must be closed solids. It is not part of `check.mjs` because Node cannot draw an SVG. It also checks which shape is offered first, that a picture goes to the right wall, or to the lid, and leaves the others alone, colours matched by hand in saved designs, faceplates that show text, the keyboard, names for a screen reader, narrow and low pages, and that nothing is loaded before the gallery is opened. The four checks of the solids use most of the processor, so start them last, and the one of the largest lid after all others. By itself that takes most of a minute.
 
+7. After a change to the print order, run the check of that. It is run in the same way and takes less than a minute:
+
+   ```bash
+   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-making.mjs chromium
+   ```
+
+   It matches the background of the converter with another filament after the print order was set by hand.
+
 ## Browsers
 
 - Each ticket is checked in Chromium.
-- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs`, `scripts/check-pictures.mjs` and `scripts/check-gallery.mjs` with `firefox webkit`.
+- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs`, `scripts/check-pictures.mjs`, `scripts/check-gallery.mjs` and `scripts/check-making.mjs` with `firefox webkit`.
 
 ## Boundaries
 

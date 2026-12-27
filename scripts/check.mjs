@@ -68,7 +68,7 @@ if (isMainThread) {
 function withPicture(b) {
   if (!b.lidPicture) return b;
   const { width, height } = boxParts.pictureRoom(b), inks = FIVE.slice(0, b.colours);
-  return { ...b, picture: engine.convert({ ...picture(width, height, inks), imageKey: `lid ${width} ${height} ${b.colours}`, options: { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6, filaments: FIVE, keepDrawn: true, placeNew: true, width, height, thickness: b.lid, step: b.lidPicture.step, levelsOnly: true } }) };
+  return { ...b, picture: engine.convert({ ...picture(width, height, inks), imageKey: `lid ${width} ${height} ${b.colours}`, options: { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6, filaments: FIVE, keepDrawn: true, width, height, thickness: b.lid, step: b.lidPicture.step, levelsOnly: true } }) };
 }
 // What is wrong with a part, if anything. A solid cannot be empty, inside out or
 // bigger than the space it fits in.
@@ -107,7 +107,7 @@ const plates = new Map(); // walls of the same size have the same faceplate, so 
 function faceplate(b, side) { // as the page asks for it
   const z = boxParts.sizes(b, side), { pictureWidth: width, pictureHeight: height, reach } = z;
   const options = {
-    ...b.words ? textOptions(b.words) : { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6 }, filaments: INKS, keepDrawn: true, placeNew: true,
+    ...b.words ? textOptions(b.words) : { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6 }, filaments: INKS, keepDrawn: true,
     width, height, thickness: b.plate, step: b.step, side: reach, below: reach + b.gap,
   }, key = JSON.stringify([options, b.words]);
   if (!plates.has(key)) plates.set(key, engine.convert({ ...b.words ? wording(width, height, b.words.size) : picture(width, height), imageKey: key, options }));
