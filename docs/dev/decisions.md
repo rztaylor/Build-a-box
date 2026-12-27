@@ -2,6 +2,22 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A lifting floor belongs to a section, and its tabs stand where a finger reaches them
+
+A lifting floor is given as a hole in the floor is: by picking its section in the plan, and kept by the id of that section. The whole box is the one section of a box that is not divided.
+
+- It has no settings of its own. Where its tabs stand and how thick they are follows from the section, and the page says how they are held and what room is left.
+- **It has not been printed yet.** Change these numbers in `maker/box.js` after a test print:
+  - 0.2 mm more than the gap setting on each side (`EASE`). The gap setting is for short joins. This plate runs along four walls, and its first layer and the foot of the walls both print a little wide. It is small because beads could fall through anything larger, and it is added to the setting so that one number still governs every fit.
+  - 15 mm of room for a finger behind a tab, the least width of a tab and of a cutout that counts, and 10 mm of tab to hold (`TAB`).
+  - Tabs 2 mm thick and 1 mm more for each 40 mm above 40 mm, with a foot of 2 mm. They print upright, so they are weakest between two layers at the foot.
+- The tabs have no holes or hooks to hold them by. A hole through one would be a sideways hole.
+- They stand on the sides further apart, which leaves the most room between them and lifts evenly. They move to the other two only if both of those are open and neither of these is, or if there is no room otherwise. So one new cutout does not turn a lifting floor round that fits as it is.
+- A tab may use an opening to the next section, but not if that has a lifting floor too. Both tabs would stand behind the same opening, and no finger would fit between them. The next section must also be wide enough for a finger.
+- Dividers must stand 3 mm above the plate. With lower ones it would not stay in its section.
+- Extra slots for removable dividers are left out of a section with a lifting floor. A divider in one would stand on the plate and keep it down.
+- The fit test has a small box with a small lifting floor, with cutouts to hold it by. It shows the gap, and takes about 6 g.
+
 ## 2026-12-27: A removable divider is a flat plate in two slots, and one of any two that meet stays fixed
 
 A divider is made removable as a finger cutout is given: by picking it in the plan, and kept by the id of its edge.

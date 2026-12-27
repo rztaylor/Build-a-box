@@ -93,6 +93,24 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
       const [plate] = dividers(turned), foot = plate.size[1] - 9, sides = inPlace([plate], 'together').map(mesh => { const at = []; for (let i = 0; i < mesh.positions.length; i += 3) if (Math.abs(mesh.positions[i + 1] - foot) < 1e-3) at.push(-(mesh.shift[2] - mesh.spin[1] * mesh.positions[i])); return (Math.min(...at) + Math.max(...at)) / 2; });
       ok(near(sides, [21.25, 58.75]), `the cutouts are at ${sides}`);
     },
+    'lifting floors are parts of their own, each copy lying in its section': () => {
+      const lift = (at, more) => partsOf({ layout: { columns: [100, null], rows: [64, null], merged: [[1, 0, 1, 2]] }, width: 174, depth: 108, height: 40, lifts: { at: at.split(' ') }, ...more }), lifting = list => list.filter(p => p.key.startsWith('lift'));
+      const said = list => lifting(list).map(p => [p.key, p.name, p.file, p.note]), open = { cutouts: { at: ['left0', 'back1'], width: 25, depth: 20 } }, both = lift('s0,0 s1,0'), turned = lift('s0,0 s1,0', { cutouts: { at: ['y0,0', 'front1'], width: 25, depth: 20 } });
+      same(keys(lift('s0,0')), ['box', 'lift-s0,0', 'fitTest']); same(said(lift('s0,0')), [['lift-s0,0', 'Lifting floor', 'box-lifting-floor', '']]); same(said(both), [['lift-s0,0', 'Lifting floor', 'box-lifting-floor', 'Print 2']]);
+      same(said(lift('s0,0 s1,0', { cutouts: { ...open.cutouts, at: ['left0'] } })).map(s => s.slice(1)), [['Lifting floor 1', 'box-lifting-floor-1', ''], ['Lifting floor 2', 'box-lifting-floor-2', '']]); ok(viewsOf(both).includes('apart'));
+      const seen = new Set();
+      for (const list of [both, turned, lift('s0,0 s1,0', open)]) for (const part of lifting(list)) {
+        const { positions: p, places } = part.mesh, [L, W] = part.size; ok(part.sections.join() === 'inside');
+        inPlace([part], 'together').forEach(({ spin: [c, s], shift }, k) => {
+          const { at: [X, Y, Z], along, turned } = places[k]; seen.add(along + !!turned);
+          for (let i = 0; i < p.length; i += 3) { // where the corner is in the box, and where the viewer draws it
+            const [u, v] = turned ? [L - p[i], W - p[i + 1]] : [p[i], p[i + 1]], [x, y] = along === 'x' ? [X + u, Y + v] : [X + W - v, Y + u];
+            ok(Math.abs(c * p[i] - s * p[i + 1] + shift[0] - x) < 1e-3 && Math.abs(-c * p[i + 1] - s * p[i] + shift[2] + y) < 1e-3 && Math.abs(shift[1] - Z) < 1e-3, `${part.key}, ${along} ${turned}`);
+          }
+        });
+      }
+      ok(seen.has('xfalse') && seen.has('yfalse') && seen.size > 2, [...seen].join());
+    },
     'the lid closes the top of the box, flush with its front': () => {
       const rim = 1.8, click = 0.4; // it slides between two rims, and its springs click into them
       for (const [list, front] of [[joined, 4.3], [partsOf({ lid: 3 }), 0]]) {

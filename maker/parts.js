@@ -84,9 +84,13 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
     const back = turned ? length : 0; // it begins at its other end
     return { ...along === 'x' ? { spin: [turned ? -1 : 1, 0], shift: [x + back, z, turned ? -y : -y - thick] } : { spin: [0, turned ? -1 : 1], shift: [turned ? x + thick : x, z, -y - back] }, lift: high };
   };
-  loose.forEach((key, i) => {
-    const mesh = meshes[key], size = printedSize(mesh.positions), many = loose.length > 1;
-    add(key, `Removable divider${many ? ` ${i + 1}` : ''}`, `box-divider${many ? `-${i + 1}` : ''}`, mesh, { sections: ['inside'], at: mesh.places.map(place => standing(place, size)) });
+  const lifting = Object.keys(meshes).filter(key => key.startsWith('lift-')), lyingIn = ({ at: [x, y, z], along, turned }, [length, width]) => { // flat, as it prints, or turned round to the left
+    const [spin, across, back] = along === 'x' ? turned ? [[-1, 0], length, width] : [[1, 0], 0, 0] : turned ? [[0, -1], 0, length] : [[0, 1], width, 0]; // and how far its first corner then is from the lowest
+    return { upright: true, spin, shift: [x + across, z, -y - back], lift: high * 1.35 };
+  };
+  for (const [keys, name, file, placed] of [[loose, 'Removable divider', 'box-divider', standing], [lifting, 'Lifting floor', 'box-lifting-floor', lyingIn]]) keys.forEach((key, i) => {
+    const mesh = meshes[key], size = printedSize(mesh.positions), many = keys.length > 1;
+    add(key, `${name}${many ? ` ${i + 1}` : ''}`, `${file}${many ? `-${i + 1}` : ''}`, mesh, { sections: ['inside'], at: mesh.places.map(place => placed(place, size)) });
   });
   if (meshes.lid) {
     const [x, y, z] = meshes.lid.at;

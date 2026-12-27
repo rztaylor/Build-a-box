@@ -15,8 +15,8 @@
 //
 // Settings with controls of their own kind are in OTHER: the style of each wall, the
 // sizes and merged sections of the inside, which edges have a cutout or are removable and
-// which sections have a hole in the floor, as sections.js describes them, and the list of
-// filaments.
+// which sections have a hole in the floor or a lifting floor, as sections.js describes them,
+// and the list of filaments.
 const MOST_SIZE = 400; // how wide, deep or high a box can be, in mm
 const MOST_LINES = 20, LEAST_LINE = 12; // columns or rows of sections, and how wide or deep one must be, in mm
 const SETTINGS = (() => {
@@ -92,7 +92,7 @@ const SETTINGS = (() => {
 })();
 const OTHER = {
   walls: { front: 'plate', back: 'ribs', left: 'ribs', right: 'ribs' },
-  columnWidths: [], rowDepths: [], mergedSections: [], cutouts: [], floorHoles: [], looseDividers: [],
+  columnWidths: [], rowDepths: [], mergedSections: [], cutouts: [], floorHoles: [], looseDividers: [], liftingFloors: [],
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
@@ -111,6 +111,7 @@ const RULES = (() => {
     floorHoles: set => set.floorHoles.length > 0,
     looseDividers: loose,
     spareSlots: set => loose(set) && set.spareSlots,
+    liftingFloors: set => set.liftingFloors.length > 0,
     lid: set => set.lid,
     lidText: set => set.lid && set.lidText.trim() !== '',
     frontPlate: set => set.walls.front === 'plate',
@@ -125,7 +126,7 @@ const RULES = (() => {
     platePicture: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'picture',
     plateText: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text',
     plateWords: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text' && face.plateText.trim() !== '',
-    joins: set => plates(set) > 0 || set.lid || inUse(set), // or there would be no fit test either
+    joins: set => plates(set) > 0 || set.lid || inUse(set) || set.liftingFloors.some(id => sectionThere(layoutFrom(set), id)), // or there would be no fit test either
   };
 })();
 // ---------- the box ----------
@@ -182,6 +183,7 @@ function boxFrom(set) {
     cutouts: set.cutouts.length ? { at: set.cutouts, width: set.cutoutWidth, depth: set.cutoutDepth } : null,
     holes: set.floorHoles.length ? { at: set.floorHoles, width: set.floorHoleWidth } : null,
     loose: RULES.looseDividers(set) ? { at: set.looseDividers, every: set.spareSlots && !(Math.max(size.width, size.depth) > MOST_SIZE) ? set.slotSpacing : null } : null, // extra slots for a size typed by mistake could be without end
+    lifts: set.liftingFloors.length ? { at: set.liftingFloors } : null,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }
