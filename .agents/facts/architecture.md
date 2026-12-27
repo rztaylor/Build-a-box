@@ -13,7 +13,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, `remeasured`, which measures the same box another way, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
-| `maker/sections.js` | What setting a size, merging, splitting and another number of columns or rows do to the three lists that say how an inside is divided, the lists of edges that have something, checking all of these lists when they come from a file, and what a column, row or edge is called | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
+| `maker/sections.js` | What setting a size, merging, splitting and another number of columns or rows do to the three lists that say how an inside is divided, the lists of edges and sections that have something, checking all of these lists when they come from a file, and what a column, row, edge or section is called | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
 | `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
 | `maker/letters.js` | `makeLetters`: which fonts this computer has, and drawing and measuring text with them, for the lid and for faceplates | Know where the text goes, or whether it fits |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
@@ -39,6 +39,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-cutouts.mjs` | The check of the shape of finger cutouts, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-holes.mjs` | The check of the holes in the floor, run by `check.mjs`. `wrongHoles`: what is wrong with the holes of one box, from its mesh | Load the maker's files itself |
 | `scripts/check-layout.mjs` | The check of how an inside is divided, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-sizes.mjs` | The check of the three ways to measure a box, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
@@ -93,7 +94,15 @@ Each source file opens with a comment that states its purpose. That comment is i
 - Each step of the curve is a level on every rib. On a wall with very many thin ribs that makes a large file: ribs of 0.4 mm every 0.8 mm on a box of 400 mm come to 4.9 million triangles.
 - A pattern gets its height from how far it is from the cutout, as it does from the edges of the wall. In `addRelief`, `tall` leaves the squares of the grid out that a cutout takes, and the flat border is filled in round them.
 - At least 3 mm of wall stays on each side of a cutout and above the floor beside it, the higher one if there are two (`KEPT` in `maker/checks.js`).
-- For a box measured by section, a cutout that is too wide is never answered with a width or depth of the box, as neither can be entered. It names the columns or rows to make wider or deeper.
+- For a box measured by section, a cutout or hole that is too wide is never answered with a width or depth of the box, as neither can be entered. It names the columns or rows to make wider or deeper.
+
+## Holes in the floor
+
+- A round hole goes right through the floor in the middle of its section. The settings are `floorHoles`, a sorted list of the ids of the sections that have one, and `floorHoleWidth`.
+- `holesOf(b)` in `maker/box.js` says where they are, as `[x, y, radius]` each, and `holeIn(b, section)` the same for one section, or null. Use them for anything else that goes through the floor, cuts into it or lies on it.
+- A raised section has none, as its floor is solid all the way down. `isRaised` says which are. A hole there is refused, as the box would otherwise change without a word when the front row is raised. One for a section that is not there now is kept and left out.
+- `roundHoles` cuts a square out and moves its edge onto the circle, less than 0.02 mm from round at any size.
+- At least 3 mm of floor stays between a hole and the walls and dividers round it, the same `KEPT` as for cutouts. `roomFault` in `maker/checks.js` gives the ways out for both.
 
 ## Adding a printed part
 

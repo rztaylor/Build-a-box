@@ -200,8 +200,8 @@ function tests() {
       await from('text'); await page.fill('#plateText', 'Hi'); await ready(page); const words = await face();
       await page.evaluate(() => { const from = document.querySelector('#plateFrom'); from.value = 'picture'; from.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#levels [data-move]:not([disabled])')?.click(); });
       await ready(page); same(await face(), { ...words, plateFrom: 'picture' }); same(await levels(), order);
-      // For as long as another wall is at fault, nothing is made.
-      await page.click('[data-plate=right]'); await from('text'); await page.fill('#plateText', 'Far too long to go on it'); await page.waitForSelector('#why'); same(await shown(), [false, false, true]);
+      // For as long as another wall is at fault, nothing is made. Its text is chosen and typed in one go, or a slow computer would make the plate without any first.
+      await page.click('[data-plate=right]'); await page.evaluate(() => { for (const [id, value] of [['plateFrom', 'text'], ['plateText', 'Far too long to go on it']]) { const field = document.getElementById(id); field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); } }); await page.waitForSelector('#why'); same(await shown(), [false, false, true]);
       await page.click('[data-plate=front]'); same([await shown(), await levels()], [[true, true, false], order]); await from('text'); same(await shown(), [false, false, true]); await from('picture'); same(await shown(), [true, true, false]);
       await choose(page, 'koi'); same([await shown(), await page.isVisible('#matches'), (await face()).order], [[false, false, true], false, []]);
       await page.click('[data-plate=right]'); await page.fill('#plateText', 'Ok'); await ready(page); same([await shown(), (await levels()).length], [[true, true, false], 2]); await page.click('[data-plate=front]'); same([await shown(), await page.isVisible('#matches')], [[true, true, false], true]);
@@ -305,13 +305,36 @@ function tests() {
       const colour = (selector, what = 'backgroundColor') => page.locator(selector).evaluate((e, what) => getComputedStyle(e)[what], what);
       await pick('x1,1'); const blue = await colour('[data-id="x1,1"]>span'); await set(page, 'cutoutDepth', 300); await page.waitForSelector('#why'); const red = await colour('[data-id="x1,1"]>span'); ok(red !== blue); same(await colour('[data-id="x1,1"]>span', 'outlineColor'), blue); await pick('x1,1'); same(await colour('[data-id="x1,1"]>span'), red);
       await pick('s0,0'); same(await colour('[data-id="s0,0"]'), blue); await set(page, 'cutoutDepth', 20); await ready(page);
-      // One open space has nothing to do with its section, so that is let go of, and the keyboard still gets to the walls.
-      const only = async hint => { ok(await page.isHidden('.picked')); same(await page.locator('.plan [aria-pressed=true]').count(), 0); same(await page.locator('.plan [tabindex="0"]').evaluateAll(all => all.map(b => b.disabled)), [false]); match(await page.locator('.plan + p').textContent(), hint); };
-      await pick('s0,0'); await pick('s0,0'); await page.uncheck('#dividers'); await only(/Pick a wall to give it a finger cutout\.$/); await page.check('#dividers'); await only(/, or a wall or divider to give/);
-      await pick('s0,0'); await set(page, 'columns', 1); await set(page, 'rows', 1); await only(/Pick a wall to/); await page.focus('.plan [tabindex="0"]'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); ok(await page.isVisible('[data-have=cutouts]'));
+      // One open space stays picked and has no size of its own, and the keyboard gets to it and to the walls.
+      const only = async () => { same(await page.locator('.plan [aria-pressed=true]').evaluateAll(all => all.map(b => b.dataset.id)), ['s0,0']); same(await page.locator('.plan [tabindex="0"]').evaluateAll(all => all.map(b => b.dataset.id)), ['s0,0']); same(await page.locator('.picked > :not([hidden])').evaluateAll(all => all.map(e => e.dataset.have || e.localName)), ['h3', 'floorHoles']); };
+      await pick('s0,0'); await pick('s0,0'); await page.uncheck('#dividers'); await only(); await pick('s0,0'); match(await page.locator('.plan + p').textContent(), /Pick a section to give it a hole in the floor, or a wall to give it a finger cutout\.$/); await page.check('#dividers'); match(await page.locator('.plan + p').textContent(), /, or a wall or divider to give/);
+      await pick('s0,0'); await set(page, 'columns', 1); await set(page, 'rows', 1); await only(); await page.focus('.plan [tabindex="0"]'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); ok(await page.isVisible('[data-have=cutouts]'));
       // By section, one that is too wide leads to the sizes of the sections, as the box has no width to type in.
       await tab(page, 'lid'); await page.uncheck('#lid'); await tab(page, 'box'); await page.selectOption('#sizeBy', 'section'); await tab(page, 'inside'); ok(await page.isHidden('.picked [data-go]')); await cutout().check(); await set(page, 'cutoutWidth', 200);
       await page.waitForSelector('#why'); match(await page.locator('#why').textContent(), /make the section at least 206 mm wide under Box dimensions, or take this one off\.$/); await tab(page, 'box'); await page.locator('#sectionSizes input').first().fill('206'); await ready(page);
+    },
+    'holes in the floor come back, and taking one off again is no change': async ({ visit }) => {
+      let page = await visit(); const pick = id => page.click(`[data-id="${id}"]`), hole = () => page.locator('[data-have=floorHoles] input'), name = id => page.getAttribute(`[data-id="${id}"]`, 'aria-label'), kept = async () => (await last(page)).set.floorHoles, about = async () => page.locator('#' + await hole().getAttribute('aria-describedby')).textContent();
+      await preset(page, 'pens'); await ready(page); const without = await parts(page); await tab(page, 'inside'); ok(await page.isHidden('#floorHoleWidth'));
+      for (const id of ['s3,1', 's1,0']) { await pick(id); await hole().check(); } match(await name('s3,1'), /^Column 4, row 2, .* mm, with a hole in the floor$/); await set(page, 'floorHoleWidth', 20);
+      const files = await parts(page); same(Object.keys(files).filter(f => files[f] !== without[f]), ['box.stl']);
+      await save(page, 'Holed'); await saved(page, 'Holed'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), files); same(await kept(), ['s1,0', 's3,1']);
+      // By keyboard, and back as it was.
+      await tab(page, 'inside'); await pick('s1,0'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await hole().focus(); await page.keyboard.press('Space'); ok(await hole().isChecked()); same(await kept(), ['s1,0', 's3,0', 's3,1']); await page.keyboard.press('Space');
+      await leave(page, 'pens'); await isNamed(page, 'Pen holder'); same(await parts(page), without); // nothing to ask about
+      await openRow(page, 'Holed'); await isNamed(page, 'Holed'); same(await parts(page), files);
+      // One whose section is not there now is kept.
+      await tab(page, 'inside'); await set(page, 'columns', 1); await ready(page); match(await page.locator('#floorHoleNote').textContent(), /2 holes are left out/); await set(page, 'columns', 4); same(await parts(page), files);
+      // One that is too large is refused, and so is one in a raised section, which can only be taken off.
+      await set(page, 'floorHoleWidth', 40); await page.waitForSelector('#why'); match(await page.locator('#why').textContent(), /^2 holes leave less than 3 mm/); match(await name('s1,0'), /with a hole in the floor, needs a change$/); await set(page, 'floorHoleWidth', 20); await ready(page);
+      await set(page, 'raise', 10); await page.waitForSelector('#why'); match(await page.locator('#why').textContent(), /^The front row is raised/); await pick('s1,0'); same(await hole().getAttribute('aria-invalid'), 'true'); await hole().uncheck(); await ready(page); same(await kept(), ['s3,1']);
+      await hole().focus(); await page.keyboard.press('Space'); ok(!await hole().isChecked()); match(await about(), /raised/); match(await name('s1,0'), /cannot have a hole in the floor$/);
+      // The only section there is can have one too, also by keyboard.
+      await page.click('#dividers'); await page.focus('.plan [tabindex="0"]'); if (await page.locator('.plan [aria-pressed=true]').count()) await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await hole().check(); await ready(page); same(await kept(), ['s0,0', 's3,1']); match(await name('s0,0'), /^One open space, .* with a hole in the floor$/);
+      // One at fault is red also while its section is picked. By section, it leads to the sizes of the sections, as the box has no width to type in.
+      const disc = () => page.locator('[data-id="s0,0"]>i').evaluate(e => getComputedStyle(e).backgroundColor), blue = await disc(); await tab(page, 'box'); await page.selectOption('#sizeBy', 'section'); await tab(page, 'inside'); await set(page, 'floorHoleWidth', 100);
+      await page.waitForSelector('#why'); const text = await page.locator('#why').textContent(); match(text, /^The hole leaves less than 3 mm of floor on each side\. .*make the section at least 106 mm deep under Box dimensions, or take this one off\.$/); ok(!/give the box/.test(text)); ok(await disc() !== blue);
+      await page.click('.picked [data-go]'); await page.locator('#sectionSizes input').last().fill('106'); await ready(page);
     },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
@@ -470,7 +493,7 @@ function tests() {
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);

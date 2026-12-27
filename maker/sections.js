@@ -1,7 +1,7 @@
 // Changes to how an inside is divided: sizes for its columns and rows, and sections
-// merged into one. Also which of its edges have something, such as a cutout, and what an
-// edge is called. A layout is kept as three lists, which are all empty when every
-// section is equal:
+// merged into one. Also which of its edges or sections have something, such as a cutout or
+// a hole, and what each is called. A layout is kept as three lists, which are all empty
+// when every section is equal:
 //   widths, depths   for each column, from the left, and each row, from the front:
 //                    its size in mm, or null if it is automatic. Those that the list
 //                    does not reach are automatic
@@ -11,8 +11,8 @@
 // used, so that nothing is lost while the number of them is being typed. There is one
 // way to write each layout, so that the same one never counts as a change. It is the
 // inside of the box for now, but nothing here depends on that. No page code here. Where
-// each section comes to lie is worked out by layOut in box.js, whose sections `grown`
-// takes, and whose edges have the ids and are what `edgeName` takes.
+// each section comes to lie is worked out by layOut in box.js, whose sections and edges
+// have the ids, and are what `grown`, `sectionName` and `edgeName` take.
 //
 // In a box measured by section, every column and row has a size, and its outside follows
 // from them. The functions for that are under “sizes for all”.
@@ -53,6 +53,11 @@ const withId = (ids, id, on) => [...ids.filter(other => other !== id), ...on ? [
 function linesAlong({ sections }, { along, between }) {
   const beside = sections.filter(s => between.includes(s.id)), [from, count] = along === 'x' ? ['column', 'across'] : ['row', 'down'];
   return [Math.max(...beside.map(s => s[from])), Math.min(...beside.map(s => s[from] + s[count])) - 1];
+}
+// What a section is called: its columns and rows, or an open space if it is all there is.
+function sectionName({ columns, rows }, { column, row, across, down }) {
+  if (columns.length * rows.length === 1) return 'One open space';
+  return `${across > 1 ? `Columns ${column + 1} to ${column + across}` : `Column ${column + 1}`}, ${down > 1 ? `rows ${row + 1} to ${row + down}` : row ? rowName(row) : 'front row'}`;
 }
 // What an edge is called, to go after "the": its wall, or what a divider lies between,
 // and which part of that it is, if there is more than one.
@@ -112,7 +117,8 @@ function soundMerges(given) {
   }
   return { value: inOrder(good), lost: !Array.isArray(given) || good.length < list.length };
 }
-function soundEdges(given) {
-  const list = Array.isArray(given) ? given : [], good = new Set(list.slice(0, 4 * MOST_LINES ** 2).filter(id => typeof id === 'string' && /^(front|back|left|right|[xy]\d{1,2},)\d{1,2}$/.test(id) && id.match(/\d+/g).every(n => n < MOST_LINES && n === String(Number(n)))));
+const soundIds = form => given => {
+  const list = Array.isArray(given) ? given : [], good = new Set(list.slice(0, 4 * MOST_LINES ** 2).filter(id => typeof id === 'string' && form.test(id) && id.match(/\d+/g).every(n => n < MOST_LINES && n === String(Number(n)))));
   return { value: [...good].sort(), lost: !Array.isArray(given) || good.size < list.length };
-}
+};
+const soundEdges = soundIds(/^(front|back|left|right|[xy]\d{1,2},)\d{1,2}$/), soundSections = soundIds(/^s\d{1,2},\d{1,2}$/);

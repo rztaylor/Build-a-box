@@ -4,7 +4,7 @@
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
-export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, boxFrom, defaults }) {
+export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, boxFrom, defaults }) {
   const autos = n => Array(n).fill(null), near = (a, b) => ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), `${a} is not ${b}`);
   const SPACE = { left: 4, front: 4, width: 152, depth: 72, divider: 2 }, lay = (columns, rows, merged = [], space = SPACE) => layOut(space, { columns, rows, merged });
   const at = ({ x0, y0, x1, y1 }) => [x0, y0, x1, y1], ids = list => list.map(t => t.id).join(' '), one = (list, id) => list.find(t => t.id === id);
@@ -96,6 +96,11 @@ export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, wi
       const one = names(lay(autos(1), autos(3))); same([one['y0,0'], one['y0,1'], one.left2], ['divider between the front row and row 2', 'divider between rows 2 and 3', 'left wall at row 3']); same(names(lay(autos(3), autos(1)))['x1,0'], 'divider between columns 2 and 3');
       for (const l of [mixed, lay(autos(20), autos(20)), lay(autos(3), autos(3), PINWHEEL), lay([30, null, 200], [null, 5])]) same(new Set(Object.values(names(l))).size, l.edges.length);
     },
+    'a section is called by its columns and rows, unless it is the only one there can be': () => {
+      const names = l => l.sections.map(s => sectionName(l, s));
+      same(names(mixed), ['Columns 1 to 2, front row', 'Column 3, rows 1 to 2', 'Column 1, row 2', 'Column 2, row 2']);
+      same([names(lay([null], [null])), names(lay(autos(2), [null], [[0, 0, 2, 1]]))], [['One open space'], ['Columns 1 to 2, front row']]);
+    },
     'the ids of edges are kept in one order': () => {
       same(withId(withId([], 'x0,1', true), 'front0', true), withId(withId([], 'front0', true), 'x0,1', true)); same(withId(['front0', 'x0,1'], 'front0', false), ['x0,1']); same(withId(['front0'], 'front0', true), ['front0']);
     },
@@ -104,6 +109,11 @@ export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, wi
       const sound = (given, value, lost) => same(soundEdges(given), { value, lost }); sound([], [], false); sound(['y1,0', 'back3'], ['back3', 'y1,0'], false);
       for (const bad of ['front20', 'x0,20', 'x20,0', 's0,0', 'front', 'front-1', 'front00', 'x0', 'x0,0 ', '<b>', '', 3, null, ['front0'], {}, 'front0']) sound(['front0', bad], ['front0'], true);
       sound('front0', [], true); sound(null, [], true); sound(Array(1e5).fill('front0'), ['front0'], true);
+    },
+    'so are those of sections': () => {
+      const all = lay(autos(20), autos(20)).sections.map(s => s.id); same(soundSections(all), { value: all.sort(), lost: false }); same(soundSections([]), { value: [], lost: false });
+      for (const bad of ['s20,0', 's0,20', 's00,0', 's0', 'x0,0', 'front0', 's0,0,0', 's0,0 ', '', 3, null, ['s0,0'], {}, 's0,0']) same(soundSections(['s0,0', bad]), { value: ['s0,0'], lost: true });
+      same(soundSections('s0,0'), { value: [], lost: true });
     },
     'from a file, only what makes sense is kept': () => {
       const sizes = (given, value, lost) => same(soundSizes(given), { value, lost }), merges = (given, value, lost) => same(soundMerges(given), { value, lost });
