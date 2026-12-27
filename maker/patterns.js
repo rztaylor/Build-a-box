@@ -1,9 +1,9 @@
-// The gallery of raised patterns for the box's walls. The page draws its little
-// pictures from the same functions the box is built from, and also runs this
+// The gallery of raised patterns for the box's walls and its lid. The page draws its
+// little pictures from the same functions the box is built from, and also runs this
 // whole function inside its Web Worker.
 function makePatterns() {
   // Each gives the distance in mm from a point to the nearest raised part, or
-  // less than zero inside one. (0, 0) is the middle of the wall, `s` is the size
+  // less than zero inside one. (0, 0) is the middle of the wall or lid, `s` is the size
   // of one repeat and `w` the width of a line.
   const { abs, min, max, hypot, round, floor, sqrt, PI } = Math, ROOT3 = sqrt(3);
   const wrap = (x, p) => x - p * round(x / p); // distance to the nearest multiple

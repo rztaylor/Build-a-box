@@ -316,10 +316,10 @@ function listParts() {
   preview.use(PARTS);
 }
 function report() { // what the status line and the list of sections say about them
-  const { parts, box } = made, sides = plated(box.walls), gaps = PARTS.some(p => p.mesh.open);
+  const { parts, box } = made, sides = plated(box.walls), gaps = wordsForGaps(PARTS, box);
   const inside = (key, one) => { const those = PARTS.filter(p => p.key.startsWith(key)), many = those.reduce((n, p) => n + p.at.length, 0); return many ? `, ${grams(those.reduce((v, p) => v + p.mesh.volume * p.at.length, 0))} g for the ${one}${many > 1 ? 's' : ''}` : ''; };
   summaries();
-  say(gaps ? 'One of the parts has gaps in it. Try more smoothing.' : SIDES.some(s => faces[s].coming) ? ARRIVING : 'Ready to print', gaps);
+  say(gaps || (SIDES.some(s => faces[s].coming) ? ARRIVING : 'Ready to print'), !!gaps);
   $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}${inside('divider-', 'removable divider')}${inside('lift-', 'lifting floor')}${inside('tray-', 'tray')}.`;
 }
 
@@ -477,7 +477,7 @@ function notes() {
   $('opening').textContent = o.width > 0 && o.height > 0 ? `The picture is ${number(o.width)} × ${number(o.height)} mm inside the frame.` : '';
   $('pullNote').textContent = PULLING[set.lidPull];
   const text = lettering();
-  $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.` : '';
+  $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.${!b.lidPattern ? '' : b.text.depth < 0 ? ' It is sunk into a smooth panel, as deep as the pattern is high.' : ' It stands out as far as the pattern, which stops short of it.'}` : '';
   $('snapped').textContent = Number.isFinite(t + s) ? `Prints as ${number(t)} mm plus ${number(s)} mm per colour, so every filament change lands exactly between two layers. Use the same height for your first layer.` : '';
 }
 // Whether every number of the box and its trays is one it may be.
@@ -542,7 +542,7 @@ function summaries() {
   put('box', `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`);
   put('inside', n > 1 ? `${n} sections` : 'One open space');
   const trays = boxParts.traysIn(b), each = [...new Set(set.trays.map((_, i) => trayText(trays, i)))]; put('tray', !b.trays ? 'None' : trays.length === 1 ? each[0] : `${trays.length} trays${each.length > 1 ? '' : `, ${sectionsIn(trays[0])} each`}`);
-  put('lid', !set.lid ? 'None' : set.lidText.trim() ? `Sliding, “${set.lidText.trim().replace(/\s+/g, ' ')}”` : 'Sliding');
+  put('lid', !set.lid ? 'None' : ['Sliding', b.lidPattern && STYLES[set.lidPattern].toLowerCase(), b.text && `“${set.lidText.trim().replace(/\s+/g, ' ')}”`].filter(Boolean).join(', '));
   put('walls', [...new Set(SIDES.map(s => STYLES[set.walls[s]]))].join(', '));
   put('picture', plated().length === 4 ? 'All four walls' : plated().map((s, i) => i ? s : s[0].toUpperCase() + s.slice(1)).join(' and '));
   put('filaments', `${set.inks.filter(f => f.on).length} to choose from`);

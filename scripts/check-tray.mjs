@@ -95,7 +95,7 @@ export function checkTray({ make, traysIn, trayHeld, insideOf, boxOf }) {
       }
     },
     'the lid goes over it, with room to spare': () => {
-      for (const changes of [{}, { trayDepth: 60 }, { gap: 1 }, { stack: [{}, { trayDepth: 12 }, {}] }, { lidPull: 'scoop', lidThickness: 6 }]) {
+      for (const changes of [{}, { trayDepth: 60 }, { gap: 1 }, { stack: [{}, { trayDepth: 12 }, {}] }, { lidPull: 'scoop', lidThickness: 6 }, { lidDecor: 'pattern', lidPatternDepth: 2 }]) { // a pattern is on top of the lid
         const b = boxOf({ lid: true, ...changes }), all = make(b), [{ mesh, at }] = stackIn(all), [, high] = sizeOf(mesh.positions)[2], [low] = sizeOf(all.lid.positions)[2];
         ok(Math.abs(all.lid.at[2] + low - (at[2] + high) - BELOW) < TINY, `${all.lid.at[2] + low} over ${at[2] + high}`);
       }

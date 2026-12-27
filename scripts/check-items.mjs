@@ -58,7 +58,8 @@ export function checkItems({ ITEMS, itemSettings, itemNote, boxFrom, insideOf, s
     'a lid can be added, and it is said if it would not close over the item': () => {
       const least = { index: 76 + 1, pens: 190 + 1 };
       each((set, note, item) => {
-        same(faults({ ...set, lid: true }), [], note); const said = itemNote(item); same(!!said, item.id in least, item.id); if (!said) return;
+        for (const lidDecor of ['none', 'pattern']) same(faults({ ...set, lid: true, lidDecor }), [], note);
+        const said = itemNote(item); same(!!said, item.id in least, item.id); if (!said) return;
         ok(said.includes(`the usable height at least ${least[item.id]} mm`), said); const higher = { ...set, lid: true, height: least[item.id] }; same(faults(higher), [], `${note}, higher`); ok(sizes(boxFrom(higher)).sectionHeight >= item.size[2], note); // measured on the outside that height would not do, so the note says which it is
         match(said, /from the floor to the underside of the lid/);
       });

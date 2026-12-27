@@ -17,7 +17,8 @@
 // Settings with controls of their own kind are in OTHER: the style of each wall, the
 // sizes and merged sections of the inside, which edges have a cutout or are removable and
 // which sections have a hole in the floor or a lifting floor, as sections.js describes
-// them, the list of trays, the top one first, and the list of filaments.
+// them, the list of trays, the top one first, and the list of filaments. The patterns to
+// choose from are those of patterns.js.
 const MOST_SIZE = 400; // how wide, deep or high a box can be, in mm
 const MOST_LINES = 20, LEAST_LINE = 12; // columns or rows of sections, and how wide or deep one must be, in mm
 const MOST_TRAYS = 10;
@@ -63,12 +64,17 @@ const SETTINGS = (() => {
     number('lidThickness', 'Lid thickness (mm)', 3, 2, 8, 0.2, 'lidFine', on('lid')),
     choice('lidPull', 'Pull', 'ridge', 'lidLook', { ...on('lid'), options: [['ridge', 'Rounded ridge'], ['scoop', 'Thumb scoop'], ['notch', 'Front notch'], ['none', 'None']] }),
     choice('lidInk', 'Colour', '', 'lidLook', on('lid')), // no colour means the same as the box
-    text('lidText', 'Text on the lid', '', 'lidLook', { ...on('lid'), hint: 'Leave empty for a plain lid' }),
+    choice('lidDecor', 'Decoration', 'none', 'lidLook', { ...on('lid'), options: [['none', 'None'], ['pattern', 'Pattern']] }),
+    choice('lidPattern', 'Pattern', 'hexagons', 'lidLook', { ...on('lidPattern'), options: Object.entries(makePatterns().list).map(([id, [name]]) => [id, name]) }),
+    number('lidPatternSize', 'Size of one repeat (mm)', 12, 4, 80, 0.5, 'lidLook', on('lidPattern')),
+    number('lidPatternLine', 'Line width (mm)', 1.6, 0.8, 20, 0.1, 'lidLook', on('lidPatternLine')),
+    number('lidPatternDepth', 'How far it stands out (mm)', 0.6, 0.2, 2, 0.2, 'lidLook', on('lidPattern')), // always lower than the ridge
+    text('lidText', 'Text on the lid', '', 'lidLook', { ...on('lid'), hint: 'Leave empty for none' }),
     choice('lidFont', 'Font', 'sans-serif', 'lidLook', on('lidText')),
     toggle('lidTextBold', 'Bold', true, 'lidLook', on('lidText')),
     number('lidTextSize', 'Height of a capital letter (mm)', 10, 3, 200, 0.5, 'lidLook', on('lidText')),
     choice('lidTextStyle', 'Style', 'raised', 'lidLook', { ...on('lidText'), options: [['raised', 'Embossed'], ['inset', 'Inset']] }),
-    number('lidTextDepth', 'Letter depth (mm)', 0.6, 0.2, 5, 0.2, 'lidFine', on('lidText')),
+    number('lidTextDepth', 'Letter depth (mm)', 0.6, 0.2, 5, 0.2, 'lidFine', on('lidTextDepth')),
 
     number('patternSize', 'Size of one repeat (mm)', 12, 4, 80, 0.5, 'pattern', on('pattern')),
     number('patternLine', 'Line width (mm)', 1.6, 0.8, 20, 0.1, 'pattern', on('pattern')),
@@ -116,6 +122,7 @@ const OTHER = {
 // headings by these, with data-when.
 const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w), loose = set => set.dividers && set.looseDividers.length > 0;
+  const lidText = set => set.lid && set.lidText.trim() !== '', lidPattern = set => set.lid && set.lidDecor === 'pattern';
   const inUse = set => loose(set) && set.looseDividers.some(id => dividerThere(layoutFrom(set), id));
   return {
     recesses: set => set.recesses,
@@ -130,7 +137,10 @@ const RULES = (() => {
     liftingFloors: set => set.liftingFloors.length > 0,
     tray: set => set.tray,
     lid: set => set.lid,
-    lidText: set => set.lid && set.lidText.trim() !== '',
+    lidText,
+    lidPattern,
+    lidPatternLine: set => lidPattern(set) && set.lidPattern !== 'dots', // which have no lines
+    lidTextDepth: set => lidText(set) && !lidPattern(set), // or it is that of the pattern
     frontPlate: set => set.walls.front === 'plate',
     raised: set => set.dividers && set.raise > 0,
     ribs: set => walls(set, w => w === 'ribs') > 0,
@@ -239,6 +249,7 @@ function layoutFrom({ dividers, columns, rows, columnWidths, rowDepths, mergedSe
 // Everything about the box in one object, as makeBoxParts takes it. Its size is
 // always the outside of its walls, whichever way it is measured.
 function boxFrom(set) {
+  const patterned = RULES.lidPattern(set), raised = wholeLayers(set, patterned ? set.lidPatternDepth : set.lidTextDepth); // a pattern and its text have one height
   const typed = measured(set), size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((typed[k] + (set.sizeBy === 'outside' ? 0 : v)) * 1000) / 1000]));
   return { ...size, ease: EASE, trays: set.tray ? traysFrom(set, size) : null, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
@@ -248,7 +259,8 @@ function boxFrom(set) {
     holes: set.floorHoles.length ? { at: set.floorHoles, width: set.floorHoleWidth } : null,
     loose: RULES.looseDividers(set) ? { at: set.looseDividers, every: set.spareSlots && !(Math.max(size.width, size.depth) > MOST_SIZE || Math.min(set.wall, set.divider, set.gap) < 0) ? set.slotSpacing : null } : null, // extra slots for a size typed by mistake could be without end
     lifts: set.liftingFloors.length ? { at: set.liftingFloors } : null,
-    lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
+    lid: lidThickness(set), pull: set.lid ? set.lidPull : null, lidPattern: patterned ? { style: set.lidPattern, size: set.lidPatternSize, line: set.lidPatternLine, depth: raised } : null,
+    text: RULES.lidText(set) ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: raised * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }
 // ---------- measuring it another way ----------

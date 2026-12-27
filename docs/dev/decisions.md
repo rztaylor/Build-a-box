@@ -2,6 +2,17 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A pattern on the lid and its text have one height
+
+The lid prints flat, so a pattern on it has upright sides and a whole number of layers, and does not slope like one on a wall.
+Embossed text is as high as the pattern, in a clear space. With a height for each there would be another setting for little to see, and the higher of the two would take all the wear.
+Inset text is cut out of a smooth panel as high as the pattern, instead of being sunk into the lid. It then reads as clearly as on a plain lid, needs no thicker lid, and prints in the same layers.
+
+- The space round the text is a rectangle. If it followed the letters, bits of pattern would show between and inside them.
+- The settings are the lid's own. A lid is seen from closer by than a wall, and suits a finer or lower pattern. Swapping raised and flat, which walls have, was not asked for and is left out.
+- The pattern is chosen from a plain list, like the pull. The lid is in view while it is chosen, so small pictures would add little.
+- A pattern with no room for one whole repeat is refused, as on a wall, because less looks like stray marks.
+
 ## 2026-12-27: Recesses under the base are bridged, and 0.8 mm of base stays round them
 
 A part has one height at each point, so that it prints without supports. A recess in the underside breaks that: the first layer above it is printed over open air. A round one is held all the way round, so a printer can bridge it if it is not too wide. The converter already did this for its magnets.

@@ -466,8 +466,10 @@ function makeEngine() {
   // [x, y, radius] in the underside, for a magnet or a foot. `pin` picks corners to keep
   // on straight edges, `bend` moves finished corners to make slopes and dents, and
   // a relief replaces one flat outside wall with a patterned one. `art` is a finer
-  // map of ones and zeros, laid with its corner `at` a point on the largest face of
-  // level `on`; its ones are raised or sunk to level `off`.
+  // map, laid with its corner `at` a point on the largest face of level `on`. Where it is
+  // 0 that face stays, and any other number is raised or sunk to level `off`. Areas with
+  // different ones are faces of their own, with an edge between them but no wall.
+  // `bend` must give the same place for the same corner every time, as answers are kept.
   function buildMesh(up, W, H, { tops, place, square, pin, bend, reliefs = [], pockets = [], pocketDepth = 0, art }, tolerance) {
     const { points, arcs, loops } = trace(up, W, H, tolerance, square, pin);
     points.forEach((p, i) => { points[i] = place(p); });
