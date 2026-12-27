@@ -1,6 +1,6 @@
 // Changes to how an inside is divided: sizes for its columns and rows, and sections
-// merged into one. Also which of its edges or sections have something, such as a cutout or
-// a hole, and what each is called. A layout is kept as three lists, which are all empty
+// merged into one. Also which of its edges or sections have something, such as a cutout,
+// a hole or a lifting floor, and what each is called. A layout is kept as three lists, which are all empty
 // when every section is equal:
 //   widths, depths   for each column, from the left, and each row, from the front:
 //                    its size in mm, or null if it is automatic. Those that the list
@@ -56,6 +56,12 @@ function dividerThere({ columns, rows, merged }, id) {
   if (c + x >= columns.length || r + y >= rows.length) return false;
   const [one, other] = pair(c, r), before = last ? pair(c - y, r - x) : [];
   return one !== other && !(before[0] === one && before[1] === other);
+}
+// The same for a section: one that is not merged into another, whose id names its first
+// column and row.
+function sectionThere({ columns, rows, merged }, id) {
+  const [c, r] = id.slice(1).split(',').map(Number), one = merged.find(m => c >= m[0] && c < m[0] + m[2] && r >= m[1] && r < m[1] + m[3]);
+  return c < columns.length && r < rows.length && (!one || one[0] === c && one[1] === r);
 }
 // The columns or rows that an edge runs along: the first and the last that the sections on
 // both sides of it have.

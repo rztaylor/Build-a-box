@@ -15,8 +15,9 @@
 //            `list` that holds the ids of those with it, `of`, which is 'edges' for walls
 //            and dividers or 'sections', a `label`, and `offer`, what can be done to one
 //            that is picked. `now` gives what else is known: `barred`, why some cannot have
-//            it, by their ids, and `wide`, in mm, how much of an edge to leave open in the
-//            drawing, or how wide a round hole to draw in a section. If `inner` is true,
+//            it, by their ids, `about`, what there is to say about those that have it, and
+//            `wide`, in mm, how much of an edge to leave open in the drawing, or how wide a
+//            round hole to draw in a section. If `inner` is true,
 //            only dividers can have it, not walls. `words`, if given, are for one that has
 //            it and one that cannot, and `look` is a class for those with it in the drawing
 //   changed  called with the new lists, { widths, depths, merged }, as in sections.js,
@@ -111,11 +112,12 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   }
   // The size of a section with a hole is written inside the disc if it fits there, or else
   // below or beside it, whichever has more room. If that is still too little, it covers
-  // as little of the disc as it can, on the background of the section.
+  // as little of the disc as it can, on the background of the section. The padding of a
+  // section is for a frame drawn inside it, which the size keeps clear of.
   function writeSizes() {
     const GAP = 3;
     const moves = shown.filter(t => !t.along).map(t => {
-      const b = button(t.id), text = b.firstChild, [w, h, wide, high] = [b.clientWidth, b.clientHeight, text.offsetWidth, text.offsetHeight], disc = t.open * w, below = (h - disc) / 2 - high, beside = (w - disc) / 2 - wide;
+      const b = button(t.id), text = b.firstChild, edge = 2 * parseFloat(getComputedStyle(b).paddingTop), [w, h, wide, high] = [b.clientWidth - edge, b.clientHeight - edge, text.offsetWidth, text.offsetHeight], disc = t.open * b.clientWidth, below = (h - disc) / 2 - high, beside = (w - disc) / 2 - wide;
       if (!disc || Math.hypot(wide, high) < disc) return [text, '', ''];
       const to = below >= GAP || below >= beside ? [0, Math.min((disc + high) / 2 + GAP, (h - high) / 2)] : [Math.min((disc + wide) / 2 + GAP, (w - wide) / 2), 0];
       return [text, to.map(v => `${v}px`).join(' '), 'inherit'];
@@ -161,10 +163,10 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
     panel.hidden = !picked; merges.hidden = !picked || edge || !divided; fields.hidden = rest.hidden = !sizing || edge || !divided; elsewhere.hidden = sizing || edge; equal.hidden = !sizing || !(inside.sections.length < inside.columns.length * inside.rows.length || [...inside.columns, ...inside.rows].some(line => !line.auto));
     if (!picked) { filled = null; split.hidden = true; return; }
     for (const h of haves) {
-      const row = panel.querySelector(`[data-have="${h.list}"]`), field = row.querySelector('input'), why = row.querySelector('p'), on = has(h, picked.id), no = h.now().barred[picked.id], bad = atFault(h, picked.id);
+      const row = panel.querySelector(`[data-have="${h.list}"]`), field = row.querySelector('input'), why = row.querySelector('p'), on = has(h, picked.id), { barred, about } = h.now(), no = barred[picked.id], said = no || on && about?.[picked.id], bad = atFault(h, picked.id);
       row.hidden = !suits(h, edge ? 'edges' : 'sections', picked.id); if (row.hidden) continue;
-      field.checked = on; field.setAttribute('aria-disabled', !!no && !on); why.hidden = !no; why.textContent = no || ''; // one that is on can always be taken off
-      markField(field, bad); if (no) field.setAttribute('aria-describedby', bad ? `${why.id} why` : why.id);
+      field.checked = on; field.setAttribute('aria-disabled', !!no && !on); why.hidden = !said; why.textContent = said || ''; // one that is on can always be taken off
+      markField(field, bad); if (said) field.setAttribute('aria-describedby', bad ? `${why.id} why` : why.id);
       field.onclick = e => { if (field.getAttribute('aria-disabled') === 'true') e.preventDefault(); }; // which leaves it off
       field.oninput = () => change({ [h.list]: withId(lists[h.list], picked.id, field.checked) });
     }
