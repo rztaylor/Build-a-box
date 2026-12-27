@@ -11,6 +11,12 @@ A warning would interrupt someone who only wants to compare two boxes, and a win
 - It is not put among the saved designs, as two windows taking turns would add a copy each time. There is one record for each window, and it goes once that window has its place back.
 - It is deleted only by hand. Opening it does not remove it, as its own window may still be open.
 
+## 2026-12-27: A part with forced faces is refused like one with gaps
+
+When a face cannot be cut into triangles properly, the mesh builder forces the last ones, and a slicer may show or print a flaw there. Both pages used to look only for open edges, so such a part was offered as ready. Now neither page offers it, and says what may help. A warning beside the download would be passed over.
+
+It costs next to nothing. Of 278 photos made into plates in the converter, about half of them also at other sizes and with other settings, none had a forced face, and neither did any picture of the gallery. The user is told of gaps either way, as the difference does not change what to do.
+
 ## 2026-12-27: Big files are put together from pieces, without imports
 
 The box, the rules, the page and the engine had each grown into one function of 700 to 870 lines that did many jobs. Each is now a short file that puts together pieces from a folder, with one job for each piece.
@@ -202,8 +208,8 @@ A saved design still has its own copies, so that deleting one can harm no other.
 
 ## 2026-12-26: A print order that is kept leaves the background at the bottom
 
-The maker keeps a print order when the filaments change. A filament that it does not name used to go on top, so a new background was printed last and took much more filament. With `placeNew`, the maker asks the engine for its automatic place instead.
-The converter does not ask for it, so it still has the old behaviour when a colour is matched with another filament after the order was set. That is BAB-26.
+The maker keeps a print order when the filaments change. A filament that it does not name used to go on top, so a new background was printed last and took much more filament. It now gets its automatic place instead. The converter follows the same rule, as a colour can be matched with another filament after the order was set there too.
+If the filament at the bottom of the order is no longer in use, the background goes there, even if the order names it higher up.
 
 ## 2026-12-26: What was chosen by hand for a picture lasts until it no longer fits
 

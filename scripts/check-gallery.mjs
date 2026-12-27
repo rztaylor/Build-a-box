@@ -72,7 +72,7 @@ function tests() {
       const z = onLid ? { pictureWidth: room.width, pictureHeight: room.height, tongueWidth: box.width, tongueHeight: box.depth } : front, perMm = Math.min(10, 1800 / Math.max(z.pictureWidth, z.pictureHeight));
       const [W, H] = [z.pictureWidth, z.pictureHeight].map(v => Math.round(v * perMm)), files = makePictureFiles(), all = Object.values(GALLERY).flat(), faults = [];
       const options = {
-        ...conversionOf(set, { ...set, overrides: {}, order: [] }), filaments: set.inks.map(({ id, hex }) => ({ id, hex })), keepDrawn: true, placeNew: true,
+        ...conversionOf(set, { ...set, overrides: {}, order: [] }), filaments: set.inks.map(({ id, hex }) => ({ id, hex })), keepDrawn: true,
         width: z.pictureWidth, height: z.pictureHeight, ...onLid ? { thickness: box.lid, step: box.lidPicture.step, levelsOnly: true } : { thickness: box.plate, step: box.step, side: z.reach, below: z.reach + box.gap },
       };
       const worker = URL.createObjectURL(new Blob([`${engineText()}\n${makePatterns}\n${boxPartsText()}

@@ -64,14 +64,12 @@ function makeEngine() {
     match.forEach((f, i) => { const u = used.find(v => v.f === f); u.share += share[i]; u.rim += rim[i]; });
     const back = used.reduce((a, b) => b.rim > a.rim ? b : a);
     used.sort((a, b) => (b === back) - (a === back) || b.share - a.share);
-    // An order chosen by hand. Filaments it does not name go on top. With `placeNew`, for an
-    // order that is kept when the filaments change, they have their automatic place. So does
-    // the background, at the bottom, if the filament that was to be there is not in use:
-    // high up, it would raise most of the plate.
-    const idOf = u => o.filaments[u.f].id, moved = o.placeNew && !used.some(u => idOf(u) === o.order[0]);
+    // An order chosen by hand, which is kept when the filaments change. Those it does not name
+    // have their automatic place. So does the background, at the bottom, if the filament that
+    // was to be there is not in use: high up, it would raise most of the plate.
+    const idOf = u => o.filaments[u.f].id, moved = !used.some(u => idOf(u) === o.order[0]);
     const rank = u => moved && u === back ? -1 : o.order.indexOf(idOf(u)), named = used.filter(u => rank(u) >= 0).sort((a, b) => rank(a) - rank(b));
-    if (o.placeNew) used.forEach((u, i) => { if (rank(u) >= 0) used[i] = named.shift(); });
-    else if (named.length) used.splice(0, used.length, ...named, ...used.filter(u => rank(u) < 0));
+    used.forEach((u, i) => { if (rank(u) >= 0) used[i] = named.shift(); });
     const levelOf = match.map(f => used.findIndex(u => u.f === f));
 
     let levels = labels.map(l => levelOf[l]);
@@ -108,3 +106,6 @@ function makeEngine() {
 // stick-on foot. It is a little bigger, so that what it is for goes in, and sits no higher
 // than the face round it. It is for the pages, not the worker, so that both make it alike.
 const pocketFor = (width, thickness) => ({ radius: (width + 0.3) / 2, depth: thickness + 0.1 });
+// Whether a mesh is a closed solid with no face filled by force, so that it may be downloaded.
+// It is for the pages too, so that neither offers a part that the other would refuse.
+const isSound = ({ open, forced }) => open === 0 && forced === 0;

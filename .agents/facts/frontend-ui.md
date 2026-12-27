@@ -19,6 +19,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 ## The list of parts
 
 - The list is under the preview and the same in every section. It has "Everything together", "Taken apart" when there is something to take apart, and each part with its printed size, weight and download. It is the only place to download a part.
+- A part with gaps in it cannot be downloaded. The status line names every such part and what may help, and the summary of Print and download counts the others, as in “Ready, 3 of 4 parts”. Those can still be downloaded. The converter says the same of its plate.
 - Up to 900 pixels wide it is a pop-up over the settings, opened by the Parts button, so that it moves nothing and leaves the preview in view. Opening a section closes it.
 - A part on its own lies as it prints. The Front button then reads Above.
 - The chosen part stays chosen while settings change. If it no longer exists, everything is shown together.
@@ -32,7 +33,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 - With a pattern there is one height, of the pattern and the text, so Letter depth is out of sight. The note about the text says so.
 - A pattern must have room for one whole repeat behind the pull or beside it, though 24 mm is enough of any. The text is not counted: how much of the pattern it leaves is a matter of taste. In a box measured by section, the reason asks for deeper rows, never for a deeper box.
 - Dots have no lines, so they have no line width.
-- A lid with gaps in it cannot be downloaded. The status line names it and suggests a slightly different size for its pattern, as half a millimetre more or less cured the lid it was tried on. For a picture it suggests more smoothing or another crop. The other parts can still be downloaded.
+- For a lid with gaps in it, the status line suggests a slightly different size for its pattern, as half a millimetre more or less cured the lid it was tried on. For a picture it suggests more smoothing or another crop.
 - With a picture, the settings of the text and the lid's own Colour are out of sight and kept. The page says which of the two is built, and which text is kept.
 - The picture is chosen, cropped, matched and ordered in the section for faceplates, where the lid is one more choice beside the walls. The section is called Faceplates, Faceplates and lid, or Lid picture, by what is in it. The settings there that are for the whole box, such as Height per colour, hold for the lid too. Base layer does not, so it is out of sight while the lid is edited. If it is wrong then, the reason goes beside the choice of wall.
 - A picture that is pasted or dropped while the section Lid is open goes to the lid, once it has a picture. In Outer walls it goes to a faceplate and never to the lid. If no wall has a faceplate, the page says to make one first.

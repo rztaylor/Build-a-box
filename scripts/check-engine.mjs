@@ -7,7 +7,7 @@ import { picture, wording, INKS, textOptions } from './check-samples.mjs';
 // the filaments and if it has shifted a little, and a colour that is gone is reported.
 // So does an order chosen by hand, but a background it does not know goes to the bottom.
 export function checkMatches() {
-  const convert = (overrides, filaments = INKS, order = [], placeNew = true) => engine.convert({ ...picture(40, 30), imageKey: 'matches', options: { colours: 0, filaments, overrides, order, keepDrawn: true, placeNew, smoothing: 0.3, minimum: 0.8, speck: 0.6, width: 40, height: 30, thickness: 2, step: 1 } });
+  const convert = (overrides, filaments = INKS, order = []) => engine.convert({ ...picture(40, 30), imageKey: 'matches', options: { colours: 0, filaments, overrides, order, keepDrawn: true, smoothing: 0.3, minimum: 0.8, speck: 0.6, width: 40, height: 30, thickness: 2, step: 1 } });
   const inkFor = (out, hex) => out.colours.find(c => c.hex === hex)?.filament, faults = [], [, blue, green] = INKS;
   for (const [what, hex, filaments] of [['the same list', blue.hex], ['a list in another order', blue.hex, [...INKS].reverse()], ['a shade that has shifted', '#2157a7']]) {
     const out = convert({ [hex]: green.id }, filaments);
@@ -20,12 +20,13 @@ export function checkMatches() {
     const { colours, unmatched } = convert({ [hex]: green.id });
     if (unmatched.length || colours.find(c => c.chosen === hex)?.shifted !== far) faults.push(`a filament chosen for ${hex} is used for ${blue.hex}, and it is not said whether that looks the same`);
   }
-  const levels = (order, filaments) => convert({}, filaments, order).levels.map(l => l.filament).join(), auto = levels([]).split(','), [ground, a, b, c] = auto;
-  if (convert({}, INKS, [c, b, a], false).levels.at(-1).filament !== ground) faults.push('a filament that the order does not name is not on top, as the converter has it');
+  const levels = (order, filaments, overrides = {}) => convert(overrides, filaments, order).levels.map(l => l.filament).join(), auto = levels([]).split(','), [ground, a, b, c] = auto;
+  const more = [...INKS, { id: 'new', hex: '#ff00ff' }], groundHex = INKS.find(k => k.id === ground).hex; // to match the background with
   const rest = INKS.filter(k => k.id !== ground), [next] = levels([], rest).split(','), others = rest.map(k => k.id).filter(id => id !== next);
   for (const [what, got, wanted] of [
     ['naming every filament', levels([c, ground, b, a]), [c, ground, b, a]], ['naming more than are used', levels([c, ground, 'x', b, a]), [c, ground, b, a]],
     ['that leaves one out', levels([ground, c, b]), [ground, a, c, b]], ['that leaves the background out', levels([c, b, a]), [ground, c, b, a]],
+    ['set before the background is matched with a filament that was not in use', levels([ground, b, a, c], more, { [groundHex]: 'new' }), ['new', b, a, c]],
     ['whose background is not ticked', levels([ground, ...others, next], rest).split(',')[0], [next]],
   ]) {
     if (got !== wanted.join()) faults.push(`an order ${what} gives ${got} and not ${wanted}`);
@@ -38,7 +39,7 @@ export function checkMatches() {
 // whatever they are and however little text there is. Not a full stop of it goes.
 export function checkWording() {
   const faults = [], [white, blue, , black] = INKS, twin = { id: 'twin', hex: '#f3f2ed' };
-  const convert = (size, changes, [width, height] = [50, 20]) => engine.convert({ ...wording(width, height, size), imageKey: `words ${size} ${width}`, options: { ...textOptions(changes), filaments: [...INKS, twin], keepDrawn: true, placeNew: true, width, height, thickness: 2, step: 1 } });
+  const convert = (size, changes, [width, height] = [50, 20]) => engine.convert({ ...wording(width, height, size), imageKey: `words ${size} ${width}`, options: { ...textOptions(changes), filaments: [...INKS, twin], keepDrawn: true, width, height, thickness: 2, step: 1 } });
   const all = [white, twin, blue]; // two of them alike
   for (const ink of all) for (const ground of all) for (const plateTextStyle of ['raised', 'inset']) {
     if (ink === ground) continue;
