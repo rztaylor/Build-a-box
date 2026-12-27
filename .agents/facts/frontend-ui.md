@@ -11,10 +11,10 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 - It opens on a start screen with "Carry on with your last box" when there is one, then the items to start from, then the ready-made boxes. Either way the editor opens on Box dimensions.
 - The editor has three parts, left to right: the list of sections, the settings of the chosen section, and the 3D preview.
-- The sections are Box dimensions, Inside, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
+- The sections are Box dimensions, Inside, Lift-out trays, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
 - Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
-- The preview turns to face what the open section changes. The lid is left off while Inside is open.
+- The preview turns to face what the open section changes. The trays and the lid are left off while Inside is open. While Lift-out trays is, the lid and the trays above the one being worked on are, so that each plan is of what is on show.
 
 ## The list of parts
 
@@ -53,6 +53,8 @@ No framework or component library. Each page has its own CSS. The picture galler
 - By section, there is a field for each column, each row and the usable height, or three plain fields if there is one section. They are the only place to enter those sizes. A line below says what the height is measured from and how much a raised front row has.
 - The number of columns and rows is still set under Inside. A button leads there, and another leads back from a section picked in the plan.
 - More columns or rows make such a box bigger, as each new one is like its neighbour. Switching Divide into sections on or off never does: if the sections come out too small, that is refused beside the switch.
+- Lift-out trays lists them from the top down. One is picked to work on, and the settings and the plan below the list are of that one. It can be copied, taken off and moved up or down, and all others can be made like it. That button goes away once they are alike, so the keyboard focus moves to the tray in the list, and a screen reader is told. A line gives the thickness of the walls if the deepest tray or the gap makes them thicker. A reason about another one stands at the list, which marks it.
+- It says how much height is left under the trays, or above them if they stand on the floor, and what a ledge takes from the width and in filament. It says how much narrower a ledge makes the sections before the trays are switched on too. By section the box grows instead, and the sections stay as they are.
 - Which field is at fault is marked, and the reason goes after the columns or the rows it is about. That includes a wall style or a lid that needs a wider or deeper box, if the reason is shown there.
 
 ## The plan of the inside
@@ -68,6 +70,8 @@ No framework or component library. Each page has its own CSS. The picture galler
 - Merging makes the smallest rectangle with both sections, and takes any section it would cut in whole.
 - Sizes that do not fit are still drawn, so that they can be put right there. A column or row that is too small is marked, and so are the fields of the sizes at fault. The reason goes under the size fields, or beside the width, depth or number of sections if that was changed last.
 - A wall or divider at fault is red, also while it is picked, which its outline shows. A section at fault is red, and a hole in it stays red while it is picked. The reason says how many there are, and names it if there is one.
+- The tray being worked on has a second plan, in the section Lift-out trays, made by `makePlan` too. Only its sections can be picked, for their size and to merge them. Its finger holds are drawn over them, and sizes are written beside those. Sizes of a tray are set there whichever way the box is measured.
+- If the finger holds of the lowest tray are more than 80 mm down and the box is less than 90 mm wide or deep inside, a note says so. It names a lower box, a ledge or fewer trays only if that brings the holds within reach. It is not refused: both numbers are estimates, and a box can be tipped.
 - What is picked belongs to the page. It is not part of a design.
 
 ## Adding a setting

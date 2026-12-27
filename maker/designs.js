@@ -12,8 +12,9 @@
 //   version   DESIGN_VERSION when it was saved. See UPDATES below
 //   name      what it is called
 //   set       every setting of the whole box, the sizes and merged sections of the
-//             inside, which edges have a cutout or are removable, which sections have a
-//             hole or a lifting floor, and the style of each wall
+//             inside, the trays with what each has for itself, which edges have a
+//             cutout or are removable, which sections have a hole or a lifting floor,
+//             and the style of each wall
 //   faces     for each wall with a faceplate: `picture` is the key of its picture,
 //             `name` and `label` what that is called, then its crop, and
 //             `matches`, from a colour of the picture to a filament, and `order`,
@@ -35,12 +36,14 @@ function makeDesigns({ sides, styles, fonts }) {
   const MOST_LETTERS = 9e7; // enough for any picture of that size in a file
   const MOST_TEXT = 1000; // letters in one text
   const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), own = (v, key) => Object.hasOwn(v, key) ? v[key] : undefined;
-  const each = SETTINGS.filter(s => s.each), whole = SETTINGS.filter(s => !s.each);
+  const each = SETTINGS.filter(s => s.each === 'face'), whole = SETTINGS.filter(s => !s.each), ofTray = SETTINGS.filter(s => s.each === 'tray');
   // The settings of a faceplate's text, which stay when its picture changes or is lost.
   const textOf = face => Object.fromEntries(each.filter(s => s.name.startsWith('plate')).map(s => [s.name, face[s.name]]));
   // The lists that say how the inside is divided, where its cutouts and holes are and what
   // can be taken or lifted out, each with its label and its check.
   const LAYOUT = [['columnWidths', 'Column widths', soundSizes], ['rowDepths', 'Row depths', soundSizes], ['mergedSections', 'Merged sections', soundMerges], ['cutouts', 'Finger cutouts', soundEdges], ['floorHoles', 'Holes in the floor', soundSections], ['looseDividers', 'Removable dividers', soundDividers], ['liftingFloors', 'Lifting floors', soundSections]];
+  // Those of each tray.
+  const TRAY_LAYOUT = [['trayColumnWidths', 'Tray column widths', soundSizes], ['trayRowDepths', 'Tray row depths', soundSizes], ['trayMergedSections', 'Merged sections of a tray', soundMerges]];
   // What a faceplate starts with. The crop is how far along its free travel it sits.
   const faceStart = { ...Object.fromEntries(each.map(s => [s.name, s.initial])), panX: 0.5, panY: 0.5 };
 
@@ -64,7 +67,7 @@ function makeDesigns({ sides, styles, fonts }) {
     const held = Object.fromEntries(sides.filter(s => set.walls[s] === 'plate').map(s => [s, { ...faceOf(faces[s]), ...isAway(faces[s]) && { ...faces[s].away.face, ...textOf(faces[s]) } }])); // always in the same order, for signature
     const used = [set.boxInk, set.lidInk, ...Object.values(held).flatMap(f => [...Object.values(f.matches), ...f.order, f.plateInk, f.plateGround])];
     return {
-      version: DESIGN_VERSION, name, set: { ...Object.fromEntries([...whole.map(s => s.name), ...LAYOUT.map(([name]) => name)].map(name => [name, set[name]])), walls: Object.fromEntries(sides.map(s => [s, set.walls[s]])) },
+      version: DESIGN_VERSION, name, set: { ...Object.fromEntries([...whole.map(s => s.name), ...LAYOUT.map(([name]) => name), 'trays'].map(name => [name, set[name]])), walls: Object.fromEntries(sides.map(s => [s, set.walls[s]])) },
       faces: held, inks: set.inks.filter(k => used.includes(k.id)).map(({ id, name, hex }) => ({ id, name, hex })),
     };
   }
@@ -218,11 +221,21 @@ function makeDesigns({ sides, styles, fonts }) {
     const set = Object.fromEntries(whole.map(s => [s.name, take(s, d.set)]));
     // Settings that a newer version of the page has added. An older design cannot have any.
     const strange = [], known = (from, names, where = '') => { if (version >= 2) for (const key of Object.keys(from)) if (!names.includes(key)) strange.push(key.slice(0, 60).replace(/(?<=[a-z])[A-Z]/g, c => ' ' + c.toLowerCase()) + where); };
-    known(d.set, [...whole.map(s => s.name), ...LAYOUT.map(([name]) => name), 'walls']);
+    known(d.set, [...whole.map(s => s.name), ...LAYOUT.map(([name]) => name), 'trays', 'walls']);
     for (const [name, label, sound] of LAYOUT) {
       const given = own(d.set, name), { value, lost } = sound(given === undefined ? OTHER[name] : given);
       set[name] = value; if (lost) left.add(label);
     }
+    // The trays, each with settings and lists of its own. One that is not a tray at all, or
+    // is past the most there can be, is left out.
+    const trays = own(d.set, 'trays'), listed = Array.isArray(trays) ? trays.slice(0, MOST_TRAYS).filter(isObject) : [];
+    if (trays !== undefined && (!listed.length || listed.length !== trays.length)) left.add('Trays');
+    set.trays = (listed.length ? listed : OTHER.trays).map((from, i) => {
+      const where = ` of tray ${i + 1}`, tray = Object.fromEntries(ofTray.map(s => [s.name, take(s, from, where)]));
+      known(from, Object.keys(TRAY_START), where);
+      for (const [name, label, sound] of TRAY_LAYOUT) { const { value, lost } = sound(own(from, name) ?? []); tray[name] = value; if (lost) left.add(label); }
+      return tray;
+    });
     const walls = isObject(d.set.walls) ? d.set.walls : {};
     if (d.set.walls !== undefined && walls !== d.set.walls) left.add('Style of the walls');
     set.walls = Object.fromEntries(sides.map(s => { const v = own(walls, s); if (v !== undefined && !styles.includes(v)) { left.add(`Style of the ${s} wall`); if (version >= 2 && typeof v === 'string') unknown = true; } return [s, styles.includes(v) ? v : OTHER.walls[s]]; }));

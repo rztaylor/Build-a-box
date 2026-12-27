@@ -4,16 +4,17 @@
 // small for it, with the size that would do.
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok, match } from 'node:assert';
+import { trayed } from './check-tray.mjs';
 
-export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars, looseBars, RULES, insideOf, limitsOf, resized, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
+export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars, looseBars, RULES, insideOf, limitsOf, resized, boxFrom, SETTINGS, TRAY_START, PRESETS, defaults, sides, styles }) {
   const every = style => ({ front: style, right: style, back: style, left: style });
-  const plain = changes => ({ ...defaults, walls: every('plain'), dividers: false, ...changes }); // 160 × 80 × 100 mm
+  const plain = changes => trayed({ ...defaults, walls: every('plain'), dividers: false, ...changes }, TRAY_START); // 160 × 80 × 100 mm
   const first = (set, letters) => faults(set, letters)[0], fine = set => same(faults(set), []);
   const by = changes => ({ sizeBy: 'section', dividers: true, columns: 2, rows: 1, columnWidths: [67, 67], rowDepths: [93], ...changes });
   const patterns = styles.filter(s => !['plain', 'ribs', 'plate'].includes(s)), words = { width: 30, height: 8 };
   // A front faceplate with text that is as wide and high as said, in the starting size.
   const { width: W, height: H } = { width: 143.4, height: 83.4 }; // the room there is on the front of the starting box
-  const worded = (width, height, more) => ({ front: { ...Object.fromEntries(SETTINGS.filter(s => s.each).map(s => [s.name, s.initial])), plateFrom: 'text', plateText: 'HI', letters: { width, height }, ...more } });
+  const worded = (width, height, more) => ({ front: { ...Object.fromEntries(SETTINGS.filter(s => s.each === 'face').map(s => [s.name, s.initial])), plateFrom: 'text', plateText: 'HI', letters: { width, height }, ...more } });
   const plated = changes => plain({ walls: { ...every('plain'), front: 'plate' }, ...changes });
   const heightIn = needs => Number(/height of ([\d.]+) mm/.exec(needs)?.[1]);
 
@@ -50,6 +51,40 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
     [{ height: 12, dividers: true, raise: 4 }, 'raise', /height of 13 mm, to leave 5 mm/],
     [{ dividers: true, fullDividers: false, dividerHeight: 20, raise: 20 }, 'dividerHeight', /above the raised/],
     [{ lid: true, wall: 2 }, 'lid', /walls at least 3 mm/],
+    // The trays. The floor of each is 1.6 mm, the top one stops 1 mm below the rim, and on a
+    // ledge they are 147.8 mm wide inside. A box that is not divided has them on its floor.
+    [{ tray: true, height: 20 }, 'trayDepth', /^The tray comes to 21\.6 mm with its floor, but there is room for only 15 mm between the floor and the rim\. Make the tray 13\.4 mm deep or less, give the box a height of 26\.6 mm or do without the tray\.$/],
+    [{ tray: true, stack: [{}, { trayDepth: 40 }, {}, {}] }, 'trayList', /^The trays come to 106\.4 mm with their floors, but there is room for only 95 mm between the floor and the rim\. Make them 11\.4 mm lower in all, use fewer trays, give the box a height of 111\.4 mm or do without the trays\.$/],
+    [{ tray: true, dividers: true, height: 30 }, 'trayDepth', /^The tray leaves 3\.4 mm of height under it, and at least 5 mm is needed\. Make the tray 18\.4 mm deep or less, give the box a height of 31\.6 mm or do without the tray\.$/],
+    [{ tray: true, dividers: true, height: 34, lid: true }, 'trayDepth', /a height of 34\.6 mm, do without the lid or do without the tray\.$/],
+    [{ tray: true, dividers: true, height: 60, raise: 40 }, 'raise', /^The tray leaves 0 mm of height above the raised front row, .* Raise the front row less, give/],
+    [{ tray: true, dividers: true, columns: 2 }, 'trayRest', /^The tray would tip on the dividers when a corner is filled, .* Rest it on a ledge or do without the tray\.$/],
+    [{ tray: true, dividers: true, columns: 2, stack: [{}, {}] }, 'trayRest', /^The trays would tip on the dividers when a corner is filled, .* Rest them on a ledge or do without the trays\.$/],
+    [{ tray: true, dividers: true, fullDividers: false, dividerHeight: 80 }, 'trayDepth', /^The tray comes to 21\.6 mm with its floor, but there is room for only 15 mm between the dividers and the rim\. .* make the dividers 73\.4 mm high or less/],
+    [{ tray: true, depth: 25 }, 'depth', /^The tray is too shallow from front to back for its finger holds, which must be 15 mm wide\. Give the box a depth of 28 mm or/],
+    [{ tray: true, trayDepth: 9 }, 'trayDepth', /^Choose a number from 10 to 100\.$/],
+    [{ tray: true, stack: [{}, { trayDepth: 9 }] }, 'trayDepth', /^For tray 2, choose a number from 10 to 100\.$/],
+    [{ tray: true, trayRows: 1.5 }, 'trayColumns', /^The number of sections in the tray must be whole\.$/],
+    [{ tray: true, trayRest: 'ledge', trayColumns: 15 }, 'trayColumns', /^The columns of the tray would be less than 12 mm wide\. Use 11 columns or do without/],
+    [{ tray: true, trayRest: 'ledge', trayColumns: 8 }, 'trayColumns', /^The finger holds of the tray leave too little of 2 of its sections\. .* Use 5 columns, make column 1 and column 8 at least 26\.5 mm wide, give the box a width of 233 mm or/],
+    [{ tray: true, stack: [{}, {}, { trayColumns: 8 }] }, 'trayColumns', /^The finger holds of tray 3 leave too little of 2 of its sections\. /],
+    [{ tray: true, trayColumns: 3, trayColumnWidths: [5] }, 'trayPlan', /^Column 1 of the tray needs a width of at least 12 mm, or none at all to be automatic\.$/],
+    [{ tray: true, stack: [{}, { trayColumns: 3, trayColumnWidths: [5] }] }, 'trayPlan', /^Column 1 of tray 2 needs a width of at least 12 mm/],
+    [{ tray: true, trayRest: 'ledge', trayColumnWidths: [90, 90] }, 'trayPlan', /^The columns of the tray and the dividers between them take 181\.2 mm, but it is 147\.8 mm wide inside\./],
+    // Beside a ledge too, dividers of a height that was set are kept.
+    [{ tray: true, trayRest: 'ledge', dividers: true, fullDividers: false, dividerHeight: 50, height: 60 }, 'dividerHeight', /room for only 5 mm between the dividers and the rim\. Make the dividers 33\.4 mm high or less/],
+    // By section, the trays can leave no height for the rest, and the reason is not a number to type.
+    ...[NaN, 50, 1e9].map(height => [by({ tray: true, trayRest: 'ledge', trayDepth: 100, stack: Array(10).fill({}), height }), 'trayList', height === 50 ? /^The trays come to 1016 mm with their floors\. With 50 mm of height under them the box would be 1071 mm high, and it can be 400 mm at most\. Make them 671 mm lower in all, use 3 trays or do without the trays\.$/ : /With only 5 mm of height under them the box would be 1026 mm high, .* Make them 626 mm lower in all or use 3 trays\.$/]),
+    [by({ tray: true, trayRest: 'ledge', trayDepth: 100, stack: Array(4).fill({}), height: 390 }), 'trayList', /With only 5 mm of height .* Make them 16\.4 mm lower in all, use fewer trays or do without the trays\.$/],
+    [by({ tray: true, trayRest: 'ledge', stack: [{}, { trayDepth: 1e9 }], height: 50 }), 'trayDepth', /^For tray 2, choose a number from 10 to 100\.$/],
+    // To do without them is offered only if the box can be made then. By section it is lower
+    // without the tray, so that the faceplate has no room, and with a ledge 404 mm wide.
+    [by({ tray: true, height: 20, walls: { ...every('plain'), front: 'plate' } }), 'trayRest', /Rest it on a ledge\.$/],
+    [by({ tray: true, columnWidths: [194, 194], height: 20, walls: { ...every('plain'), front: 'plate' } }), 'tray', /towards every corner\. Do without the tray\. Then there is more to change: The front faceplate needs a height of 30\.6 mm inside\. /],
+    // What a ledge takes from the sections of the box, with what would do about that.
+    [{ tray: true, trayRest: 'ledge', dividers: true, columns: 11 }, 'columns', /The tray takes some of the room, so you could also rest it on the dividers or do without it \(under Lift-out trays\)\.$/],
+    [{ tray: true, trayRest: 'ledge', stack: [{}, {}], dividers: true, columns: 2, columnWidths: [75, 75] }, 'plan', /but the inside is 146 mm wide\. .* The trays take some of the room, so you could also do without them/],
+    [by({ tray: true, trayRest: 'ledge', columnWidths: [196, 192], height: 40 }), 'sectionSizes', /^The columns, the dividers between them, the ledges for the trays and the walls come to 404 mm/],
     // Lifting floors, in sections 36.5 mm wide and 35 deep unless it says otherwise.
     [{ height: 16, liftingFloors: ['s0,0'] }, 'height', /^The tabs of the lifting floor would stand only 9 mm high, and they need 10 mm to hold them by\. Give the box a height of 17 mm, or take this one off\.$/],
     [{ height: 19, lid: true, liftingFloors: ['s0,0'] }, 'height', /a height of 20 mm, do without the lid, or take this one off\.$/],
@@ -151,11 +186,11 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
         same(found[0].ids[0], id, note); match(found[0].text, reason);
         same(new Set(found.map(f => f.text)).size, 1, note);
       }
-      const names = SETTINGS.map(s => s.name).concat('inks', 'gallery', 'plan', 'sectionSizes');
+      const names = SETTINGS.map(s => s.name).concat('inks', 'gallery', 'plan', 'trayPlan', 'trayList', 'sectionSizes');
       for (const [changes, , , letters, faces] of CASES) for (const f of faults(plain(changes), letters, faces)) for (const id of f.ids) ok(names.includes(id), `there is no control called ${id}`);
     },
     'a reason names a control in sight, whichever wall is being worked on': () => { // those of one style are not
-      for (const [changes] of CASES.filter(([c]) => c.walls)) for (const f of faults(plain(changes))) ok(['gallery', 'width', 'depth', 'sectionSizes', 'lid'].some(id => f.ids.includes(id)), `${f.ids}`);
+      for (const [changes] of CASES.filter(([c]) => c.walls && !c.tray)) for (const f of faults(plain(changes))) ok(['gallery', 'width', 'depth', 'sectionSizes', 'lid'].some(id => f.ids.includes(id)), `${f.ids}`);
     },
     'only what would help is suggested': () => {
       const { ids, text } = first(plain({ sizeBy: 'inside', depth: 12, wall: 3.8, walls: { ...every('plain'), right: 'dots' } })); // too narrow for any repeat
@@ -365,6 +400,7 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
       ok(faults(plain({ ...merged, columns: 3, looseDividers: ['x0,0', 'x0,1'], rowDepths: [72] })).length); ok(faults(plain({ ...merged, depth: 44, wall: 0.8, divider: 0.8, lid: true, columns: 4, rowDepths: [36], looseDividers: six })).length);
       const start = Date.now(); for (const size of [{ width: 1e9 }, { columnWidths: [1e9] }, { columnWidths: [null, 1e9, 1e9] }]) ok(faults(plain({ dividers: true, ...size, spareSlots: true, slotSpacing: 4, looseDividers: ['x0,0', 'x1,0', 'y3,0'] })).length); ok(Date.now() - start < 1000);
       const wide = Date.now(); for (const gap of [30, 1000, 30000]) ok(faults(plain({ dividers: true, gap, looseDividers: ['x0,0', 'x2,1'] })).length); ok(Date.now() - wide < 500); // a gap far over its limit
+      const below = Date.now(); for (const name of ['wall', 'divider', 'gap']) for (const v of [-4000, -1e9]) for (const more of [{}, { width: 400, depth: 400, columns: 20, rows: 20 }]) ok(faults(plain({ dividers: true, columns: 4, ...more, spareSlots: true, looseDividers: ['x1,0'], [name]: v })).length); ok(Date.now() - below < 1000); // less than nothing between places leaves room without end
     },
     'the gap is there to set only if something in the box needs it': () => {
       const shown = changes => RULES.joins(plain({ dividers: true, looseDividers: ['x2,0'], ...changes })); same([shown({}), shown({ columns: 3 }), shown({ columns: 2 }), shown({ dividers: false }), shown({ mergedSections: [[2, 0, 2, 1]] }), shown({ columns: 2, lid: true })], [true, false, false, false, false, true]);
@@ -381,6 +417,43 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
     'a divider that would meet a removable one says why it cannot be removable': () => {
       const bars = changes => looseBars(plain({ dividers: true, columns: 3, ...changes })); same(bars({}), {}); same(Object.keys(bars({ looseDividers: ['x0,0'] })).sort(), ['y0,0', 'y1,0']); same(Object.keys(bars({ looseDividers: ['x0,0', 'x1,1'] })).sort(), ['y0,0', 'y1,0', 'y2,0']);
       same(Object.keys(bars({ looseDividers: ['y1,0'] })).sort(), ['x0,0', 'x0,1', 'x1,0', 'x1,1']); match(bars({ looseDividers: ['x0,0'] })['y0,0'], /must be fixed to hold the other/); same(bars({ looseDividers: ['x0,0', 'y0,0'] })['x0,0'], undefined);
+    },
+    'every way out of what is wrong with the trays clears it, in every way of measuring': () => {
+      const seen = new Set(), START = { outside: {}, inside: {}, section: { columnWidths: [40, 40, 40], rowDepths: [30, 45] } }, OWN = [{}, { trayRest: 'ledge' }, { gap: 0.6, trayDepth: 40 }, { trayRest: 'ledge', trayColumns: 7, trayRows: 5 }, { trayColumns: 7 }, { trayColumns: 3, trayColumnWidths: [15, null, 15] }, { trayColumns: 4, trayColumnWidths: [70, 70], trayMergedSections: [[0, 0, 1, 1]] }, { fullDividers: false, dividerHeight: 20 }, { cutouts: ['front0', 'left0'], liftingFloors: ['s0,0'] }, { stack: [{}, {}, {}, {}] }, { trayRest: 'ledge', stack: [{ trayDepth: 10 }, { trayColumns: 7, trayDepth: 30 }] }, { fullDividers: false, dividerHeight: 40, stack: [{}, { trayDepth: 60 }, { trayDepth: 10 }] }, ...['below', 'ledge'].map(trayRest => ({ trayRest, trayDepth: 100, stack: [{}, { trayDepth: 60 }, {}, {}, {}] }))];
+      for (const sizeBy of ['outside', 'inside', 'section']) for (const lid of [false, true]) for (const [columns, rows] of [[1, 1], [2, 1], [3, 2]]) for (const [height, raise] of [[100, 0], [25, 0], [33, 0], [45, 20]]) for (const [width, depth] of [[110, 60], [60, 130], [110, 25]]) for (const more of OWN) {
+        if (lid && depth < 30) continue;
+        const set = plain({ tray: true, dividers: true, sizeBy, lid, width, depth, columns, rows, height, raise, ...START[sizeBy], ...more }), found = faults(set), fault = found.find(f => f.tray), note = JSON.stringify([sizeBy, lid, columns, rows, height, raise, width, depth, more, fault]);
+        if (!fault) continue;
+        const { text, ids, at = 0 } = fault, reason = text => text.split('. ')[0].replace(/[\d.-]+/g, ''), others = all => all.filter(f => !f.tray).length;
+        const clears = changes => { const now = faults({ ...set, ...changes }); return !now.some(f => f.tray && reason(f.text) === reason(text)) && others(now) <= others(found); };
+        const own = changes => ({ trays: set.trays.map((t, i) => i === at ? { ...t, ...changes } : t) }), works = (id, changes, slot = id) => { seen.add(id); ok(ids.includes(slot) && clears(changes), `${id} ${note}`); };
+        // To do without them is only offered if the box can be made then, or if nothing else is left.
+        const without = /do without the trays?\b/i.test(text), bare = faults({ ...set, tray: false }), then = /Then there is more to change: (.*)/.exec(text)?.[1]; same(ids.includes('tray'), without, note);
+        if (without) seen.add('tray'); if (then) same(bare[0].text, then, note); else same(!bare.length, without, note);
+        if (sizeBy === 'section') ok(!/a (width|depth) of/.test(text), note);
+        const size = words => Number(words.exec(text)?.[1]) || 0;
+        for (const [id, less] of [['height', 0.1], ['width', 1], ['depth', 1]]) { const v = size(new RegExp(`a ${id} of ([\\d.]+) mm`)); if (v) { works(id, { [id]: v }); ok(!clears({ [id]: v - less }), `${id}, less ${note}`); } }
+        const deep = size(/the tray ([\d.]+) mm deep or less/); if (deep) { works('trayDepth', own({ trayDepth: deep })); ok(!clears(own({ trayDepth: deep + 0.2 })), note); }
+        const all = size(/them ([\d.]+) mm lower in all/); if (all) { // however it is shared out
+          const lower = by => order => { let left = by; const trays = [...set.trays]; for (const i of order) { const less = Math.min(left, trays[i].trayDepth - 10); trays[i] = { ...trays[i], trayDepth: trays[i].trayDepth - less }; left -= less; } return { trays }; }, order = set.trays.map((_, i) => i);
+          works('lower', lower(all)(order), 'trayList'); works('lower', lower(all)(order.reverse()), 'trayList'); ok(!clears(lower(all - 0.2)(order)), note);
+        }
+        const few = / use (\w+) trays?\b/i.exec(text)?.[1]; if (few) { const n = few === 'fewer' ? set.trays.length - 1 : Number(few); works('fewer', { trays: set.trays.slice(0, n) }, 'trayList'); works('fewer', { trays: set.trays.slice(-n) }, 'trayList'); if (few !== 'fewer') ok(!clears({ trays: [...set.trays].sort((a, b) => b.trayDepth - a.trayDepth).slice(0, n + 1) }), note); }
+        const low = size(/the dividers ([\d.]+) mm high or less/); if (low) { works('dividerHeight', { dividerHeight: low }); ok(!clears({ dividerHeight: low + 0.2 }), note); }
+        for (const [id, value, words] of [['trayRest', 'ledge', /rest (it|them) on a ledge/i], ['fullDividers', true, /as tall as the box/], ['raise', 0, /raise the front row less/i], ['lid', false, /without the lid/]]) if (words.test(text)) works(id, { [id]: value });
+        for (const [id, word] of [['trayColumns', 'column'], ['trayRows', 'row']]) { const use = new RegExp(` ?use (\\w+) ${word}`, 'i').exec(text)?.[1]; if (use) works(id, own({ [id]: use === 'fewer' ? set.trays[at][id] - 1 : Number(use) })); }
+      }
+      same([...seen].sort(), ['depth', 'dividerHeight', 'fewer', 'height', 'lid', 'lower', 'raise', 'tray', 'trayColumns', 'trayDepth', 'trayRest', 'trayRows', 'width']);
+    },
+    'numbers that are out of all reason are refused without a wait': () => {
+      const start = performance.now();
+      for (const s of SETTINGS.filter(s => s.type === 'number' && s.each !== 'face')) for (const v of [NaN, -1e9, 0, 1e-9, 1e9, 1e300]) for (const sizeBy of ['outside', 'section']) ok(Array.isArray(faults(plain({ tray: true, dividers: true, sizeBy, stack: [{}, {}, {}], columnWidths: [40, 40, 40, 40], rowDepths: [40, 40], [s.name]: v }))));
+      for (const v of [1e-9, 1e9, 1e300]) for (const list of ['trayColumnWidths', 'trayRowDepths', 'columnWidths', 'rowDepths']) ok(faults(plain({ tray: true, dividers: true, trayColumns: 2, trayRows: 2, [list]: [v] })).length, `${list} ${v}`);
+      const took = performance.now() - start; ok(took < 20000, `it took ${took} ms`);
+    },
+    'with a tray, whether a lid or a style fits is about the box and not about what is wrong with the tray': () => {
+      same(lidNeeds(plain({ tray: true, trayRest: 'ledge', height: 32 })), 'a height of 34.6 mm'); same(lidNeeds(plain({ tray: true, trayRest: 'ledge', height: 35 })), ''); same(styleNeeds(plain({ tray: true, trayRest: 'ledge', stack: [{}, { trayColumns: 40 }] }), sides, 'dots'), '');
+      same(lidNeeds(plain({ tray: true, height: 49, stack: [{}, {}] })), 'a height of 51.2 mm'); same(lidNeeds(plain({ tray: true, height: 53, stack: [{}, {}] })), '');
     },
     'a raised section says why it can have no hole': () => {
       const bars = changes => holeBars(plain({ dividers: true, ...changes })); same(bars({}), {});

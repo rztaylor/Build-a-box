@@ -2,6 +2,23 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Lift-out trays stand on each other, and on the dividers or the floor
+
+A box can have several trays, each as wide and deep as the box and with its own depth and sections. Someone who sorts charms wants four of twelve sections, to be lifted out one after the other.
+
+- They stand on the dividers, or on the floor of a box that is not divided. So switching them on changes no section of the box. A ledge along the left and right walls is the other choice, for dividers that would not hold them level and for large things below. It makes the sections 6 mm narrower with the usual gap, which the page says.
+- The page does not choose by itself. If adding or merging a divider could switch the ledge on or off, every section would change size unasked. Dividers that would not do are refused, with the ledge as a way out.
+- Dividers that are as tall as the box end where the trays begin. A height that was set is kept, and the trays must fit above it.
+- The ledge goes all the way down to the floor, as a part has one height at each point. A shelf would need supports. Two walls are enough, and cost half of four.
+- Dividers count only if a load near any corner of a tray stays within the area they span. It must not tip when one end is filled. Removable dividers never count, as the trays must stay level without them.
+- Trays stand on the rims of each other, with the same outline and no lip to locate them. The box keeps them in line, and walls that are thick enough for the gap make sure that they cannot slip off or let anything through.
+- Trays that are alike are one part to print several times, as with faceplates and dividers. Adding one copies the one being worked on. There can be ten at most, more than fit in all but the highest boxes.
+- By section, the usable height is that under the trays, and they and their ledges are added to the box as the walls and the lid are. Sections made to measure then stay as they are. Trays that stand on the floor have nothing under them, so there the height is theirs.
+- A tray is gripped by two hollows in its ends that are open to the wall of the box. A cutout in its wall would give no hold against a smooth wall in a full box, and small things would fall out through it. Each hollow has a floor for the same reason. They take some of the end sections.
+- Finger holds far down in a narrow box are only noted, not refused. How far a finger reaches is an estimate, and a box can be tipped.
+- There is no setting for the thickness of their walls and dividers. They are thinner than those of the box because a tray has walls on all sides and carries little, and grow with its depth. By calculation, a push of 2 N at the top then bends none by more than a thirtieth of its height, as for the tabs of a lifting floor.
+- **None has been printed yet.** Change these numbers after a test print: 0.2 mm more than the gap setting on each side (`EASE`), 2 mm of tray on the ledge, 0.6 mm of tray on tray at the worst, walls of 1.6 mm (`TRAY` in `maker/settings.js`), 15 mm of room for a finger (`TAB` in `maker/box.js`), and 80 mm of reach and 90 mm for a hand (`maker/app.js`).
+
 ## 2026-12-27: A lifting floor belongs to a section, and its tabs stand where a finger reaches them
 
 A lifting floor is given as a hole in the floor is: by picking its section in the plan, and kept by the id of that section. The whole box is the one section of a box that is not divided.

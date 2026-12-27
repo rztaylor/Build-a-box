@@ -14,7 +14,7 @@ export function checkSizes({ remeasured, relined, resized, joined, parted, boxFr
     {}, { columns: 3, rows: 1 }, { columns: 7, rows: 3 }, { width: 400, depth: 400, columns: 20, rows: 20 }, { columns: 1, rows: 1 }, { dividers: false }, { dividers: false, columnWidths: [30, null, 40] },
     { columnWidths: [67] }, { columnWidths: [null, 40.55], rowDepths: [null, 20] }, { columns: 2, columnWidths: [67, 83] }, { columns: 2, columnWidths: [67, 82.99] }, { columns: 3, columnWidths: [30, null, null, 50] },
     { mergedSections: [[0, 0, 2, 1], [2, 0, 1, 2]] }, { mergedSections: [[0, 0, 4, 2]] }, { columns: 3, rows: 3, columnWidths: [30, null, 45.5], mergedSections: [[0, 0, 2, 1], [2, 0, 1, 2], [0, 1, 1, 2], [1, 2, 2, 1]] },
-  ].flatMap(layout => [{}, { lid: true }, { lid: true, layer: 0.32, wall: 3.4, floor: 1.35, divider: 1.25, raise: 20, width: 163.37, depth: 91.123, height: 47.7 }].map(more => plain({ ...more, ...layout, ...layout.width && more.width ? { width: 398.76, depth: 399.1 } : {} })))
+  ].flatMap(layout => [{}, { lid: true }, { tray: true }, { tray: true, trayRest: 'ledge' }, { tray: true, gap: 0.55, lid: true }, { lid: true, layer: 0.32, wall: 3.4, floor: 1.35, divider: 1.25, raise: 20, width: 163.37, depth: 91.123, height: 47.7 }].map(more => plain({ ...more, ...layout, ...layout.width && more.width ? { width: 398.76, depth: 399.1 } : {} })))
     .filter(set => !faults(set).length);
 
   const tests = {
