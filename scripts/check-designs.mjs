@@ -5,7 +5,7 @@
 import { deepStrictEqual as same, notStrictEqual as differ, ok, match } from 'node:assert';
 import { crc32, deflateSync } from 'node:zlib';
 
-export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides, styles }) {
+export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides, styles }) {
   const designs = makeDesigns({ sides, styles, fonts: ['Futura'] }), { describe, signature, read, toFile, fromFile, barePng, faceStart } = designs;
   const copy = v => JSON.parse(JSON.stringify(v)), every = style => Object.fromEntries(sides.map(s => [s, style])), INKS = defaults.inks;
 
@@ -22,7 +22,8 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     if (s.type === 'text') return 'Zoë’s “cards”\n<b>2</b>';
     return { boxInk: 'f2', lidInk: 'f3', lidFont: 'Futura', plateFont: 'Futura', plateInk: 'f4', plateGround: 'f5' }[s.name] ?? s.options.at(-1)[0];
   };
-  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], cutouts: ['front2', 'x1,1'], floorHoles: ['s1,1'], looseDividers: ['x0,1'], liftingFloors: ['s0,0'], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
+  const OF_TRAY = Object.fromEntries(SETTINGS.filter(s => s.each === 'tray').map(s => [s.name, other(s)]));
+  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], trays: [{ ...TRAY_START, ...OF_TRAY, trayColumnWidths: [null, 25.5], trayRowDepths: [18], trayMergedSections: [[1, 0, 2, 1]] }, copy(TRAY_START), { ...TRAY_START, trayDepth: 12.5 }], cutouts: ['front2', 'x1,1'], floorHoles: ['s1,1'], looseDividers: ['x0,1'], liftingFloors: ['s0,0'], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
   const WORDS = Object.fromEntries(SETTINGS.filter(s => s.name.startsWith('plate')).map(s => [s.name, other(s)])), NONE = Object.fromEntries(Object.keys(WORDS).map(k => [k, faceStart[k]])); // a faceplate made from text, with everything about it changed, and one without any
   const face = more => ({ ...faceStart, id: null, name: '', label: '', overrides: {}, order: [], out: {}, key: 'x', ...more });
   const faces = {
@@ -34,6 +35,7 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
   const onPage = ({ design }, inks = INKS) => describe(design.name, { ...design.set, inks }, Object.fromEntries(sides.map(s => { const { picture, matches, ...f } = design.faces[s] || faceStart; return [s, { overrides: matches || {}, order: [], ...f, id: picture }]; })));
   const opened = (given, inks = INKS) => { const found = read(given, inks); ok(found.design, found.error); return found; };
   const changed = change => { const d = JSON.parse(toFile(whole(), held)); change(d); return d; }; // a file that has been tampered with
+  const holder = (d, { each }) => each === 'face' ? d.faces.front : each === 'tray' ? d.set.trays[0] : d.set; // what has a setting
   const clean = d => signature(onPage(opened(d)));
 
   const tests = {
@@ -55,8 +57,8 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     },
     'a design from before a setting existed gets its starting value': () => {
       for (const s of SETTINGS) {
-        const d = changed(d => { delete d.set[s.name]; for (const f of Object.values(d.faces)) delete f[s.name]; }), found = opened(d);
-        same(s.each ? found.design.faces.front[s.name] : found.design.set[s.name], s.initial, s.name); same(found.notes, [], s.name);
+        const d = changed(d => { delete holder(d, s)[s.name]; }), found = opened(d);
+        same(holder(found.design, s)[s.name], s.initial, s.name); same(found.notes, [], s.name);
       }
     },
     'a design from before cutouts has none, and a bad one goes by itself': () => {
@@ -74,6 +76,20 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     'a design from before lifting floors has none, and a bad one goes by itself': () => {
       const { design, notes, less } = opened(changed(d => { delete d.set.liftingFloors; })); same([design.set.liftingFloors, notes, less], [[], [], false]);
       const bad = opened(changed(d => { d.set.liftingFloors.push('y0,0'); })); same([bad.design.set.liftingFloors, bad.notes.length, bad.less], [['s0,0'], 1, true]); match(bad.notes[0], /: Lifting floors\.$/);
+    },
+    'a design from before trays has none, and a bad list of its sections goes by itself': () => {
+      const names = Object.keys(set).filter(name => name.startsWith('tray') && !(name in TRAY_START)); same(names.sort(), ['tray', 'trayRest', 'trays']);
+      const { design, notes, less } = opened(changed(d => { for (const name of names) delete d.set[name]; })); same([names.map(name => design.set[name]), notes, less], [names.map(name => defaults[name]), [], false]); same(design.set.tray, false);
+      const bad = opened(changed(d => { d.set.trays[0].trayMergedSections.push('s0,0'); })); same([bad.design.set.trays, bad.notes.length, bad.less], [set.trays, 1, true]); match(bad.notes[0], /: Merged sections of a tray\.$/);
+    },
+    'trays that make no sense are left out, and there are never more than there may be': () => {
+      const { trays: START } = defaults; same(START.length, 1);
+      for (const [trays, left] of [[null, START], ['x', START], [{}, START], [[], START], [[null, 7], START], [[set.trays[2], 'x'], [set.trays[2]]], [Array(5000).fill(set.trays[0]), Array(10).fill(set.trays[0])]]) {
+        const { design, notes, less } = opened(changed(d => { d.set.trays = trays; })); same([design.set.trays, notes.length, less], [left, 1, true], JSON.stringify(trays)?.slice(0, 80)); match(notes[0], /: Trays\.$/);
+      }
+      const newer = opened(changed(d => { d.set.trays[1].trayColour = 'red'; })); same([newer.unknown, newer.design.set.trays], [true, set.trays]); match(newer.notes[0], /tray colour of tray 2/);
+      const { design } = opened(changed(d => { d.set.trays[1] = { trayDepth: 14 }; })); same(design.set.trays[1], { ...TRAY_START, trayDepth: 14 });
+      design.set.trays[1].trayColumnWidths.push(3); same(opened(changed(d => { d.set.trays[1] = {}; })).design.set.trays[1], TRAY_START); // each has lists of its own
     },
     'a design from before sections had sizes opens with equal ones': () => {
       const { design, notes, less } = opened(changed(d => { for (const name of ['columnWidths', 'rowDepths', 'mergedSections']) delete d.set[name]; }));
@@ -108,8 +124,8 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
       const good = opened(changed(() => {})).design;
       for (const s of SETTINGS.filter(s => !['boxInk', 'lidInk', 'lidFont', 'plateFont', 'plateInk', 'plateGround'].includes(s.name))) for (const bad of [null, {}, [], s.type === 'number' ? '90' : 7.5, s.type === 'switch' ? 'true' : '<img src=x>']) {
         if (s.name === 'zoom' && bad === 7.5 || s.type === 'text' && typeof bad === 'string') continue; // these are fine
-        const { design, notes, less } = opened(changed(d => { (s.each ? d.faces.front : d.set)[s.name] = bad; }));
-        const label = `${s.name}: ${JSON.stringify(bad)}`, wanted = copy(good); (s.each ? wanted.faces.front : wanted.set)[s.name] = s.initial;
+        const { design, notes, less } = opened(changed(d => { holder(d, s)[s.name] = bad; }));
+        const label = `${s.name}: ${JSON.stringify(bad)}`, wanted = copy(good); holder(wanted, s)[s.name] = s.initial;
         same(copy(design), wanted, label); same([notes.length, less], [1, true], label); ok(notes[0].includes(s.label.replace(/ \(mm²?\)$/, '')), notes[0]);
       }
       for (const [change, words] of [
@@ -127,7 +143,7 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
       const newer = changed(d => { d.set.madeUpThing = 3; d.set['<b>'] = 1; d.faces.front.tilt = 4; }), { design, notes, less, unknown } = opened(newer);
       same([less, unknown, notes.length], [true, true, 1]); match(notes[0], /does not know these settings.*: made up thing, <b>, tilt of the front picture\. Use a newer version/); same(signature(onPage({ design })), signature(whole()));
       match(opened(changed(d => { for (let i = 0; i < 900; i++) d.set['x' + i] = 1; })).notes[0], /x11 and 888 more/);
-      for (const change of [d => { d.set.walls.right = 'zigzag'; }, ...SETTINGS.filter(s => s.options).map(s => d => { (s.each ? d.faces.front : d.set)[s.name] = 'new'; })]) { const { less, unknown } = opened(changed(change)); same([less, unknown], [true, true], String(change)); }
+      for (const change of [d => { d.set.walls.right = 'zigzag'; }, ...SETTINGS.filter(s => s.options).map(s => d => { holder(d, s)[s.name] = 'new'; })]) { const { less, unknown } = opened(changed(change)); same([less, unknown], [true, true], String(change)); }
       same(opened(changed(d => { d.set.walls.right = 4; d.set.width = 'x'; })).unknown, false); // which are only faults
       const old = opened({ version: 1, name: 'Old', set: { ...copy(defaults), ribs: true } }); same([old.less, old.unknown], [false, false]); // which had things that are gone now
     },

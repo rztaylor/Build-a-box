@@ -7,23 +7,24 @@
 //   type     'number', 'switch', 'choice', 'text', 'range' or 'colour'
 //   slot     the place on the page that holds it: an element with that data-slot
 //   when     the rule in RULES that must hold for it to apply; always, if missing
-//   each     true if every faceplate has its own value, not one for the whole box. Those
-//            whose names begin with `plate` are about its text, or whether it has any. The
-//            rest are about its picture
+//   each     'face' if every faceplate has its own value, not one for the whole box, and
+//            'tray' if every tray has. Those of a faceplate whose names begin with `plate`
+//            are about its text, or whether it has any. The rest are about its picture
 //   hint     for text: what to show while it is empty
 //   options  for a choice: [value, text]. Without them, the page fills them in
 //
 // Settings with controls of their own kind are in OTHER: the style of each wall, the
 // sizes and merged sections of the inside, which edges have a cutout or are removable and
-// which sections have a hole in the floor or a lifting floor, as sections.js describes them,
-// and the list of filaments.
+// which sections have a hole in the floor or a lifting floor, as sections.js describes
+// them, the list of trays, the top one first, and the list of filaments.
 const MOST_SIZE = 400; // how wide, deep or high a box can be, in mm
 const MOST_LINES = 20, LEAST_LINE = 12; // columns or rows of sections, and how wide or deep one must be, in mm
+const MOST_TRAYS = 10;
 const SETTINGS = (() => {
   const number = (name, label, initial, min, max, step, slot, more) => ({ name, label, type: 'number', initial, min, max, step, slot, ...more });
   const other = type => (name, label, initial, slot, more) => ({ name, label, type, initial, slot, ...more });
   const [toggle, choice, text, colour] = ['switch', 'choice', 'text', 'colour'].map(other);
-  const on = when => ({ when }), each = { each: true };
+  const on = when => ({ when }), each = { each: 'face' }, ofTray = { ...on('tray'), each: 'tray' };
   return [
     choice('sizeBy', 'Measured', 'outside', 'measure', { options: [['outside', 'On the outside'], ['inside', 'On the inside'], ['section', 'By section']] }),
     number('width', 'Width (mm)', 160, 50, MOST_SIZE, 1, 'size', on('asWhole')),
@@ -46,6 +47,12 @@ const SETTINGS = (() => {
     number('floorHoleWidth', 'Hole diameter (mm)', 20, 5, MOST_SIZE, 1, 'floorHoles', on('floorHoles')), // room for a finger, and small enough at the least for the smallest section
     toggle('spareSlots', 'Extra empty slots', false, 'looseDividers', on('looseDividers')),
     number('slotSpacing', 'Slot spacing, centre to centre (mm)', 20, 4, MOST_SIZE, 1, 'looseDividers', on('spareSlots')),
+
+    toggle('tray', 'Lift-out trays', false, 'tray'),
+    choice('trayRest', 'Stand on', 'below', 'trayRest', { ...on('tray'), options: [['below', 'The dividers'], ['ledge', 'A ledge']] }), // or the floor, if there are no dividers
+    number('trayDepth', 'Depth inside the tray (mm)', 20, 10, 100, 1, 'trayLook', ofTray), // at the least enough to hold it by
+    number('trayColumns', 'Tray sections across', 2, 1, MOST_LINES, 1, 'traySections', ofTray),
+    number('trayRows', 'Tray front to back', 1, 1, MOST_LINES, 1, 'traySections', ofTray),
 
     toggle('lid', 'Sliding lid', false, 'lid'),
     number('lidThickness', 'Lid thickness (mm)', 3, 2, 8, 0.2, 'lidFine', on('lid')),
@@ -90,9 +97,12 @@ const SETTINGS = (() => {
     number('gap', 'Gap around moving parts (mm)', 0.3, 0.1, 1, 0.05, 'gap', on('joins')),
   ];
 })();
+// What every tray has for itself: those settings, and how its sections are sized and merged.
+const TRAY_START = { ...Object.fromEntries(SETTINGS.filter(s => s.each === 'tray').map(s => [s.name, s.initial])), trayColumnWidths: [], trayRowDepths: [], trayMergedSections: [] };
 const OTHER = {
   walls: { front: 'plate', back: 'ribs', left: 'ribs', right: 'ribs' },
   columnWidths: [], rowDepths: [], mergedSections: [], cutouts: [], floorHoles: [], looseDividers: [], liftingFloors: [],
+  trays: [TRAY_START],
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
@@ -112,6 +122,7 @@ const RULES = (() => {
     looseDividers: loose,
     spareSlots: set => loose(set) && set.spareSlots,
     liftingFloors: set => set.liftingFloors.length > 0,
+    tray: set => set.tray,
     lid: set => set.lid,
     lidText: set => set.lid && set.lidText.trim() !== '',
     frontPlate: set => set.walls.front === 'plate',
@@ -126,15 +137,61 @@ const RULES = (() => {
     platePicture: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'picture',
     plateText: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text',
     plateWords: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text' && face.plateText.trim() !== '',
-    joins: set => plates(set) > 0 || set.lid || inUse(set) || set.liftingFloors.some(id => sectionThere(layoutFrom(set), id)), // or there would be no fit test either
+    joins: set => plates(set) > 0 || set.lid || set.tray || inUse(set) || set.liftingFloors.some(id => sectionThere(layoutFrom(set), id)), // or there would be no fit test either
   };
 })();
 // ---------- the box ----------
 // The plate and lid are a whole number of layers thick.
 const wholeLayers = (set, v, least = 1) => Math.round(Math.max(least, Math.round(v / set.layer)) * set.layer * 1000) / 1000;
 const lidThickness = set => set.lid ? wholeLayers(set, set.lidThickness) : 0;
-// How much bigger the outside is than the inside.
-const allowance = set => ({ width: 2 * set.wall, depth: 2 * set.wall, height: set.floor + lidThickness(set) });
+// ---------- the trays ----------
+// What a lift-out tray is made of, in mm. It has walls on all sides, so they and its floor
+// can be thinner than those of the box. Its floor is a hundredth of its longer side if that
+// is more. The top one stops `below` the lid or the rim. `hold` is how much of a tray a
+// ledge carries, and `rim` how much of its edge the walls of the tray below it carry, even
+// if they are pushed right over to opposite sides.
+const TRAY = { wall: 1.6, divider: 1.2, floor: 1.6, below: 1, hold: 2, rim: 0.6 };
+// What is added to the gap setting all round trays and lifting floors, as four sides that
+// all have to slide at once need more than the gap for one.
+const EASE = 0.2;
+// How far the ledge they rest on stands out from the left wall, and as much from the right.
+const ledgeWidth = set => TRAY.hold + 2 * (set.gap + EASE), ledgesOf = set => set.tray && set.trayRest === 'ledge' ? 2 * ledgeWidth(set) : 0;
+// How thick their floors are, given the longer side of what is inside the walls of the box.
+const trayFloor = long => Math.max(TRAY.floor, Math.ceil((long || 0) / 20 - 1e-3) / 5);
+// How thick their dividers are at the least, and their walls if that is more, given the depth
+// of the deepest: a hundredth of it and 0.9 mm. So a push of 2 N at the top bends neither by
+// more than a thirtieth of its height. All of them share it, as they stand on each other.
+const trayThick = deep => Math.max(TRAY.divider, Math.ceil((0.9 + Math.min(deep || 0, 100) / 100) * 5 - 1e-6) / 5);
+// Whether the inside is all one section, so that trays which rest on no ledge stand on the
+// floor and not on dividers.
+function undivided(set) {
+  const { columns: { length: across }, rows: { length: deep }, merged } = layoutFrom(set);
+  return across * deep === 1 || merged.some(([column, row, wide, down]) => !column && !row && wide >= across && down >= deep);
+}
+// The trays as makeBoxParts takes them, in a box that is this wide and deep on the outside.
+function traysFrom(set, { width, depth }) {
+  const on = set.trayRest === 'ledge' ? 'ledge' : undivided(set) ? 'floor' : 'dividers', clear = set.gap + EASE, most = Math.max(...set.trays.map(t => t.trayDepth));
+  return {
+    floor: trayFloor(Math.max(width, depth) - 2 * set.wall), wall: Math.max(TRAY.wall, trayThick(most), Math.ceil((2 * clear + TRAY.rim) * 5 - 1e-6) / 5), divider: trayThick(most), least: LEAST_LINE, below: TRAY.below, clear, on, ledge: ledgeWidth(set),
+    list: set.trays.map(t => ({ depth: t.trayDepth, layout: layoutFrom({ dividers: true, columns: t.trayColumns, rows: t.trayRows, columnWidths: t.trayColumnWidths, rowDepths: t.trayRowDepths, mergedSections: t.trayMergedSections }) })),
+  };
+}
+// The settings with these changes. Those that every tray has for itself are made to the one
+// at this place in the list.
+function withChanges(set, changes, at) {
+  const [own, rest] = [true, false].map(is => Object.fromEntries(Object.entries(changes).filter(([name]) => name in TRAY_START === is)));
+  return { ...set, ...Object.keys(own).length && { trays: set.trays.map((t, i) => i === at ? { ...t, ...own } : t) }, ...rest };
+}
+// How much bigger the outside is than what is measured, if that is not the outside. The
+// inside is all there is between the walls. By section it is the room of the sections,
+// which are under the trays and between their ledges. If trays stand on the floor, there is
+// nothing under them, and it is all the height there is for them.
+function allowance(set) {
+  const walls = 2 * set.wall, ends = set.floor + lidThickness(set);
+  if (!set.tray || !RULES.bySection(set)) return { width: walls, depth: walls, height: ends };
+  const { width, depth } = measured(set), ledges = ledgesOf(set), floor = trayFloor(Math.max(width + ledges, depth));
+  return { width: walls + ledges, depth: walls, height: ends + (ledges || !undivided(set) ? set.trays.reduce((sum, t) => sum + floor + t.trayDepth, TRAY.below) : 0) };
+}
 // How many columns or rows a number of them stands for. It is kept within its limits, as
 // it may be anything while it is typed.
 const linesIn = count => Math.min(MOST_LINES, Math.max(1, Math.floor(count) || 1));
@@ -177,12 +234,12 @@ function layoutFrom({ dividers, columns, rows, columnWidths, rowDepths, mergedSe
 // always the outside of its walls, whichever way it is measured.
 function boxFrom(set) {
   const typed = measured(set), size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((typed[k] + (set.sizeBy === 'outside' ? 0 : v)) * 1000) / 1000]));
-  return { ...size, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
+  return { ...size, ease: EASE, trays: set.tray ? traysFrom(set, size) : null, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
     layout: layoutFrom(set), raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
     cutouts: set.cutouts.length ? { at: set.cutouts, width: set.cutoutWidth, depth: set.cutoutDepth } : null,
     holes: set.floorHoles.length ? { at: set.floorHoles, width: set.floorHoleWidth } : null,
-    loose: RULES.looseDividers(set) ? { at: set.looseDividers, every: set.spareSlots && !(Math.max(size.width, size.depth) > MOST_SIZE) ? set.slotSpacing : null } : null, // extra slots for a size typed by mistake could be without end
+    loose: RULES.looseDividers(set) ? { at: set.looseDividers, every: set.spareSlots && !(Math.max(size.width, size.depth) > MOST_SIZE || Math.min(set.wall, set.divider, set.gap) < 0) ? set.slotSpacing : null } : null, // extra slots for a size typed by mistake could be without end
     lifts: set.liftingFloors.length ? { at: set.liftingFloors } : null,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
@@ -190,7 +247,10 @@ function boxFrom(set) {
 // ---------- measuring it another way ----------
 // A number that is half typed, such as the thickness of the walls, counts as what it
 // starts as, or every size would be lost with it.
-const settled = set => ({ ...set, ...Object.fromEntries(SETTINGS.filter(s => s.type === 'number' && !s.each && !Number.isFinite(set[s.name])).map(s => [s.name, s.initial])) });
+const settled = set => {
+  const started = (from, each) => ({ ...from, ...Object.fromEntries(SETTINGS.filter(s => s.type === 'number' && s.each === each && !Number.isFinite(from[s.name])).map(s => [s.name, s.initial])) });
+  return { ...started(set), trays: set.trays.map(t => started(t, 'tray')) };
+};
 // What to change so that the same box is measured another way. `insideOf` is the one from
 // makeBoxParts. By section, every column and row gets the size it has, and the width and
 // depth of the whole go back to their starting values, as they then say nothing. The
@@ -201,7 +261,7 @@ const settled = set => ({ ...set, ...Object.fromEntries(SETTINGS.filter(s => s.t
 function remeasured(given, sizeBy, insideOf, shared) {
   if (sizeBy === given.sizeBy) return {};
   const set = settled(given), b = boxFrom(set), inside = insideOf(b), bySection = sizeBy === 'section', changes = { sizeBy };
-  for (const [k, v] of Object.entries(allowance(set))) changes[k] = bySection && k !== 'height' ? SETTINGS.find(s => s.name === k).initial : Math.round((b[k] - (sizeBy === 'outside' ? 0 : v)) * 1000) / 1000 || set[k];
+  for (const [k, v] of Object.entries(allowance({ ...set, sizeBy, ...bySection && { columnWidths: allSet(set.columnWidths, inside.columns), rowDepths: allSet(set.rowDepths, inside.rows) } }))) changes[k] = bySection && k !== 'height' ? SETTINGS.find(s => s.name === k).initial : Math.round((b[k] - (sizeBy === 'outside' ? 0 : v)) * 1000) / 1000 || set[k];
   for (const [list, of] of [['columnWidths', 'columns'], ['rowDepths', 'rows']]) {
     const lines = inside[of], asBefore = sizes => insideOf(boxFrom({ ...set, ...changes, [list]: sizes }))[of].every(({ size }, i) => Math.abs(size - lines[i].size) < 1e-5);
     if (bySection) changes[list] = allSet(set[list], lines); else if (RULES.bySection(set)) changes[list] = shared?.[list] && asBefore(shared[list]) ? shared[list] : equalFreed(set[list], lines.length);

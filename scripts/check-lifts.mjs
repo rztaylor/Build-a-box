@@ -24,7 +24,7 @@ function tabsOf({ positions: p }, high) {
 
 // What is wrong with the lifting floors of a box, given its meshes.
 export function wrongLifts(b, meshes, insideOf) {
-  const faults = [], { sections, edges } = insideOf(b), wanted = new Map(sections.filter(s => b.lifts?.at.includes(s.id)).map(s => [s.id, s])), box = looker(meshes.box, 2), clear = b.gap + EASE, loose = edges.filter(e => b.loose?.at.includes(e.id));
+  const faults = [], { sections, edges } = insideOf(b), wanted = new Map(sections.filter(s => b.lifts?.at.includes(s.id)).map(s => [s.id, s])), box = looker(meshes.box, 2), clear = b.gap + EASE, over = b.trays ? Math.min(...Object.entries(meshes).filter(([key]) => key.startsWith('tray-')).flatMap(([, mesh]) => mesh.places.map(p => p.at[2]))) : b.height - b.lid, loose = edges.filter(e => b.loose?.at.includes(e.id));
   for (const [key, mesh] of Object.entries(meshes).filter(([key]) => isLift(key))) {
     const size = sizeOf(mesh.positions), [length, width, high] = size.map(([low, high]) => high - low), top = looker(mesh, 2), own = new Set(), tabs = tabsOf(mesh, high), plate = top((tabs[0][1] + tabs[1][0]) / 2, HAIR);
     // Whatever faces down is on the bed.
@@ -43,7 +43,7 @@ export function wrongLifts(b, meshes, insideOf) {
       if (!s) { faults.push(`${key} at ${[x, y]} is not in a section that should have one`); continue; }
       wanted.delete(s.id);
       if (Math.abs(z - floor) > TINY) fault(`is ${z} mm up, and the floor ${floor}`);
-      if (Math.abs(z + high - (b.height - b.lid - BELOW)) > TINY) fault(`has tabs up to ${z + high} mm`);
+      if (Math.abs(z + high - (over - BELOW)) > TINY) fault(`has tabs up to ${z + high} mm`);
       // Over the plate and the gap all round it there is nothing of the box, so it can be
       // lifted right out. Just past that are the walls, but where a divider can be taken out.
       const edge = clear - HAIR, xs = spread(x - edge, x + w + edge, 24), ys = spread(y - edge, y + d + edge, 24), past = clear + HAIR;

@@ -153,6 +153,20 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
       same(['lid', 'cap', 'fitTest'].map(view => viewFor(joined, view, { wall: 'front' })), Array(3).fill('together'));
       same(['together', 'apart', 'box'].map(view => viewFor(joined, view, { wall: 'left' })), ['together', 'apart', 'box']);
     },
+    'trays that are alike are one part, lying in the top of the box and lifted out before the lid, one above the other': () => {
+      const layout = { columns: [null, null], rows: [null], merged: [] }, trays = (...depths) => ({ floor: 1.6, wall: 1.6, divider: 1.2, below: 1, clear: 0.5, on: 'ledge', ledge: 3, list: depths.map(depth => ({ depth, layout })) }), high = p => p.at[0].shift[1] + p.at[0].lift;
+      for (const more of [{}, { lid: 3 }, { lid: 3, walls: { front: 'plate', right: 'plain', back: 'plain', left: 'plain' }, layout: { columns: [null, null], rows: [null], merged: [] }, lifts: { at: ['s0,0'] } }]) {
+        const list = partsOf({ trays: trays(20), ...more }), part = list.find(p => p.key === 'tray-0'), rest = 100 - (more.lid || 0) - 1 - 21.6; same([part.name, part.file, part.sections, part.at.length], ['Lift-out tray', 'box-tray', ['tray'], 1]);
+        const [now] = inPlace([part], 'together'); ok(now.shift.every((v, i) => Math.abs(v - [4.5, rest, -4.5][i]) < 1e-6), `${now.shift}`); ok(keys(list).includes('fitTest'));
+        const lid = list.find(p => p.key === 'lid'); if (lid) ok(high(lid) > high(part) + part.size[2], `the lid at ${high(lid)} and the tray at ${high(part)}`);
+        for (const other of list.filter(p => /^(lift|front)/.test(p.key) && p.at.length)) ok(high(part) > high(other), other.key);
+        same([viewFor(list, 'tray-0', { section: 'tray' }), viewFor(list, 'tray-0', { section: 'inside' }), viewFor(list, 'tray-0', { section: 'print' })], ['tray-0', 'together', 'tray-0']);
+      }
+      const alike = partsOf({ trays: trays(12, 12, 12, 12), lid: 3 }), four = alike.filter(p => p.key.startsWith('tray-')); same(four.map(p => [p.name, p.file, p.at.length]), [['Lift-out tray', 'box-tray', 4]]);
+      const ups = view => inPlace(four, view).map(m => m.shift[1]); for (const [view, least] of [['together', 13.6 - 1e-6], ['apart', 13.6 + 5]]) ok(ups(view).every((v, i, all) => !i || all[i - 1] - v >= least), `${view}: ${ups(view)}`); ok(high(alike.find(p => p.key === 'lid')) > Math.max(...ups('apart')) + 13.6);
+      const mixed = partsOf({ trays: trays(12, 20, 12, 10) }).filter(p => p.key.startsWith('tray-')); same(mixed.map(p => [p.key, p.name, p.file, p.at.length]), [['tray-0', 'Lift-out trays 1 and 3', 'box-tray-1', 2], ['tray-1', 'Lift-out tray 2', 'box-tray-2', 1], ['tray-3', 'Lift-out tray 4', 'box-tray-4', 1]]);
+      const shown = hidden => partsToDraw(mixed, 'together', hidden).length; same([shown([]), shown(['trays']), shown(['tray 1', 'tray 2'])], [4, 0, 2]); // as the page leaves off those above the one being worked on
+    },
     'taken apart lifts everything but the box': () => {
       const [together, apart] = ['together', 'apart'].map(view => inPlace(joined, view));
       same(apart.filter((m, i) => m.shift[1] > together[i].shift[1]).length, together.length - 1);

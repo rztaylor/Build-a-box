@@ -1,14 +1,15 @@
-// The plan of an inside, seen from above: its sections, walls and dividers drawn to
-// scale, to pick one from, and below it the controls for the one picked. A section has a
-// size and can be merged with its neighbours or split again. What else a section, or a
-// wall or divider, can have is in `haves`. It works on a layout and hands back another.
-// It does not know the settings, nor whether a layout can be made: checks.js does. What
-// a change does to a layout, and what everything is called, is in sections.js, and where
-// it all lies is worked out by layOut in box.js.
+// The plan of the inside of a box or its tray, seen from above: its sections, walls and
+// dividers drawn to scale, to pick one from, and below it the controls for the one picked.
+// A section has a size and can be merged with its neighbours or split again. What else a
+// section, or a wall or divider, can have is in `haves`. It works on a layout and hands
+// back another. It does not know the settings, nor whether a layout can be made: checks.js
+// does. What a change does to a layout, and what everything is called, is in sections.js,
+// and where it all lies is worked out by layOut in box.js.
 //
 //   at       the element for the plan and the controls that a fault can be about, and
 //            `more` the one for merging. Both are filled here. Between them is room for
 //            the reason why the box cannot be made
+//   name     what it is a plan of, 'inside' or 'tray', in the words on the page
 //   layOut   the one from makeBoxParts
 //   number   writes a size in mm
 //   haves    what can be switched on for the one picked, besides its size. Each has the
@@ -19,26 +20,28 @@
 //            `wide`, in mm, how much of an edge to leave open in the drawing, or how wide a
 //            round hole to draw in a section. If `inner` is true,
 //            only dividers can have it, not walls. `words`, if given, are for one that has
-//            it and one that cannot, and `look` is a class for those with it in the drawing
+//            it and one that cannot, and `look` is a class for those with it in the drawing.
+//            Without any for edges, only sections can be picked
 //   changed  called with the new lists, { widths, depths, merged }, as in sections.js,
 //            and those of `haves`
 //
 //   show     draws an inside, as layOut gives it, with the lists it was made from. `sized`
 //            is false if sizes are not set here but with those of the box, to which a
-//            button then leads
+//            button then leads. `taken` are areas, [x0, y0, x1, y1], that a finger hold
+//            takes, which are drawn over the sections
 //   mark     shows which sizes, edges or sections are at fault, as `line` of a fault in
 //            checks.js, or none. The reason is in the element with the id `why`
 //   forget   lets go of what is picked, for another design
-function makePlan({ at, more, layOut, number, haves, changed }) {
+function makePlan({ at, more, name = 'inside', layOut, number, haves, changed }) {
   const SIDES = { front: 'In front', back: 'Behind', left: 'Left', right: 'Right' };
   const LEAST = 24, HIGHEST = 260; // the least width and height of something to press, and how high to draw the plan unless that needs more, in pixels
-  at.innerHTML = `<div class="plan"><div role="group" aria-label="Plan of the inside, seen from above with the front at the bottom. Arrow keys move, Enter picks."></div></div>
+  at.innerHTML = `<div class="plan"><div role="group" aria-label="Plan of the ${name}, seen from above with the front at the bottom. Arrow keys move, Enter picks."></div></div>
     <p class="small"></p>
     <div class="picked"><h3></h3><div class="sizes"></div><p class="small">Leave a size empty to share what is left.</p><button data-go="box">Change its size under Box dimensions</button>${haves.map(({ label, list }) => `<div data-have="${list}"><label class="row">${label}<input type="checkbox" role="switch"></label><p class="small" id="no-${list}"></p></div>`).join('')}</div>`;
   more.innerHTML = `<div class="merges" role="group" aria-label="Merge this section with the one"><span>Merge with</span>${Object.entries(SIDES).map(([side, text]) => `<button data-side="${side}">${text}</button>`).join('')}</div>
     <div class="bar"><button data-split></button><button data-equal>Make all equal</button></div><p class="unseen" role="status"></p>`;
   const [drawing, hint, panel, title, fields, rest, elsewhere] = ['[role=group]', '.small', '.picked', 'h3', '.sizes', '.sizes + p', '[data-go]'].map(what => at.querySelector(what)), [merges, split, equal, spoken] = ['.merges', '[data-split]', '[data-equal]', '[role=status]'].map(what => more.querySelector(what));
-  let inside = null, lists = null, sizing = true, picked = null, here = '', fault = {}; // here: the id of the one that the keyboard is on
+  let inside = null, lists = null, sizing = true, taken = [], picked = null, here = '', fault = {}; // here: the id of the one that the keyboard is on
 
   // ---------- in words ----------
   const nameOf = s => sectionName(inside, s), either = list => [list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(' or ');
@@ -68,7 +71,7 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
       const own = now.filter(h => suits(h, of, id)), bad = !fits || fault.of === of && fault.at.includes(id), those = own.filter(h => has(h, id) && (bad || !h.barred[id])), words = h => h.words || [`with a ${h.label.toLowerCase()}`, `cannot have a ${h.label.toLowerCase()}`];
       return { bad, looks: those.map(h => h.look), wide: Math.max(0, ...those.map(h => h.wide || 0)), name: [title, ...those.map(h => words(h)[0]), ...own.filter(h => h.barred[id] && !those.includes(h)).map(h => words(h)[1]), ...bad ? ['needs a change'] : []].join(', ') };
     };
-    return [...sections(plan, having), ...plan.edges.map((drawn, i) => {
+    return [...sections(plan, having), ...(haves.some(h => h.of === 'edges') ? plan.edges : []).map((drawn, i) => {
       const e = inside.edges[i], { id, along, x0, y0, x1, y1 } = drawn, { wide, ...said } = having('edges', id, edgeTitle(e), true);
       return { id, along, x0, y0, x1, y1, what: e, ...said, wall: /^[a-z]{2,}/.exec(id)?.[0], open: Math.min(1, wide / lengthOf(drawn)), text: [] };
     })];
@@ -76,7 +79,7 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   function sections(plan, having) {
     const among = (of, from, count) => fault.of === of && fault.at >= from && fault.at < from + count, part = (v, set) => Object.assign(document.createElement(set ? 'b' : 'span'), { textContent: number(v) });
     return plan.sections.map(({ id, x0, y0, x1, y1 }, i) => {
-      const s = inside.sections[i], sized = !among('columns', s.column, s.across) && !among('rows', s.row, s.down), [wide, deep] = sizeOf(s), { wide: hole, ...said } = having('sections', id, `${nameOf(s)}, ${sizeText(s)}`, sized);
+      const s = inside.sections[i], sized = !among('columns', s.column, s.across) && !among('rows', s.row, s.down), [wide, deep] = sizeOf(s), { wide: hole, ...said } = having('sections', id, `${nameOf(s)}, ${sizeText(s)}${taken.some(([a, c, d, e]) => a < s.x1 && c < s.y1 && d > s.x0 && e > s.y0) ? ', beside a finger hold' : ''}`, sized);
       const text = fits(s) ? [part(wide, isSet(inside.columns, s.column, s.across)), ' × ', part(deep, isSet(inside.rows, s.row, s.down))] : [];
       return { id, x0, y0, x1, y1, what: s, ...said, open: Math.min(hole, x1 - x0, y1 - y0) / (x1 - x0), text };
     });
@@ -99,6 +102,11 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
       drawnIds = ids;
     }
     const part = (v, all) => `${100 * v / all}%`;
+    for (const i of drawing.querySelectorAll('.hold')) i.remove();
+    for (const [x0, y0, x1, y1] of taken) { // as far as they are inside its walls
+      const { left, front, width: w, depth: d } = inside.space, [a, c, e, f] = [[x0 - left, w], [y0 - front, d], [x1 - left, w], [y1 - front, d]].map(([v, all]) => Math.min(1, Math.max(0, v / all)));
+      const hold = Object.assign(document.createElement('i'), { className: 'hold' }); Object.assign(hold.style, { left: part(a, 1), bottom: part(c, 1), width: part(e - a, 1), height: part(f - c, 1) }); drawing.append(hold);
+    }
     for (const t of shown) {
       const b = button(t.id), middle = { left: part((t.x0 + t.x1) / 2, width), bottom: part((t.y0 + t.y1) / 2, depth) }, long = { width: part(t.x1 - t.x0, width), height: part(t.y1 - t.y0, depth) };
       if (!t.along) { Object.assign(b.style, { left: part(t.x0, width), bottom: part(t.y0, depth), ...long }); b.firstChild.replaceChildren(...t.text); } else {
@@ -113,11 +121,25 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   // The size of a section with a hole is written inside the disc if it fits there, or else
   // below or beside it, whichever has more room. If that is still too little, it covers
   // as little of the disc as it can, on the background of the section. The padding of a
-  // section is for a frame drawn inside it, which the size keeps clear of.
+  // section is for a frame drawn inside it, which the size keeps clear of. Beside what is
+  // `taken` of the plan it is written in the middle of the widest stretch that is left, if
+  // the middle of the section is not free, and not at all if it fits nowhere.
+  function besideHolds(b, text, holds) {
+    const area = [b.offsetLeft, b.offsetTop, b.offsetLeft + b.offsetWidth, b.offsetTop + b.offsetHeight], near = holds.filter(h => [0, 1].every(k => h[k] < area[k + 2] && h[k + 2] > area[k])), size = () => [text.offsetWidth, text.offsetHeight];
+    const middle = k => (area[k] + area[k + 2]) / 2, clear = by => near.every(h => [0, 1].some(k => Math.abs((h[k] + h[k + 2]) / 2 - middle(k) - (by[k] || 0)) >= (h[k + 2] - h[k] + size()[k]) / 2));
+    Object.assign(text.style, { maxWidth: '', visibility: '' }); if (clear([])) return ['', ''];
+    // The widest stretch from left to right, in which the size may take two lines, or else from
+    // front to back.
+    const [across, down] = [0, 1].map(k => { let from = area[k]; return [...[...near].sort((p, q) => p[k] - q[k]).map(h => [h[k], h[k + 2]]), [area[k + 2]]].map(([to, next]) => { const found = { room: to - from, by: (from + to) / 2 - middle(k) }; from = next; return found; }).reduce((p, q) => q.room > p.room ? q : p); });
+    text.style.maxWidth = `${Math.max(0, across.room)}px`; const [wide, high] = [text.scrollWidth, text.offsetHeight]; if (wide <= across.room && high <= b.offsetHeight) return [`${across.by}px 0`, ''];
+    Object.assign(text.style, { maxWidth: '', visibility: size()[1] > down.room ? 'hidden' : '' }); return [`0 ${down.by}px`, ''];
+  }
   function writeSizes() {
     const GAP = 3;
+    const holds = [...drawing.querySelectorAll('.hold')].map(i => [i.offsetLeft, i.offsetTop, i.offsetLeft + i.offsetWidth, i.offsetTop + i.offsetHeight]);
     const moves = shown.filter(t => !t.along).map(t => {
       const b = button(t.id), text = b.firstChild, edge = 2 * parseFloat(getComputedStyle(b).paddingTop), [w, h, wide, high] = [b.clientWidth - edge, b.clientHeight - edge, text.offsetWidth, text.offsetHeight], disc = t.open * b.clientWidth, below = (h - disc) / 2 - high, beside = (w - disc) / 2 - wide;
+      if (holds.length) return [text, ...besideHolds(b, text, holds)];
       if (!disc || Math.hypot(wide, high) < disc) return [text, '', ''];
       const to = below >= GAP || below >= beside ? [0, Math.min((disc + high) / 2 + GAP, (h - high) / 2)] : [Math.min((disc + wide) / 2 + GAP, (w - wide) / 2), 0];
       return [text, to.map(v => `${v}px`).join(' '), 'inherit'];
@@ -159,7 +181,7 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   let filled = null;
   function controls() {
     const divided = inside.columns.length * inside.rows.length > 1, edge = !!picked?.along, dividers = inside.edges.some(e => !e.between.includes(null)), edges = dividers ? 'a wall or divider' : 'a wall', offers = (of, inner = false) => haves.filter(h => h.of === of && !!h.inner === inner).map(h => h.offer);
-    hint.hidden = !!picked; hint.textContent = `The inside from above, front at the bottom. Pick a section to ${either([...divided ? ['change its size', 'merge it'] : [], ...offers('sections')])}, or ${edges} to ${either(offers('edges'))}.${dividers ? ` A divider can also ${either(offers('edges', true))}.` : ''}`;
+    hint.hidden = !!picked; const own = [...divided ? ['change its size', 'merge it'] : [], ...offers('sections')]; hint.textContent = `The ${name} from above, front at the bottom.${own.length ? ` Pick a section to ${either(own)}${offers('edges').length ? `, or ${edges} to ${either(offers('edges'))}` : ''}.` : ''}${dividers && offers('edges', true).length ? ` A divider can also ${either(offers('edges', true))}.` : ''}`;
     panel.hidden = !picked; merges.hidden = !picked || edge || !divided; fields.hidden = rest.hidden = !sizing || edge || !divided; elsewhere.hidden = sizing || edge; equal.hidden = !sizing || !(inside.sections.length < inside.columns.length * inside.rows.length || [...inside.columns, ...inside.rows].some(line => !line.auto));
     if (!picked) { filled = null; split.hidden = true; return; }
     for (const h of haves) {
@@ -202,8 +224,8 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   equal.onclick = () => { change({ widths: [], depths: [], merged: [] }, 'All sections are equal.'); button(here).focus(); };
 
   return {
-    show(now, from, sized) {
-      inside = now; lists = from; sizing = sized;
+    show(now, from, sized, holds = []) {
+      inside = now; lists = from; sizing = sized; taken = holds;
       if (picked?.along) picked = inside.edges.find(e => e.id === picked.id) || null;
       else if (picked) { // the section that has its first cell now
         const { column, row } = picked; picked = inside.sections.find(s => column >= s.column && column < s.column + s.across && row >= s.row && row < s.row + s.down) || null;

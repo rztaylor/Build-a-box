@@ -30,6 +30,7 @@
       <span class="group" role="presentation">Your box</span>
       <button role="tab" id="tab-box" data-tab="box" aria-controls="panel-box"><b>Box dimensions</b><i id="sum-box"></i></button>
       <button role="tab" id="tab-inside" data-tab="inside" aria-controls="panel-inside"><b>Inside</b><i id="sum-inside"></i></button>
+      <button role="tab" id="tab-tray" data-tab="tray" aria-controls="panel-tray"><b>Lift-out trays</b><i id="sum-tray"></i></button>
       <button role="tab" id="tab-lid" data-tab="lid" aria-controls="panel-lid"><b>Lid</b><i id="sum-lid"></i></button>
       <button role="tab" id="tab-walls" data-tab="walls" aria-controls="panel-walls"><b>Outer walls</b><i id="sum-walls"></i></button>
       <button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture" data-when="plates"><b>Faceplates</b><i id="sum-picture"></i></button>
@@ -84,9 +85,35 @@
       </section>
       <div data-slot="dividers"></div>
       <p class="small" data-when="raised">The raised front row is solid underneath, which uses more filament.</p>
-      <p class="small" data-when="lid">The preview leaves the lid off while you work in here.</p>
+      <p class="small" id="leftOff"></p>
     </section>
     <details data-when="dividers"><summary>Fine-tune</summary><div data-slot="insideFine"></div></details>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-tray" aria-labelledby="tab-tray" hidden>
+    <h2>Lift-out trays</h2>
+    <section>
+      <div data-slot="tray"></div>
+      <p class="small" id="trayNote"></p>
+      <div data-slot="trayRest"></div>
+      <p class="small" id="restNote" data-when="tray"></p>
+    </section>
+    <section data-when="tray">
+      <h3>Trays <span class="small">From the top down</span></h3>
+      <div id="trayList" role="group" aria-label="Trays, from the top down. Pick one to change it"></div>
+      <div class="bar" id="trayChanges"><button id="addTray">Add another like it</button><button id="dropTray">Take it off</button><span class="bar"><button class="plain" id="raiseTray" aria-label="Move it up">↑</button><button class="plain" id="lowerTray" aria-label="Move it down">↓</button></span><button id="sameTrays">Make all like this one</button></div>
+      <p class="small" id="reachNote"></p>
+      <p class="unseen" id="alikeNow" role="status"></p>
+    </section>
+    <section data-when="tray">
+      <h3 id="whichTray" aria-live="polite"></h3>
+      <div data-slot="trayLook"></div>
+      <div data-slot="traySections"></div>
+      <p class="small" id="traySizes"></p>
+      <div id="trayPlan"></div>
+      <div id="trayPlanMore"></div>
+      <p class="small">The two finger holds are drawn on the plan. Put a finger in each, press inwards and lift. They have a floor, so nothing falls through.</p>
+      <p class="small">Print the fit test first, as the gap around the trays is set under Print and download. The preview leaves off what is above this one while you work in here.</p>
+    </section>
   </div>
   <div class="panel" role="tabpanel" id="panel-lid" aria-labelledby="tab-lid" hidden>
     <h2>Lid</h2>

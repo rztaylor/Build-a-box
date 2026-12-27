@@ -1,9 +1,10 @@
-// The box's own parts: the box, its sliding lid, the dividers that can be taken
-// out, the floors that lift out, the caps that close its frames, and a small fit test.
+// The box's own parts: the box, its sliding lid, the trays that lift out of its top, the
+// dividers that can be taken out, the floors that lift out, the caps that close its frames,
+// and a small fit test.
 // `solid` comes from the shared engine and turns rectangles into a mesh; `patterns` is
 // the gallery for the walls. The page also runs this whole function inside its Web Worker.
 function makeBoxParts(solid, patterns) {
-  const { abs, min, max, hypot, sqrt, floor, sin, cos, PI } = Math, close = (a, b) => abs(a - b) < 1e-3;
+  const { abs, min, max, hypot, sqrt, floor, sin, cos, atan2, PI } = Math, close = (a, b) => abs(a - b) < 1e-3;
   const tidy = v => Math.round(v * 1e4) / 1e4; // as solid does it, so that a point is found again
   // Every wall is worked out as if it were the front one and then turned into
   // place: u runs left to right along it, and v is below zero outside the box.
@@ -33,7 +34,7 @@ function makeBoxParts(solid, patterns) {
       tongueWidth: run - 2 * STRIP - 2 * b.gap, tongueHeight: top - STRIP,
       left: STRIP + b.gap, bottom: STRIP, capAt: top, capHeight: b.frame - (lidded ? b.lid : 0),
       patternHeight: b.height - (lidded ? b.lid : 0) - 2 * BORDER,
-      raised, sectionHeight: b.height - b.lid - b.floor, raisedHeight: b.height - b.lid - b.floor - raised, // above the floor, and above a raised front row
+      raised, sectionHeight: ceilingOf(b) - b.floor, raisedHeight: ceilingOf(b) - b.floor - raised, // above the floor, and above a raised front row
     };
   }
   // ---------- how an inside is divided ----------
@@ -103,13 +104,97 @@ function makeBoxParts(solid, patterns) {
       ],
     };
   }
-  const spaceIn = b => ({ left: b.wall, front: b.wall, width: b.width - 2 * b.wall, depth: b.depth - 2 * b.wall, divider: b.divider });
+  // The ledges that a tray rests on, if it does, take some of the width.
+  const spaceIn = b => ({ left: b.wall + ledgeOf(b), front: b.wall, width: b.width - 2 * b.wall - 2 * ledgeOf(b), depth: b.depth - 2 * b.wall, divider: b.divider });
   const insideOf = b => layOut(spaceIn(b), b.layout);
   // A section wholly in the front row can be raised. One that goes further back has one
   // level floor, down where the rest is.
   const floorOf = (b, { row, down }) => b.floor + (row === 0 && down === 1 ? b.raise : 0);
   const isRaised = (b, section) => floorOf(b, section) > b.floor;
   const raisedBy = b => b.raise && b.layout && insideOf(b).sections.some(s => isRaised(b, s)) ? b.raise : 0; // how far, or 0 if no section is
+  // ---------- the trays that lift out ----------
+  // Shallow trays with sections of their own, one on the other, each as wide and deep as the
+  // box. `b.trays` has everything they share that is a number, as TRAY in settings.js
+  // describes it, and `list`, the depth inside and the `layout` of each, the top one first.
+  // Or it is null. The lowest rests `on` a 'ledge', on the 'dividers' or on the 'floor'. The
+  // ledge is a step along the whole of the left and the right wall, `ledge` wide. As parts
+  // have one height at each point, it goes all the way down to the floor. So the sections
+  // lie between the two, and everything about them follows. No divider reaches higher than
+  // the lowest tray, whatever that rests on.
+  const ledgeOf = b => b.trays?.on === 'ledge' ? b.trays.ledge : 0, ledgeAt = (b, side) => side === 'left' || side === 'right' ? ledgeOf(b) : 0;
+  const stackOf = ({ trays: { list, floor } }) => list.reduce((sum, t) => sum + floor + t.depth, 0); // how high they are together
+  // How high the underside of the lowest is. They stand on the floor, or on dividers whose
+  // height is given, and otherwise the top one is just below the lid or the rim.
+  function restOf(b) {
+    const { on, below } = b.trays;
+    return on === 'floor' ? b.floor + raisedBy(b) : on === 'dividers' && b.dividerHeight !== null ? b.floor + b.dividerHeight : b.height - b.lid - below - stackOf(b);
+  }
+  const ceilingOf = b => b.trays ? restOf(b) : b.height - b.lid; // what is above the sections: the lowest tray, the lid or the rim
+  // How a tray is gripped: by a finger hold in the middle of each of the two sides furthest
+  // apart, open to the wall of the box, as wide as the tab of a lifting floor and with the
+  // same room for a finger. It has a floor, so that nothing falls through. Fingers in both
+  // press inwards and lift. A nook beside one that is narrower than NOOK is filled in, and
+  // at least `least` of a section must be left past it.
+  const NOOK = 5;
+  // The trays of a box, the top one first, whether they can be held or not, which the rules
+  // say. Each is:
+  //   length, width, high   its size, and `floor`, how thick that is
+  //   at       where its lowest corner goes in the box
+  //   inside   its layout, from its own front left corner
+  //   along    which way the holds are from each other, 'x' or 'y'
+  //   holds    the holds, as [x0, y0, x1, y1], and `blocks` the same with their walls
+  //   wide     how wide they are, and `fills` what they and their walls take of the sections
+  //   cramped  the sections that they leave too little of, each with how much is `missing`
+  function traysIn(b) {
+    if (!b.trays) return [];
+    const { list, floor, clear } = b.trays, laid = new Map(), place = b.wall + clear;
+    let top = restOf(b) + stackOf(b);
+    return list.map(({ depth, layout }) => {
+      const key = JSON.stringify(layout), high = floor + depth; if (!laid.has(key)) laid.set(key, trayOf(b, layout)); // as they are often all alike
+      top -= high;
+      return { ...laid.get(key), high, at: [place, place, top] };
+    });
+  }
+  function trayOf(b, layout) {
+    const { floor, wall, divider, clear, least } = b.trays, [length, width] = [b.width, b.depth].map(v => v - 2 * b.wall - 2 * clear), inside = layOut({ left: wall, front: wall, width: length - 2 * wall, depth: width - 2 * wall, divider }, layout);
+    const along = length > width - 1e-3 ? 'x' : 'y', v = along === 'x' ? 'y' : 'x', [long, across] = along === 'x' ? [length, width] : [width, length];
+    const reach = TAB.finger - clear, wide = min(TAB.wide, across - 2 * wall), from = (across - wide) / 2, to = from + wide, ends = by => [[0, reach + by], [long - reach - by, long]], areas = by => ends(by).map(([u0, u1]) => lying(along, u0, from - by, u1, to + by));
+    const fills = [], cramped = [];
+    for (const s of inside.sections) {
+      const [u0, u1, v0, v1] = [s[along + 0], s[along + 1], s[v + 0], s[v + 1]], before = from - wall - v0, after = v1 - to - wall; // what is left of it in front of a hold and behind it
+      if (before > v1 - v0 - 1e-6 || after > v1 - v0 - 1e-6) continue;
+      const met = ends(wall).map(([a, c]) => a < u1 - 1e-6 && c > u0 + 1e-6), past = [met[0] ? ends(wall)[0][1] : u0, met[1] ? ends(wall)[1][0] : u1], left = past[1] - past[0];
+      if (!met[0] && !met[1]) continue;
+      const [start, end] = [before < NOOK ? v0 : from - wall, after < NOOK ? v1 : to + wall], spare = [start - v0, v1 - end];
+      met.forEach((is, i) => { if (is) fills.push(lying(along, i && left >= NOOK ? past[1] : u0, start, i || left < NOOK ? u1 : past[0], end)); });
+      if (left < least - 1e-6 && !(min(...spare) < 1e-6 && max(...spare) > least - 1e-6)) cramped.push({ section: s, missing: least - left });
+    }
+    return { length, width, floor, inside, along, holds: areas(0), blocks: areas(wall), wide, fills, cramped };
+  }
+  // Prints as it lies.
+  function tray({ length, width, high, floor, inside, holds, fills }) {
+    return solid([[0, 0, length, width, high], ...inside.sections.map(s => [s.x0, s.y0, s.x1, s.y1, floor]), ...fills.map(area => [...area, high]), ...holds.map(area => [...area, floor])]);
+  }
+  // The trays as parts, those that are alike as one. The mesh has their `places`, each with
+  // `at` and its `number` in the list, which begins with 1 at the top.
+  function trayParts(b) {
+    const all = traysIn(b);
+    return alike(all.map((t, id) => { const own = [t.high, t.inside.sections.map(s => [s.x0, s.y0, s.x1, s.y1])]; return { id, shape: t, own, back: own, at: t.at }; }))
+      .map(({ id, shape, places }) => ({ id, mesh: { ...tray(shape), places: places.map(({ at }) => ({ at, number: all.findIndex(t => t.at === at) + 1 })) } }));
+  }
+  // Whether the fixed dividers alone hold the trays level: they reach it, and the area they
+  // span has in it a load that lies `near` a corner of a tray, 20 mm from both sides, or a
+  // quarter of the way in if that is less. So it does not tip with only one end filled. Both
+  // are taken as they are at worst if the trays are pushed right over.
+  function trayHeld(b) {
+    const [x0, y0, x1, y1] = [b.wall, b.wall, b.width - b.wall, b.depth - b.wall], kept = 2 * b.trays.clear;
+    if (dividerTop(b) < restOf(b) - 1e-6) return false;
+    const spots = insideOf(b).edges.filter(e => !sideOf(e) && !b.loose?.at.includes(e.id)).map(e => [max(e.x0, x0 + kept), max(e.y0, y0 + kept), min(e.x1, x1 - kept), min(e.y1, y1 - kept)]).filter(([a, c, d, e]) => a < d && c < e).flatMap(([a, c, d, e]) => [[a, c], [d, c], [d, e], [a, e]]);
+    const [near, deep] = [x1 - x0, y1 - y0].map(size => min(20, (size - kept) / 4));
+    // A point is within what the spots span if they leave no half turn round it free.
+    const within = (x, y) => { const turns = spots.map(([a, c]) => atan2(c - y, a - x)).sort((p, q) => p - q); return turns.length > 2 && turns.every((turn, i) => (i ? turn - turns[i - 1] : turn - turns.at(-1) + 2 * PI) < PI + 1e-9); };
+    return [x0 + near, x1 - near].every(x => [y0 + deep, y1 - deep].every(y => within(x, y)));
+  }
   // ---------- holes in the floor ----------
   // A round hole goes right through the floor in the middle of its section, to push what is
   // in there up from below. `b.holes` has the ids of the sections with one, `at`, and the
@@ -124,7 +209,8 @@ function makeBoxParts(solid, patterns) {
   // of each that is as big as will fit. `b.cutouts` has the ids of the edges with one, `at`,
   // and the `width` and `depth` they share, or is null.
   const sideOf = edge => SIDES.find(s => edge.id.startsWith(s)); // none for a divider
-  const dividerTop = b => min(b.lid ? b.height - b.lid - 0.4 : b.height, b.floor + (b.dividerHeight ?? Infinity));
+  const dividerTop = b => min(b.lid ? b.height - b.lid - 0.4 : b.height, b.floor + (b.dividerHeight ?? Infinity), b.trays ? restOf(b) : Infinity);
+  const plateTop = b => b.trays ? min(dividerTop(b), restOf(b) - 0.4) : dividerTop(b); // of one that can be taken out, which must not lift the trays off what they rest on
   // Why an edge can have none, if so: its wall has a frame, or a rim that holds the lid.
   // The front wall lies wholly under the lid, so it can have one.
   function cutoutBar(b, edge) {
@@ -160,12 +246,14 @@ function makeBoxParts(solid, patterns) {
   // are moved to where the curve is at each height from `low` up. `turn` and `v0` to `v1`
   // place it all. `ends` are the points along the wall's face where ribs end, which must
   // stay where they are. So there is a side between each two of them, which keeps a hair
-  // away from both, as it does from the other side in the middle.
-  function cutoutShape(cut, turn, v0, v1, ends) {
+  // away from both, as it does from the other side in the middle. What is to be cut is only
+  // as `high` as this, if that is given, and where the curve is above it nothing is.
+  function cutoutShape(cut, turn, v0, v1, ends, high = Infinity) {
     const HAIR = 0.02, { at, width, round, bottom } = cut, half = width / 2, rects = [], sides = [], steps = Math.ceil(PI / 4 / sqrt(0.1 / round)); // less than 0.05 mm from round
     for (const way of [-1, 1]) {
       const kept = [0, ...ends.map(u => way * (u - at)).filter(s => s > 0 && s < half).sort((a, b) => a - b), half], low = kept.map(s => cutoutHeight(cut, s));
       for (let i = kept.length - 2; i >= 0; i--) { // the inner ones over the outer ones
+        if (low[i] > high - 1e-3) continue;
         const middle = at + way * (kept[i] + kept[i + 1]) / 2, [p, q] = [turn(at, v0), turn(middle, v1)];
         rects.push([min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]), low[i]]);
         const from = kept[i] + HAIR, to = kept[i + 1] - (kept[i + 1] < half ? HAIR : 0);
@@ -183,11 +271,12 @@ function makeBoxParts(solid, patterns) {
   // end. BEHIND is the least that is left of a wall or divider behind a slot, or between it
   // and what is beside it.
   const HOLDS = [1, 0.5], BEHIND = 0.8, slotWidth = b => b.divider + 2 * b.gap, slotDepth = (b, hold) => hold + 2 * b.gap;
-  // How thick the wall or divider that a slot is in must be. The plate must also get past
-  // the rim that holds a lid, which leans in over the wall, with half the gap to spare.
+  // How thick the wall or divider that a slot is in must be, besides a ledge along it. The
+  // plate must also get past the rim that holds a lid, which leans in over the wall, with
+  // half the gap to spare.
   function thickFor(b, { side, both }, hold = HOLDS.at(-1)) {
     const deep = slotDepth(b, hold);
-    return both ? 2 * deep + BEHIND : deep + (b.lid && side && side !== 'front' ? RIM + LEAN - b.gap / 2 : BEHIND);
+    return both ? 2 * deep + BEHIND : deep + (b.lid && side && side !== 'front' ? RIM + LEAN - b.gap / 2 : BEHIND) - ledgeAt(b, side);
   }
   // The posts where dividers meet, each with those that come to it: `front` and `back`, which
   // run along y, and `left` and `right`. Also the posts at the start and the end of each
@@ -289,7 +378,7 @@ function makeBoxParts(solid, patterns) {
   function shapeOf(b, { run, starts, stops, pieces }, deep) {
     const reach = deep - b.gap, start = starts - reach, length = stops - starts + 2 * reach, low = min(...pieces.map(p => p.floor));
     return {
-      length, height: dividerTop(b) - low, start, low,
+      length, height: plateTop(b) - low, start, low,
       notches: pieces.filter(p => p.floor > low).map(p => [p.from === starts ? 0 : p.from - b.gap - start, p.to === stops ? length : p.to + b.gap - start, p.floor - low]),
       cuts: run.map(e => cutoutOn(b, e)).filter(Boolean).map(c => c.middle - start),
     };
@@ -336,14 +425,13 @@ function makeBoxParts(solid, patterns) {
   // A loose plate on the floor of a section, that lifts what lies on it by two upright tabs.
   // `b.lifts` has the ids of the sections with one, `at`, or is null. Nothing in a section is
   // narrower above than at its floor, so the plate comes straight up. All round it is the gap
-  // and EASE more: it runs along four walls, and its first layer and the foot of those walls
+  // and `ease` more: it runs along four walls, and its first layer and the foot of those walls
   // both print a little wide. More would let more fall down beside it.
-  const EASE = 0.2;
   // What a tab is and needs, in mm: it is `wide` if there is room, and `least` wide. It is
   // `thick` up to 40 mm high, and 1 mm more for each 40 mm above that. By calculation, a push
   // of 2 N at its top then moves it by about a thirtieth of its height or less. It would break
   // at its foot, between two layers, so the `foot` spreads that much on all sides. It stops
-  // `below` the lid or the rim, and at least `grip` of it must be there to hold, with room for
+  // `below` the lid, the rim or the tray, and at least `grip` of it must be there to hold, with room for
   // a `finger` beside it. What is `between` the two is for the contents, and for the thumbs.
   const TAB = { wide: 25, least: 15, thick: 2, foot: 2, below: 1, grip: 10, finger: 15, between: 12 };
   const inSteps = v => Math.ceil(v * 5 - 1e-6) / 5; // of 0.2 mm, up
@@ -364,7 +452,7 @@ function makeBoxParts(solid, patterns) {
   //   fits      whether that is enough, and the tabs are wide enough
   function liftsIn(b) {
     if (!b.lifts) return [];
-    const { sections, edges } = insideOf(b), ids = new Set(b.lifts.at), beside = new Map(sections.filter(s => ids.has(s.id)).map(s => [s.id, []])), top = b.height - b.lid - TAB.below, clear = b.gap + EASE, enough = (has, least) => has > least - 1e-3; // as a third of something comes out a little off
+    const { sections, edges } = insideOf(b), ids = new Set(b.lifts.at), beside = new Map(sections.filter(s => ids.has(s.id)).map(s => [s.id, []])), top = ceilingOf(b) - TAB.below, clear = b.gap + b.ease, enough = (has, least) => has > least - 1e-3; // as a third of something comes out a little off
     const within = new Map(sections.map(s => [s.id, s]));
     for (const e of edges) for (const id of e.between) beside.get(id)?.push(e);
     // Where along an edge a finger gets at a tab from the other side: in a cutout, or over a
@@ -437,12 +525,13 @@ function makeBoxParts(solid, patterns) {
   const bump = (d, flat, end) => max(0, min(1, (end - abs(d)) / (end - flat)));
   // Stands upright. The front wall's face is y = 0 and any frame is outside it.
   function box(b) {
-    const z = sizes(b), H = b.height, W = b.width, D = b.depth, lid = b.lid ? lidSizes(b) : null, seat = H - b.lid;
+    const z = sizes(b), H = b.height, W = b.width, D = b.depth, lid = b.lid ? lidSizes(b) : null, seat = H - b.lid, ledge = ledgeOf(b);
     const out = [[0, 0, W, D, H]], levels = [], pins = [], dents = [], reliefs = [];
     const plated = s => b.walls[s] === 'plate', thick = z.slot + b.lip;
     if (lid) out.push([RIM, 0, W - RIM, D - RIM, seat]);
     if (b.layout) { // a slab as high as the dividers, with the sections cut out of it
-      out.push([b.wall, b.wall, W - b.wall, D - b.wall, dividerTop(b)]);
+      if (ledge) out.push([b.wall, b.wall, W - b.wall, D - b.wall, restOf(b)]);
+      out.push([b.wall + ledge, b.wall, W - b.wall - ledge, D - b.wall, dividerTop(b)]);
       for (const s of insideOf(b).sections) out.push([s.x0, s.y0, s.x1, s.y1, floorOf(b, s)]);
     }
     const holes = roundHoles(holesOf(b)); out.push(...holes.rects); pins.push(...holes.pins);
@@ -492,7 +581,10 @@ function makeBoxParts(solid, patterns) {
         }
         if (plated(next)) add(run, -thick, run + thick, 0, H); // square off the corner between two frames
       }
-      for (const c of own) cutOut(c, turn, 0, b.wall, ends);
+      for (const c of own) {
+        cutOut(c, turn, 0, b.wall, ends);
+        if (ledgeAt(b, s) && c.bottom < restOf(b) - 1e-3) cutOut(c, turn, b.wall, b.wall + ledge, ends, restOf(b)); // as much of the ledge as it reaches down into
+      }
     });
     if (loose) out.push(...loose.cuts);
     if (lid) for (const x of [RIM, W - RIM]) for (const d of [-2.5, -0.8, 0.8, 2.5]) pins.push([x, lid.front + lid.click + d]);
@@ -639,29 +731,35 @@ function makeBoxParts(solid, patterns) {
   // A short piece of each kind of join used, with its own small plate, cap and lid. The
   // lid has the pull of the real one, so that it can be tried too. For removable dividers,
   // whose slots are for `hold`, it is a low box with two slots, and a plate to go in. For
-  // lifting floors it is a low box with a cutout on two sides, and a small one to go in.
+  // lifting floors it is a low box with a cutout on two sides, and a small one to go in, and
+  // for a tray one with a ledge, and a small tray with both its finger holds.
   function fitTest(b, capped, hold, lifting) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
     if (capped) {
-      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, holes: null, loose: null, lifts: null, walls: { ...plain, front: 'plate' } };
+      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null, walls: { ...plain, front: 'plate' } };
       parts.push(box(m), plate(m), cap(m));
     }
     if (b.lid) {
       const front = b.walls.front === 'plate' ? 'plate' : 'plain';
-      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, letters: null, walls: { ...plain, front } };
+      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null, letters: null, walls: { ...plain, front } };
       parts.push(box(m), lid(m));
       if (front === 'plate') parts.push(cap(m), ...capped ? [] : [plate(m)]);
     }
     if (hold) {
       const least = tidy(slotDepth(b, hold) + BEHIND), wall = hold === HOLDS[0] ? max(3, least) : least; // no thicker, or its slots would be deeper
-      const m = { ...b, width: 2 * wall + b.divider + 24, depth: 2 * wall + 14, height: 16, wall, floor: 1, lid: 0, layout: { columns: [null, null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: { at: ['x0,0'], every: null }, lifts: null, walls: plain };
+      const m = { ...b, width: 2 * wall + b.divider + 24, depth: 2 * wall + 14, height: 16, wall, floor: 1, lid: 0, layout: { columns: [null, null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: { at: ['x0,0'], every: null }, lifts: null, trays: null, walls: plain };
       parts.push(box(m), panels(m, looseIn(m))[0].mesh);
     }
     if (lifting) {
-      const wall = 2, above = 3, height = 1 + above + TAB.grip + TAB.below, around = 2 * (wall + b.gap + EASE);
-      const m = { ...b, width: around + 28, depth: around + 18, height, wall, floor: 1, lid: 0, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: { at: ['left0', 'right0'], width: TAB.finger, depth: height - 1 - above }, holes: null, loose: null, lifts: { at: ['s0,0'] }, walls: plain };
+      const wall = 2, above = 3, height = 1 + above + TAB.grip + TAB.below, around = 2 * (wall + b.gap + b.ease);
+      const m = { ...b, width: around + 28, depth: around + 18, height, wall, floor: 1, lid: 0, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: { at: ['left0', 'right0'], width: TAB.finger, depth: height - 1 - above }, holes: null, loose: null, lifts: { at: ['s0,0'] }, trays: null, walls: plain };
       parts.push(box(m), risers(m)[0].mesh);
+    }
+    if (b.trays) {
+      const wall = 2, around = 2 * (wall + b.trays.clear), layout = { columns: [null], rows: [null], merged: [] }, small = { ...b.trays, floor: 1.6, on: 'ledge', list: [{ depth: TAB.grip, layout }] }, edge = 2 * small.wall;
+      const m = { ...b, width: around + 2 * (TAB.finger - small.clear) + edge + 4, depth: around + TAB.least + edge, height: 1 + 3 + stackOf({ trays: small }) + small.below, wall, floor: 1, lid: 0, layout, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: small, walls: plain };
+      parts.push(box(m), tray(traysIn(m)[0]));
     }
     const positions = new Float32Array(parts.reduce((n, p) => n + p.positions.length, 0));
     let n = 0, edge = 0;
@@ -682,9 +780,10 @@ function makeBoxParts(solid, patterns) {
     if (b.lid && b.walls.front === 'plate') parts.frontCap = cap(b, 'front');
     const loose = b.loose && looseIn(b); if (loose) for (const { id, mesh } of panels(b, loose)) parts['divider-' + id] = mesh;
     const lifting = risers(b); for (const { id, mesh } of lifting) parts['lift-' + id] = mesh;
-    if (capped.length || b.lid || loose || lifting.length) parts.fitTest = fitTest(b, capped.length > 0, loose?.hold, lifting.length > 0);
+    for (const { id, mesh } of trayParts(b)) parts['tray-' + id] = mesh;
+    if (capped.length || b.lid || loose || lifting.length || b.trays) parts.fitTest = fitTest(b, capped.length > 0, loose?.hold, lifting.length > 0);
     return parts;
   }
 
-  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, cutoutBar, cutoutOn, slotWidth, slotBehind: BEHIND, postsOf, looseIn, thickFor, liftsIn, liftTab: TAB, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, cutoutBar, cutoutOn, slotWidth, slotBehind: BEHIND, postsOf, looseIn, thickFor, liftsIn, liftTab: TAB, traysIn, restOf, stackOf, trayHeld, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }

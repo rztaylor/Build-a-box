@@ -22,9 +22,9 @@ const designs = makeDesigns({ sides: SIDES, styles: Object.keys(STYLES), fonts: 
 const PER_FACE = designs.faceStart, PER_IMAGE = Object.fromEntries(['plateFrom', 'zoom', 'panX', 'panY', 'colours'].map(k => [k, PER_FACE[k]])); // what starts afresh with a new picture
 const blank = () => ({ ...PER_FACE, picture: null, name: '', label: '', id: null, coming: null, away: null, overrides: {}, shifts: [], order: [], key: '', of: null, out: null, result: null });
 const faces = Object.fromEntries(SIDES.map(s => [s, blank()]));
-let tab = 'box', wall = 'front', side = 'front', made = null, pending = null, PARTS = [];
+let tab = 'box', wall = 'front', side = 'front', level = 0, made = null, pending = null, PARTS = [];
 const plated = (walls = set.walls) => SIDES.filter(s => walls[s] === 'plate');
-const face = () => faces[side];
+const face = () => faces[side], tray = () => set.trays[level]; // those that are being worked on
 
 // ---------- the controls ----------
 // Each one is a label holding its control, whose id is the setting's name. The size
@@ -47,7 +47,7 @@ const say = (text, bad) => { $('status').textContent = text; $('status').classNa
 const bed = makeBed({ fields: BED.map(s => $(s.name)), kept: stored(BEDSIZE), keep: size => store(BEDSIZE, size), changed: size => preview.useBed(size) });
 const preview = makePreview({
   viewer, bed, list: $('parts'), toggle: $('partsToggle'), title: $('partsTitle'), front: $('front'), angle: $('angle'), spoken: $('shown'), fit: $('fitted'), standing: () => turnTo(tab), download: p => save(stl(p.mesh.positions), p.file + '.stl'),
-  hidden: () => tab === 'inside' ? ['lid'] : [],
+  hidden: () => ({ inside: ['trays', 'lid'], tray: ['lid', ...set.trays.slice(0, level).map((_, i) => `tray ${i + 1}`)] })[tab] || [], // so that each plan is of what is on show
   picked: p => { if (p.wall && set.walls[p.wall] === 'plate') { wall = p.wall; edit(wall); explain(); } }, // so that what is on show is what is edited
 });
 const plan = makePlan({
@@ -58,6 +58,10 @@ const plan = makePlan({
     { list: 'looseDividers', of: 'edges', inner: true, label: 'Removable', words: ['removable', 'cannot be removable'], look: 'loose', offer: 'be made removable', now: () => ({ barred: checks.looseBars(set) }) },
     { list: 'liftingFloors', of: 'sections', label: 'Lifting floor', look: 'lifting', offer: 'put a lifting floor in it', now: () => ({ barred: {}, about: liftNotes() }) }],
   changed: ({ widths, depths, merged, ...others }) => { Object.assign(set, { columnWidths: widths, rowDepths: depths, mergedSections: merged, ...others }); changed = 'plan'; notes(); library.keep(); later(); },
+});
+const trayPlan = makePlan({
+  at: $('trayPlan'), more: $('trayPlanMore'), name: 'tray', layOut: boxParts.layOut, number: v => number(v), haves: [],
+  changed: ({ widths, depths, merged }) => { set = withChanges(set, { trayColumnWidths: widths, trayRowDepths: depths, trayMergedSections: merged }, level); changed = 'trayPlan'; notes(); library.keep(); later(); },
 });
 const sectionSizes = makeSectionSizes({
   at: $('sectionSizes'), number: v => number(v),
@@ -205,18 +209,19 @@ function drawBox() {
 }
 
 // The first thing wrong with the box: the reason, and the controls that could put it right.
-const problem = () => checks.faults(set, lettering(), Object.fromEntries(plated().map(s => [s, { ...faces[s], letters: wording(s) }])))[0] || null;
+const problem = (of = set) => checks.faults(of, lettering(), Object.fromEntries(plated().map(s => [s, { ...faces[s], letters: wording(s) }])))[0] || null;
 let wrong = null, changed = '';
 // Puts the reason beside the control concerned, in the open section if it is
 // there, marks that section in the list, and fades the preview, which is old.
 function explain() {
   document.querySelectorAll('.tabs .warn').forEach(e => e.classList.remove('warn'));
   document.querySelectorAll('[aria-describedby=why]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
-  document.body.classList.toggle('stale', !!wrong); plan.mark(wrong?.line); sectionSizes.mark();
+  document.body.classList.toggle('stale', !!wrong); plan.mark(wrong?.tray ? {} : wrong?.line); if (set.tray) { trayPlan.mark(wrong?.tray && wrong.at === level ? wrong.line : {}); markTrays(); } sectionSizes.mark();
   if (!wrong) { $('why')?.remove(); return; }
   const panelOf = id => $(id).closest('.panel'), away = id => $(id).closest('[hidden]:not(.panel)'); // away: not for the wall being worked on
-  // If it is about another faceplate than the one being worked on, that has to be picked first.
-  const elsewhere = wrong.face && wrong.face !== side, ids = elsewhere ? wrong.ids.map(id => id in PER_FACE ? 'whichPlate' : id) : wrong.ids;
+  // If it is about another faceplate or tray than the one being worked on, that has to be picked first.
+  const elsewhere = wrong.face && wrong.face !== side, above = wrong.tray && wrong.at !== undefined && wrong.at !== level;
+  const ids = elsewhere ? wrong.ids.map(id => id in PER_FACE ? 'whichPlate' : id) : above ? wrong.ids.map(id => id in TRAY_START || id === 'trayPlan' ? 'trayList' : id) : wrong.ids;
   const id = [changed, ...ids].find(id => ids.includes(id) && !away(id)) || ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
   const place = id === 'sectionSizes' && sectionSizes.groupOf(wrong.line) || $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
   if (folded) folded.open = true;
@@ -226,11 +231,11 @@ function explain() {
     p.setAttribute('role', 'alert'); place.after(p);
   }
   if ([id, wrong.ids[0]].includes('sectionSizes')) sectionSizes.mark(wrong.line); // even if the reason is beside the number of columns
-  if (!['plan', 'sectionSizes'].includes(id)) { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why'); } // those mark their own fields
+  if (!['plan', 'trayPlan', 'trayList', 'sectionSizes'].includes(id)) { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why'); } // those mark their own fields
   t.classList.add('warn'); $('sum-' + name).textContent = 'Needs a change';
   $('sum-print').textContent = 'Waiting for a change';
   say(name === tab ? 'This can’t be made yet. The reason is beside the setting.' : wrong.text + ' ', true);
-  if (name !== tab) $('status').append(Object.assign(document.createElement('button'), { textContent: `Go to ${t.querySelector('b').textContent}`, onclick: () => { if (elsewhere) choose(wrong.face); openTab(name, true); } }));
+  if (name !== tab) $('status').append(Object.assign(document.createElement('button'), { textContent: `Go to ${t.querySelector('b').textContent}`, onclick: () => { if (elsewhere) choose(wrong.face); if (above) pickTray(wrong.at); openTab(name, true); } }));
   $('facts').textContent = '';
 }
 function run() {
@@ -315,7 +320,7 @@ function report() { // what the status line and the list of sections say about t
   const inside = (key, one) => { const those = PARTS.filter(p => p.key.startsWith(key)), many = those.reduce((n, p) => n + p.at.length, 0); return many ? `, ${grams(those.reduce((v, p) => v + p.mesh.volume * p.at.length, 0))} g for the ${one}${many > 1 ? 's' : ''}` : ''; };
   summaries();
   say(gaps ? 'One of the parts has gaps in it. Try more smoothing.' : SIDES.some(s => faces[s].coming) ? ARRIVING : 'Ready to print', gaps);
-  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}${inside('divider-', 'removable divider')}${inside('lift-', 'lifting floor')}.`;
+  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}${inside('divider-', 'removable divider')}${inside('lift-', 'lifting floor')}${inside('tray-', 'tray')}.`;
 }
 
 // ---------- saving ----------
@@ -413,7 +418,7 @@ const PULLING = { // how to open the lid with each pull
   notch: 'Hook a fingertip in the notch and pull to open it.',
   none: 'It has nothing to pull on, so push it open with a flat hand.',
 };
-const home = id => id in PER_FACE ? face() : set;
+const home = id => id in PER_FACE ? face() : id in TRAY_START ? tray() : set;
 // As many colours as there are filaments ticked can be chosen for a picture.
 function counts() {
   const most = set.inks.filter(f => f.on).length;
@@ -444,15 +449,15 @@ function notes() {
   for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall, face());
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
-  for (const s of SETTINGS.filter(s => s.name in more)) { const [least, most] = limitsOf(set, s); $(s.name).min = Math.ceil(least); $(s.name).max = Math.floor(most); } // whole, as the arrows of the field count from there
+  for (const s of SETTINGS.filter(s => s.name in more)) { const [least, most] = limitsOf(set, s); $(s.name).min = Math.ceil(least); $(s.name).max = most < least ? '' : Math.floor(most); } // whole, as the arrows of the field count from there
   $('sizeNote').textContent = fits ? set.sizeBy === 'outside' ? `Inside, it is ${by(k => b[k] - more[k])}.` : `The outside of its walls is ${by(k => b[k])}.` : `The ${set.sizeBy === 'outside' ? 'inside' : 'outside'} follows once every size makes sense.`; // never empty, or the fields below would move
   $('boxNote').textContent = fits ? `With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
-  const high = `${number(z.sectionHeight)} mm high${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
+  const filled = b.trays?.on === 'floor', under = set.trays.length > 1 ? 'trays' : 'tray', high = filled ? `the ${under} on its floor` : `${number(Math.max(0, z.sectionHeight))} mm high${b.trays ? ` under the ${under}` : ''}${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
   const spaces = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], low = b.raise > 0 && sections.some(s => !s.row && s.down > 1);
-  $('insideNote').textContent = !fits ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]} and` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
+  $('insideNote').textContent = !fits || !Number.isFinite(z.sectionHeight) || b.trays && !filled && !typedRight() ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]}${filled ? ', with' : ' and'}` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
   const lists = { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections, cutouts: set.cutouts, floorHoles: set.floorHoles, looseDividers: set.looseDividers, liftingFloors: set.liftingFloors };
   plan.show(inside, lists, RULES.asWhole(set)); sectionSizes.show({ columns: inside.columns.length, rows: inside.rows.length }, lists);
-  $('heightNote').textContent = `The height is the usable one, from the floor to ${b.lid ? 'the underside of the lid' : 'the rim'}.${z.raisedHeight > 0 && z.raised ? ` In the raised front row it is ${number(z.raisedHeight)} mm.` : ''}`;
+  $('heightNote').textContent = `The height is the usable one, from the floor to ${b.trays && !filled ? `the underside of the ${set.trays.length > 1 ? 'lowest ' : ''}tray` : b.lid ? 'the underside of the lid' : 'the rim'}${filled ? `, with the ${under}` : ''}.${z.raisedHeight > 0 && z.raised ? ` In the raised front row it is ${number(z.raisedHeight)} mm.` : ''}`;
   const leftOut = (count, one, why, those) => count === 1 ? ` One ${one} is left out, as its ${why}.` : count ? ` ${count} ${one}s are left out, as their ${those}.` : '';
   const kept = set.cutouts.length - inside.edges.filter(e => set.cutouts.includes(e.id) && boxParts.cutoutBar(b, e) !== 'plate').length; // a lid does not leave them out: they are refused
   $('cutoutNote').textContent = `The depth is measured from the top of the wall or divider.${leftOut(kept, 'cutout', 'wall or divider is not there now or cannot have one', 'walls or dividers are not there now or cannot have one')}`;
@@ -462,6 +467,8 @@ function notes() {
   $('looseNote').textContent = `${loose ? 'Each stands on the floor and slides out of its slots from above. Print the fit test first, as the gap in the slots is set under Print and download.' : ''}${extra}${leftOut(set.looseDividers.filter(id => !inside.edges.some(e => e.id === id)).length, 'removable divider', 'place is not there now', 'places are not there now')}`.trim();
   const lifting = set.liftingFloors.filter(id => sections.some(s => s.id === id)).length;
   $('liftNote').textContent = `${lifting ? 'Each is a loose plate with two upright tabs. Lift both tabs to raise everything on it. Pick its section to see how much room it leaves. Print the fit test first, as the gap around it is set under Print and download.' : ''}${leftOut(set.liftingFloors.length - lifting, 'lifting floor', 'section is not there now', 'sections are not there now')}`.trim();
+  $('leftOff').textContent = b.trays || b.lid ? `The preview leaves the ${[b.trays && under, b.lid && 'lid'].filter(Boolean).join(' and the ')} off while you work in here.` : '';
+  trayNotes(b, z);
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
   const words = wording(side);
@@ -471,6 +478,40 @@ function notes() {
   const text = lettering();
   $('textNote').textContent = text ? `The text is ${number(text.width)} × ${number(text.height)} mm and sits in the middle of the lid.` : '';
   $('snapped').textContent = Number.isFinite(t + s) ? `Prints as ${number(t)} mm plus ${number(s)} mm per colour, so every filament change lands exactly between two layers. Use the same height for your first layer.` : '';
+}
+// Whether every number of the box and its trays is one it may be.
+const typedRight = () => SETTINGS.every(s => s.type !== 'number' || s.each === 'face' || s.when && !RULES[s.when](set) || (s.each ? set.trays : [set]).every(of => { const [least, most] = limitsOf(set, s); return of[s.name] >= least && of[s.name] <= most; }));
+// What the trays take and leave. What a ledge takes is said before they are switched on, as
+// the sections may have been made to measure.
+const REACH = 80, HAND = 90; // how far down a finger still lifts a tray, and the room a hand needs to go in, in mm
+function trayNotes(b, z) {
+  const ledge = number(ledgeWidth(set)), both = number(2 * ledgeWidth(set)), known = typedRight() && [b.width, b.depth, b.height].every(v => v > 0), bySection = RULES.bySection(set), open = undivided(set);
+  const many = set.trays.length > 1, [they, them, s] = many ? ['trays', 'them', ''] : ['tray', 'it', 's'], narrower = `makes ${bySection ? 'the box' : 'the space for the sections'} ${both} mm ${bySection ? 'wider' : 'narrower'}`;
+  $('trayRest').options[0].text = open ? 'The floor' : 'The dividers';
+  if (!b.trays) { $('trayNote').textContent = `Shallow trays with sections of their own, as wide and deep as the box, that lift out one after the other.${known && set.trayRest === 'ledge' ? ` The ledge they rest on ${narrower}.` : ''}`; return; }
+  const all = boxParts.traysIn(b), t = all[level], { sections, columns, rows } = t.inside, fits = known && [...columns, ...rows].every(line => line.size > 0), stack = boxParts.stackOf(b), { on, below } = b.trays;
+  const rest = boxParts.restOf(b), top = b.height - b.lid, spare = top - rest - stack, end = b.lid ? 'lid' : 'rim', takes = `The ${they} take${s} ${number(stack)} mm with ${many ? 'their floors' : 'its floor'}`;
+  const fit = known && z.raisedHeight > -1e-6 && spare > 0; // or the reason that they do not says enough
+  $('trayNote').textContent = !known ? 'How much height is left follows once every size makes sense.'
+    : !fit ? `${takes}.` : on === 'floor' ? `${takes}, and ${number(spare)} mm of height is left above ${them}.`
+    : `There is ${number(z.sectionHeight)} mm of height left under the ${they}${z.raised ? `, and ${number(z.raisedHeight)} mm in the raised front row` : ''}. ${takes}, and end${s} ${number(spare)} mm below the ${end}.`;
+  const heavy = known && z.sectionHeight > 0 ? `, which takes at most ${grams(2 * b.trays.ledge * (b.depth - 2 * b.wall) * z.sectionHeight)} g` : '', held = known && (open || boxParts.trayHeld({ ...b, trays: { ...b.trays, on: 'dividers' } }));
+  $('restNote').textContent = on === 'floor' ? `The box is not divided, so the ${they} stand${s} on its floor. A ledge would hold ${them} up, to keep larger things below.` : on === 'dividers' ? held ? `The fixed dividers end where the ${they} begin${s} and hold ${them} up.` : ''
+    : `The ledge runs along the left and the right wall, ${known ? `${ledge} mm wide and ` : ''}solid down to the floor${heavy}.${known ? ` It ${narrower}.` : ''}${held && !open ? ` The dividers of this box reach far enough to hold the ${they} without one.` : ''}`;
+  // Where the lowest finger holds are, and what would bring them within reach. Each is tried.
+  // Trays that hang from the top come nearer if there are fewer or they are lower. Others only
+  // do in a lower box or on a ledge, and maybe not even then.
+  const depthOf = b => { const low = boxParts.traysIn(b).at(-1); return b.height - low.at[2] - low.high; }, down = depthOf(b), across = Math.min(b.width, b.depth) - 2 * b.wall, helps = changes => { const next = { ...set, ...changes }; return depthOf(boxFrom(next)) <= REACH && !problem(next); };
+  const far = fit && down > REACH && across < HAND, hung = on === 'ledge' || on === 'dividers' && b.dividerHeight === null, lower = Math.ceil((set.height - spare + below) * 100 - 1e-4) / 100;
+  const nearer = !far ? [] : hung ? ['fewer or lower trays'] : [helps({ height: lower }) && 'a lower box', helps({ trayRest: 'ledge' }) && 'a ledge'].filter(Boolean); if (far && !nearer.length) nearer.push('fewer or lower trays on a ledge');
+  $('reachNote').textContent = far ? `The finger holds of the ${many ? 'lowest ' : ''}tray are ${number(down)} mm down, which is further than most fingers reach, and the box is too narrow for a hand. You can tip the box to get it out. ${nearer.join(', ').replace(/^./, c => c.toUpperCase())} or ${HAND} mm of room both ways inside would bring it within reach.` : '';
+  // How big the sections are, what takes part of some, and why walls are not at their thinnest.
+  const each = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], part = sections.filter(s => t.fills.some(([x0, y0, x1, y1]) => x0 < s.x1 - 1e-6 && x1 > s.x0 + 1e-6 && y0 < s.y1 - 1e-6 && y1 > s.y0 + 1e-6)).length;
+  const { wall, divider } = b.trays, deep = trayThick(Math.max(...set.trays.map(t => t.trayDepth))), thickest = [divider > TRAY.divider && 'dividers', wall > TRAY.wall && wall === deep && 'walls'].filter(Boolean), of = many ? 'all trays' : 'the tray';
+  const thick = `${thickest.length ? ` The ${thickest.join(' and ')} of ${of} are ${number(deep)} mm thick, because ${many ? 'of the deepest one' : 'it is this deep'}.` : ''}${wall > TRAY.wall && wall > deep ? ` The walls of ${of} are ${number(wall)} mm thick, because of the gap setting.` : ''}`;
+  $('traySizes').textContent = !fits ? '' : `${sections.length === 1 ? `One open space, ${each[0]}` : each.length > 1 ? `${sections.length} sections of different sizes` : `${sections.length} sections, each ${each[0]}`}. The finger holds take part of ${sections.length === 1 ? 'it' : part === 1 ? 'one' : part === sections.length ? part === 2 ? 'both' : 'all of them' : `${part} of them`}.${thick}`;
+  listTrays(all);
+  trayPlan.show(t.inside, { widths: tray().trayColumnWidths, depths: tray().trayRowDepths, merged: tray().trayMergedSections }, true, t.blocks);
 }
 // What each lifting floor leaves of its section, and how its tabs are held, by the id of
 // the section. Nothing for one that does not fit, as the reason for that says enough.
@@ -499,6 +540,7 @@ function summaries() {
   const b = boxOf(), n = boxParts.insideOf(b).sections.length, put = (id, text) => { $('sum-' + id).textContent = text; };
   put('box', `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`);
   put('inside', n > 1 ? `${n} sections` : 'One open space');
+  const trays = boxParts.traysIn(b), each = [...new Set(set.trays.map((_, i) => trayText(trays, i)))]; put('tray', !b.trays ? 'None' : trays.length === 1 ? each[0] : `${trays.length} trays${each.length > 1 ? '' : `, ${sectionsIn(trays[0])} each`}`);
   put('lid', !set.lid ? 'None' : set.lidText.trim() ? `Sliding, “${set.lidText.trim().replace(/\s+/g, ' ')}”` : 'Sliding');
   put('walls', [...new Set(SIDES.map(s => STYLES[set.walls[s]]))].join(', '));
   put('picture', plated().length === 4 ? 'All four walls' : plated().map((s, i) => i ? s : s[0].toUpperCase() + s.slice(1)).join(' and '));
@@ -543,7 +585,7 @@ const TURNS = { front: 0, right: -Math.PI / 2, back: Math.PI, left: Math.PI / 2 
 // How the box is turned to show what each section changes. Print and download
 // changes nothing, but starts from the usual angle.
 const VIEWS = {
-  box: () => [-0.55, 0.45], inside: () => [-0.35, 1.0], lid: () => [-0.3, 0.85], walls: () => [TURNS[wall] - 0.45, 0.35],
+  box: () => [-0.55, 0.45], inside: () => [-0.35, 1.0], tray: () => [-0.35, 1.0], lid: () => [-0.3, 0.85], walls: () => [TURNS[wall] - 0.45, 0.35],
   picture: () => [TURNS[side] - 0.25, 0.15], print: () => [-0.55, 0.45],
 };
 const turnTo = section => viewer?.look(...(VIEWS[section] || VIEWS.box)());
@@ -584,6 +626,7 @@ document.querySelector('.side').addEventListener('input', e => {
     const { columnWidths, rowDepths } = set; if (RULES.asWhole(set)) shared = { columnWidths, rowDepths };
     Object.assign(set, remeasured(set, t.value, boxParts.insideOf, shared)); fillIn();
   } else if (FIELDS.includes(t.id)) {
+    if (t.id in TRAY_START) set.trays = set.trays.map((of, i) => i === level ? { ...of } : of); // which may be shared with a design that is kept
     home(t.id)[t.id] = t.type === 'checkbox' ? t.checked : t.type === 'number' || t.type === 'range' ? t.valueAsNumber : t.value;
     if (t.id === 'colours') face().colours = Number(t.value);
     if (['columns', 'rows', 'dividers'].includes(t.id)) Object.assign(set, relined(set, t.id));
@@ -625,6 +668,35 @@ $('lid').onclick = e => { if (!offered(e.target)) e.preventDefault(); }; // whic
 $('reset').onclick = () => { relist(copy(DEFAULTS.inks)); library.keep(); later(); };
 $('lidText').onfocus = () => { preview.openSection('lid'); viewer?.look(0, 1.1); }; // see the lid from above
 $('toParts').onclick = () => preview.open(true);
+
+// ---------- trays ----------
+const sectionsIn = t => t.inside.sections.length > 1 ? `${t.inside.sections.length} sections` : 'one open space', trayText = (all, i) => { const deep = set.trays[i].trayDepth, [least, most] = limitsOf(set, SETTINGS.find(s => s.name === 'trayDepth')); return all[i] ? `${deep >= least && deep <= most ? `${number(deep)} mm deep, ` : ''}${sectionsIn(all[i])}` : ''; };
+// The list of trays, in the order they lie in the box. The buttons in it are only made
+// again if there are more or fewer, so that the keyboard keeps its place.
+function listTrays(all) {
+  const list = $('trayList'), many = all.length > 1, may = (id, can) => $(id).setAttribute('aria-disabled', !can);
+  if (list.children.length !== all.length) list.replaceChildren(...all.map((_, i) => Object.assign(document.createElement('button'), { innerHTML: `<b>Tray ${i + 1}</b><span></span>`, onclick: () => pickTray(i) })));
+  all.forEach((_, i) => { const row = list.children[i]; row.lastChild.textContent = trayText(all, i); row.setAttribute('aria-pressed', i === level); });
+  const which = many ? `Tray ${level + 1} of ${all.length}` : 'The tray'; if ($('whichTray').textContent !== which) $('whichTray').textContent = which;
+  may('addTray', all.length < MOST_TRAYS); may('dropTray', many); may('raiseTray', level > 0); may('lowerTray', level < all.length - 1); for (const id of ['raiseTray', 'lowerTray']) $(id).hidden = !many;
+  $('sameTrays').hidden = new Set(set.trays.map(t => JSON.stringify(t))).size < 2; if (!$('sameTrays').hidden) $('alikeNow').textContent = '';
+}
+function markTrays() {
+  [...$('trayList').children].forEach((row, i) => { const bad = !!wrong?.tray && wrong.at === i; row.classList.toggle('bad', bad); row.setAttribute('aria-label', `${row.firstChild.textContent}, ${row.lastChild.textContent}${bad ? ', needs a change' : ''}`); });
+}
+function pickTray(i) { level = i; trayPlan.forget(); fillIn(); explain(); preview.openSection(tab); } // which leaves off those above it
+function changeTrays(trays, i) { set.trays = trays; changed = 'trayList'; pickTray(i); library.keep(); run(); }
+for (const [id, change] of Object.entries({
+  addTray: all => [all.toSpliced(level + 1, 0, copy(all[level])), level + 1],
+  dropTray: all => [all.toSpliced(level, 1), Math.min(level, all.length - 2)],
+  raiseTray: all => [all.with(level - 1, all[level]).with(level, all[level - 1]), level - 1],
+  lowerTray: all => [all.with(level + 1, all[level]).with(level, all[level + 1]), level + 1],
+  sameTrays: all => [all.map(() => copy(all[level])), level],
+})) $(id).onclick = () => {
+  if (!offered($(id))) return;
+  changeTrays(...change(set.trays));
+  if (id === 'sameTrays') { $('trayList').children[level].focus(); $('alikeNow').textContent = 'All trays are alike now.'; } else $('alikeNow').textContent = ''; // that button is gone then
+};
 
 // ---------- sections ----------
 const narrow = matchMedia('(max-width: 900px)'), turned = () => document.querySelector('.tabs').setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
@@ -715,10 +787,10 @@ function place(design, canvases) {
     if (canvas) Object.assign(f, kept, { id, picture: canvas, overrides: matches });
     else if (design.faces[s]) { Object.assign(f, id ? designs.textOf(kept) : kept, balloon()); if (id) designs.standIn(f, design.faces[s]); }
   }
-  side = wall = plated()[0] || 'front';
+  side = wall = plated()[0] || 'front'; level = 0;
   lend(side); // which is shown even if it has no faceplate
   made = null; PARTS = []; preview.use(PARTS); preview.choose('together');
-  plan.forget(); shared = null; edit(side);
+  plan.forget(); trayPlan.forget(); shared = null; edit(side);
 }
 $('designName').oninput = () => { library.keep(); summaries(); };
 addEventListener('focus', () => library.refresh()); // another window may have changed them

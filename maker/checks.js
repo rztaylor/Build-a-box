@@ -3,13 +3,13 @@
 // what a wall style or a lid would need before it can be chosen. No page code here,
 // and no geometry: the sizes of the box come from makeBoxParts. The settings, their
 // limits, when each applies and the box they describe come from settings.js, by its
-// SETTINGS, limitsOf, RULES, allowance, measured, linesIn, relined and boxFrom. What a
+// SETTINGS, limitsOf, RULES, allowance, measured, linesIn, relined, withChanges and boxFrom. What a
 // column, row, edge or section is called, which columns or rows an edge runs along, and
 // what another number of them or another size does to their sizes, comes from sections.js,
 // by its columnName, rowName, edgeName, sectionName, linesAlong, resized and withSize.
 //
-//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, lidRoom, leastLid, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, lidRoom, leastLid, onSide, sides }) {
+//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
@@ -48,7 +48,12 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     { count: 'columns', list: 'columnWidths', size: 'width', one: 'column', wide: 'wide', named: columnName },
     { count: 'rows', list: 'rowDepths', size: 'depth', one: 'row', wide: 'deep', named: rowName },
   ];
-  const linesOf = (set, { count }) => set.dividers ? linesIn(set[count]) : 1; // how many there are
+  // The same for the tray that is `at` this place in the list, which has settings of its own.
+  // `of` is what its layout calls them, as in that of the box, and `its` what to call it.
+  const trayName = (set, at) => set.trays.length > 1 ? `tray ${at + 1}` : 'the tray', those = set => set.trays.length > 1 ? 'trays' : 'tray';
+  const trayWays = (set, at) => WAYS.map(way => ({ ...way, tray: true, at, its: ` of ${trayName(set, at)}`, of: way.count, count: way.size === 'width' ? 'trayColumns' : 'trayRows', list: way.size === 'width' ? 'trayColumnWidths' : 'trayRowDepths', named: i => `${way.named(i)} of ${trayName(set, at)}` }));
+  const holderOf = (set, { tray, at }) => tray ? set.trays[at] : set; // what has the settings for them
+  const linesOf = (set, { count, tray, at }) => tray ? linesIn(set.trays[at][count]) : set.dividers ? linesIn(set[count]) : 1; // how many there are
   const settingOf = name => SETTINGS.find(s => s.name === name);
   // The number to use instead, as an offer in words. "Fewer columns" is the next one down.
   const useText = (n, now, one) => `use ${n === now + 1 ? `more ${one}s` : n === now - 1 ? `fewer ${one}s` : `${n} ${one}${n > 1 ? 's' : ''}`}`;
@@ -60,8 +65,8 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   //   spare   what is left over with none automatic, below zero if they do not fit
   // `room` is all there is, `taken` what those set and the dividers take of it, and
   // `autos` how many are automatic.
-  function misfit(set, { count, size }) {
-    const b = boxFrom(set), { [size]: room, divider } = spaceIn(b), sizes = b.layout[count], { lines, spare } = lineUp(0, room, sizes, divider);
+  function misfit(set, { count, size, tray, at, of = count }) {
+    const b = boxFrom(set), { [size]: room, divider } = tray ? traysIn(b)[at].inside.space : spaceIn(b), sizes = (tray ? b.trays.list[at] : b).layout[of], { lines, spare } = lineUp(0, room, sizes, divider);
     const small = sizes.findIndex(v => v !== null && !(v >= LEAST_LINE)), each = lines.find(line => line.auto)?.size;
     const taken = sizes.reduce((sum, v) => sum + (v ?? 0), (sizes.length - 1) * divider), autos = sizes.filter(v => v === null).length;
     return small >= 0 || lack(each, LEAST_LINE) || spare ? { small, each, spare, room, taken, autos } : null;
@@ -70,26 +75,28 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // the fault by itself: an automatic size may be too small, and the box cannot have
   // just any size. The words are general, such as "use fewer columns", only if the next
   // one does it, and otherwise name one that does. The plan always has a way out, as the
-  // sections would all fit if they were equal.
-  function sizesFault(set, way) {
-    const { count, list, size, one, wide, named } = way, wrong = misfit(set, way);
+  // sections would all fit if they were equal. For a tray, `sound` says of other settings
+  // whether they bring no other fault.
+  function sizesFault(set, way, sound = () => true) {
+    const { count, list, size, one, wide, named, tray, at, its = '', of = count } = way, wrong = misfit(set, way), plan = tray ? 'trayPlan' : 'plan', own = holderOf(set, way);
     if (!wrong) return null;
-    const { small, each, spare, room, taken, autos } = wrong, clears = changes => !misfit({ ...set, ...changes }, way);
-    const emptied = i => clears({ [list]: set[list].map((v, k) => k === i ? null : v) }), counts = COUNTS.filter(n => clears({ [count]: n }));
-    if (small >= 0) return { ids: ['plan', ...counts.length ? [count] : []], line: { of: count, at: small }, text: `${capital(named(small))} needs a ${size} of at least ${LEAST_LINE} mm${emptied(small) ? ', or none at all to be automatic' : ''}.` };
+    const { small, each, spare, room, taken, autos } = wrong, clears = changes => { const next = withChanges(set, changes, at); return !misfit(next, way) && sound(next); };
+    const emptied = i => clears({ [list]: own[list].map((v, k) => k === i ? null : v) }), counts = COUNTS.filter(n => clears({ [count]: n }));
+    if (small >= 0) return { tray, at, ids: [plan, ...counts.length ? [count] : []], line: { of, at: small }, text: `${capital(named(small))} needs a ${size} of at least ${LEAST_LINE} mm${emptied(small) ? ', or none at all to be automatic' : ''}.` };
     // The size of the box that would just do, as it is typed in.
     const fit = Math.ceil((set[size] + taken + autos * LEAST_LINE - room) * 100 - 1e-4) / 100, [least, most] = limitsOf(set, settingOf(size)), resizing = fit >= least && fit <= most && clears({ [size]: fit });
     const many = autos > 1 ? 's' : '', short = !autos && spare > 0;
-    const reason = !autos ? `The ${one}s and the dividers between them take ${number(taken)} mm, but the inside is ${number(room)} mm ${wide}`
-      : each > 0 ? `The sizes you set leave ${number(each)} mm for ${many ? 'each' : 'the'} automatic ${one}, which needs ${LEAST_LINE} mm` : `The sizes you set leave no room for the automatic ${one}${many}`;
-    const all = Array.from({ length: Math.min(set[count], MOST_LINES) }, (_, i) => i), empty = autos ? [] : all.filter(emptied), next = short ? counts.find(n => n > set[count]) : counts.findLast(n => n < set[count]);
+    const reason = !autos ? `The ${one}s${its} and the dividers between them take ${number(taken)} mm, but ${tray ? 'it is' : 'the inside is'} ${number(room)} mm ${wide}${tray ? ' inside' : ''}`
+      : each > 0 ? `The sizes you set leave ${number(each)} mm for ${many ? 'each' : 'the'} automatic ${one}${its}, which needs ${LEAST_LINE} mm` : `The sizes you set leave no room for the automatic ${one}${many}${its}`;
+    const all = Array.from({ length: Math.min(own[count], MOST_LINES) }, (_, i) => i), empty = autos ? [] : all.filter(emptied), next = short ? counts.find(n => n > own[count]) : counts.findLast(n => n < own[count]), without = tray && sound({ ...set, tray: false });
     const ways = [
       !short && (autos ? 'set smaller sizes' : `make the ${one}s smaller`),
       empty.length && `leave ${empty.length === all.length ? 'one' : named(empty[0])} empty to ${short ? 'take the rest' : 'be automatic'}`,
-      next && useText(next, set[count], one),
+      next && useText(next, own[count], one),
       resizing && `give the box a ${size} of ${number(fit)} mm${set.sizeBy === 'inside' ? ' inside' : ''}`,
+      without && `do without the ${those(set)}`,
     ].filter(Boolean);
-    return { line: { of: count }, ids: ['plan', counts.length && count, resizing && size, clears({ divider: settingOf('divider').min }) && 'divider'].filter(Boolean), text: `${reason}. ${asOffer(ways)}` };
+    return { tray, at, line: { of }, ids: [plan, counts.length && count, resizing && size, tray ? without && 'tray' : clears({ divider: settingOf('divider').min }) && 'divider'].filter(Boolean), text: `${reason}. ${asOffer(ways)}` };
   }
   // The same for a box measured by section, where the sizes always fit, as the box follows
   // from them. But each must be given, and the box must not come out too big or too small.
@@ -114,7 +121,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     ].filter(Boolean);
     return {
       ids: [...ids, next && count, wall && 'wall', lines > 1 && clears({ divider: settingOf('divider')[big ? 'min' : 'max'] }) && 'divider'].filter(Boolean), line: { of: count },
-      text: `${lines > 1 ? `The ${one}s, the dividers between them` : 'The section'} and the walls come to ${number(outer)} mm, but the box ${big ? `can be at most ${max}` : `must be at least ${min}`} mm ${wide}. ${ways.length ? asOffer(ways) : `Make the ${one}s smaller and use fewer of them.`}`,
+      text: `${lines > 1 ? `The ${one}s, the dividers between them` : 'The section'}${ledgesOf(set) && size === 'width' ? ', the ledges for the trays' : ''} and the walls come to ${number(outer)} mm, but the box ${big ? `can be at most ${max}` : `must be at least ${min}`} mm ${wide}. ${ways.length ? asOffer(ways) : `Make the ${one}s smaller and use fewer of them.`}`,
     };
   }
 
@@ -156,15 +163,19 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // box, or by section what `wider` gives, as widerLines does. `clears` tries each. They come
   // with the control for each.
   function roomier(set, ways, clears, wider) {
-    const found = [];
-    for (const way of ways) {
-      const { count, size, one } = way;
-      if (RULES.bySection(set)) { const more = wider(way); if (more && clears(more.changes)) found.push(['sectionSizes', more.text]); continue; }
-      const fewer = COUNTS.findLast(n => n < set[count] && clears({ [count]: n })); if (fewer) found.push([count, useText(fewer, set[count], one)]);
-      let [low, high] = [Math.floor(set[size]) + 1, limitsOf(set, settingOf(size))[1]]; // the smallest in whole mm, as how much each section gets of it depends on the rest
-      if (low <= high && clears({ [size]: high })) { while (low < high) { const middle = Math.floor((low + high) / 2); if (clears({ [size]: middle })) high = middle; else low = middle + 1; } found.push([size, boxText(set, size, low)]); }
-    }
-    return found;
+    return ways.flatMap(way => {
+      const { count, one } = way, fewer = !RULES.bySection(set) && COUNTS.findLast(n => n < set[count] && clears({ [count]: n }));
+      return [...fewer ? [[count, useText(fewer, set[count], one)]] : [], ...bigger(set, way, clears, wider)];
+    });
+  }
+  // A bigger box alone.
+  function bigger(set, way, clears, wider) {
+    const { size } = way;
+    if (RULES.bySection(set)) { const more = wider(way); return more && clears(more.changes) ? [['sectionSizes', more.text]] : []; }
+    let [low, high] = [Math.floor(set[size]) + 1, limitsOf(set, settingOf(size))[1]]; // the smallest in whole mm, as how much each section gets of it depends on the rest
+    if (!(low <= high && clears({ [size]: high }))) return [];
+    while (low < high) { const middle = Math.floor((low + high) / 2); if (clears({ [size]: middle })) high = middle; else low = middle + 1; }
+    return [[size, boxText(set, size, low)]];
   }
   // Those of one kind that leave too little `beside` or `below`, as a fault with the ways
   // out, or null. Each way is tried, and offered only if it clears all of them by itself
@@ -202,12 +213,18 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     const single = runs.every(([first, last]) => first === last && first === runs[0][0]), what = linesOf(set, way) > 1 ? named(runs[0][0]) : inside.sections.length > 1 ? 'the sections' : 'the section';
     return { changes: { [list]: sizes }, text: `make ${single ? `${what} at least ${number(least)} mm ${wide}` : `the ${one}s ${{ wide: 'wider', deep: 'deeper' }[wide]}`} under Box dimensions` };
   }
+  // The same with the least that `does`, to a hundredth, for these `lines` of columns or rows.
+  function leastWider(set, way, lines, does) {
+    const to = n => widerLines(set, way, lines, n / 100);
+    let [low, high] = [100 * LEAST_LINE, 100 * MOST_SIZE]; while (low < high) { const middle = Math.floor((low + high) / 2); if (does(to(middle).changes)) high = middle; else low = middle + 1; }
+    return to(low);
+  }
   // Those in a wall that holds the lid, as a fault, or null. To do without the lid is only
   // offered if the box can be made then. `faces` are those that `faults` was given.
   function rimFault(set, faces) {
     const b = boxFrom(set), { edges } = insideOf(b), cut = edges.filter(e => b.cutouts.at.includes(e.id) && cutoutBar(b, e) === 'lid');
     if (!cut.length) return null;
-    const walls = sides.filter(s => cut.some(e => e.id.startsWith(s))), last = walls.pop(), one = !walls.length && cut.length === 1, without = !faults({ ...set, lid: false }, null, faces).length;
+    const walls = sides.filter(s => cut.some(e => e.id.startsWith(s))), last = walls.pop(), one = !walls.length && cut.length === 1, without = fine({ ...set, lid: false }, null, faces);
     return { ids: [without && 'lid', 'plan'].filter(Boolean), lid: true, line: { of: 'edges', list: 'cutouts', at: cut.map(e => e.id) }, text: `The ${walls.length ? `${walls.join(', ')} and ${last} walls hold` : `${last} wall holds`} the lid, which slides in a rim along the top. ${one ? 'The cutout' : 'Cutouts'} there would cut that rim. Take ${one ? 'it' : 'them'} off${without ? ', or do without the lid' : ''}.${others(b, edges)}` };
   }
   // Where a cutout can go instead, if anywhere.
@@ -287,7 +304,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
       const ways = [], offer = (id, value, words) => { if (clears({ [id]: value })) ways.push([id, words]); };
       function clears(changes) {
         const now = { ...set, ...changes }, c = boxFrom(now), found = looseIn(c);
-        return !thinFor(c, found, walls).length && !unheld(found) && !tooClose(now, c) && (walls || !thinFor(c, found, true).length) && !liftsWrong(now) && !otherFaults({ ...now, liftingFloors: [] }, letters, faces).length;
+        return !thinFor(c, found, walls).length && !unheld(found) && !tooClose(now, c) && (walls || !thinFor(c, found, true).length) && sound(now, letters, faces);
       }
       if (need <= settingOf(id).max) offer(id, need, `make the ${what} at least ${number(need)} mm thick${walls ? ' (under Box dimensions, Fine-tune)' : ' (under Inside, Fine-tune)'}`);
       if (lidded) offer('lid', false, 'do without the lid');
@@ -324,7 +341,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     // Each way out is tried. It must clear this fault by itself, leave every lifting floor
     // where it is, and leave no other reason but one about removable dividers that is there now.
     const held = looseFits(set);
-    const clears = changes => { const next = { ...set, ...changes }, then = wrong(next); return then.count === now.count && !then[kind] && Object.keys(LIFT_FAULTS).every(k => then[k] <= now[k]) && !otherFaults({ ...next, liftingFloors: [] }, letters, faces).length && (!held || looseFits(next)); };
+    const clears = changes => { const next = { ...set, ...changes }, then = wrong(next); return then.count === now.count && !then[kind] && Object.keys(LIFT_FAULTS).every(k => then[k] <= now[k]) && sound({ ...next, liftingFloors: [] }, letters, faces) && (!held || looseFits(next)); };
     const short = all.filter(l => LIFT_FAULTS[kind](set, b, l)), missing = Math.max(...short.map(l => LIFT_FAULTS[kind](set, b, l))), ways = [], offer = (id, value, words) => { if (clears({ [id]: value })) ways.push([id, words]); };
     const one = short.length === 1, [l] = short, where = one ? HOLES.where(insideOf(b), l.section) : '', height = upTo(set.height + missing), dividerHeight = upTo(set.dividerHeight + missing), more = {};
     if (kind === 'loose') offer('dividerHeight', dividerHeight, `make the dividers at least ${number(dividerHeight)} mm high`);
@@ -335,11 +352,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
       Object.assign(more, { needs: { height: b.height + missing }, lid: ways.some(way => way[0] === 'lid') });
     }
     if (kind === 'tight') {
-      const wider = way => { // by section, the least that does, to a hundredth
-        const lines = short.map(({ section: s }) => ({ size: way.size, lines: way.size === 'width' ? [s.column, s.column + s.across - 1] : [s.row, s.row + s.down - 1] })), to = n => widerLines(set, way, lines, n / 100);
-        let [low, high] = [100 * LEAST_LINE, 100 * MOST_SIZE]; while (low < high) { const middle = Math.floor((low + high) / 2); if (!wrong({ ...set, ...to(middle).changes }).tight) high = middle; else low = middle + 1; }
-        return to(low);
-      };
+      const wider = way => leastWider(set, way, short.map(({ section: s }) => ({ size: way.size, lines: way.size === 'width' ? [s.column, s.column + s.across - 1] : [s.row, s.row + s.down - 1] })), changes => !wrong({ ...set, ...changes }).tight);
       ways.push(...cutoutsFor(set, b, short, clears), ...roomier(set, WAYS, clears, wider));
     }
     const { grip, finger, between } = liftTab, narrow = tight(l.wide, liftTab.least), size = narrow ? l.width + 2 * l.clear : l.length + 2 * l.clear, across = (l.along === 'x') === !narrow ? 'wide' : 'deep', behind = l.tabs.some(t => !t.open);
@@ -364,10 +377,130 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     return found ? [[null, `give ${its} ${found.length === 1 ? `a finger cutout ${found[0]}` : `finger cutouts ${found[0] === left ? 'on the left and right' : 'in front and behind'}`}`]] : [];
   }
 
+  // ---------- the trays ----------
+  // What can be wrong with all of them: they are too high for the room there is, or leave
+  // too little under them, they are too narrow for their finger holds, or the dividers do
+  // not hold them level. `tooHigh` is by how much.
+  const tooHigh = b => Math.max(lack(trayRoom(b), stackOf(b)), restsUp(b) ? 0 : lack(sizes(b).raisedHeight, ROOM));
+  // Whether they stand on the floor or on dividers of a height that is given, and how much
+  // height there is above that, or above such dividers beside a ledge.
+  const restsUp = b => b.trays.on === 'floor' || b.trays.on === 'dividers' && b.dividerHeight !== null;
+  const trayRoom = b => { const base = restsUp(b) ? restOf(b) : b.dividerHeight !== null && insideOf(b).sections.length > 1 ? b.floor + b.dividerHeight : -Infinity; return b.height - b.lid - b.trays.below - base; };
+  const TRAY_FAULTS = {
+    low: b => tooHigh(b) > 0,
+    narrow: (b, all) => lack(all[0].wide, liftTab.least) > 0,
+    tips: b => b.trays.on === 'dividers' && !trayHeld(b),
+  };
+  // And with each: its sections are too small or do not fit, or a finger hold leaves too
+  // little of one.
+  const EACH_TRAY = {
+    whole: (set, at) => set.trays[at].trayColumns % 1 || set.trays[at].trayRows % 1,
+    ...Object.fromEntries([0, 1].map(i => [['trayColumns', 'trayRows'][i], (set, at) => !!misfit(set, trayWays(set, at)[i])])),
+    cramped: (set, at, all) => all[at].cramped.length > 0,
+  };
+  // Every one there is, as { kind, at }, the first of each kind first.
+  function trayFaultsIn(set) {
+    const b = boxFrom(set), all = traysIn(b), seen = new Map(), places = set.trays.map((_, at) => at);
+    if (!all.length || ![b.width, b.depth, b.height].every(Number.isFinite)) return [];
+    const wrong = (kind, at) => { const key = kind + JSON.stringify(b.trays.list[at].layout) + (kind === 'whole' ? at : ''); if (!seen.has(key)) seen.set(key, !!EACH_TRAY[kind](set, at, all)); return seen.get(key); }; // once for those that are alike
+    return [...places.filter(at => wrong('whole', at)).map(at => ({ kind: 'whole', at })), ...Object.keys(TRAY_FAULTS).filter(kind => TRAY_FAULTS[kind](b, all)).map(kind => ({ kind })), ...Object.keys(EACH_TRAY).slice(1).flatMap(kind => places.filter(at => wrong(kind, at)).map(at => ({ kind, at })))];
+  }
+  // Whether nothing is wrong but maybe with removable dividers. It is asked for each way out
+  // that is tried, so what would put a tray or a lifting floor right is not worked out.
+  // `known` are those of trayFaultsIn that do not count, and `most` how many others there may be.
+  function sound(set, letters, faces, known = [], most = 0) {
+    const others = otherFaults(set, letters, faces, true);
+    return others.length <= most && !others.some(f => f.over) && !liftsWrong(set) && trayFaultsIn(set).every(f => known.some(({ kind, at }) => kind === f.kind && at === f.at));
+  }
+  const fine = (set, letters, faces) => looseFits(set) && sound(set, letters, faces); // whether the box can be made
+  // Lower ones, or fewer, that take this much less height. All of them are made lower together,
+  // taken from the deepest, and it does not matter which of them go.
+  function lessHeight(set, missing, clears) {
+    const many = set.trays.length > 1, least = settingOf('trayDepth').min, spare = set.trays.reduce((sum, t) => sum + Math.max(0, t.trayDepth - least), 0), less = Math.ceil(missing * 10 - 1e-4) / 10, ways = [];
+    const lower = () => { let left = less; return set.trays.map(t => { const by = Math.min(left, Math.max(0, t.trayDepth - least)); left -= by; return { ...t, trayDepth: Math.round((t.trayDepth - by) * 1e4) / 1e4 }; }); };
+    if (!lack(spare, less) && clears({ trays: lower() })) ways.push(many ? ['trayList', `make them ${number(less)} mm lower in all`] : ['trayDepth', `make the tray ${number(Math.floor((set.trays[0].trayDepth - missing) * 10 + 1e-4) / 10)} mm deep or less`]);
+    const deepest = [...set.trays].sort((p, q) => q.trayDepth - p.trayDepth), fewer = COUNTS.findLast(n => n < set.trays.length && [deepest.slice(0, n), deepest.slice(-n)].every(trays => clears({ trays })));
+    if (fewer) ways.push(['trayList', useText(fewer, set.trays.length, 'tray')]);
+    return ways;
+  }
+  // The reason for the first of them. By section the box grows with the trays, and `over` is
+  // by how much they then make it higher than any box can be.
+  function trayFault(set, letters, faces, over = 0) {
+    const inThem = trayFaultsIn(set), now = over ? [{ kind: 'over' }, ...inThem] : inThem, [{ kind, at } = {}] = now, most = over ? otherFaults(set, letters, faces, true).length - 1 : 0, many = set.trays.length > 1, [they, them, are] = many ? ['trays', 'them', 'are'] : ['tray', 'it', 'is'];
+    if (!kind) return null;
+    if (kind === 'whole') return { tray: true, at, ids: ['trayColumns', 'trayRows', 'tray'], text: `The number of sections in ${trayName(set, at)} must be whole.` };
+    // Each way out is tried. It must clear this fault by itself, and leave no other reason but
+    // one about the trays or removable dividers that is there now.
+    const held = looseFits(set), fits = next => sound(next, letters, faces, now.slice(1), most) && (!held || looseFits(next)), clears = changes => fits(withChanges(set, changes, at));
+    const b = boxFrom(set), all = traysIn(b), t = all[at ?? 0], ways = [], offer = (id, value, words) => { if (clears({ [id]: value })) ways.push([id, words]); }, more = {};
+    const [along, across] = t.along === 'x' ? WAYS : [...WAYS].reverse(), wider = way => leastWider(set, way, [{ size: way.size, lines: [0, linesOf(set, way) - 1] }], clears);
+    // The last way out is to do without them. If even that is not enough by itself and there
+    // is no other, what the box needs then is said with it.
+    const fault = (text, more) => {
+      offer('tray', false, `do without the ${they}`);
+      const left = !ways.length && faults({ ...set, tray: false }, letters, faces)[0]; if (left) ways.push(['tray', `do without the ${they}`]);
+      return { tray: true, at, text: `${text} ${asOffer(ways.map(way => way[1]))}${left ? ` Then there is more to change: ${left.text}` : ''}`, ...more, ids: [...new Set(ways.map(way => way[0]))] };
+    };
+    if (kind === 'over') {
+      const highest = settingOf('height').max; let under = set.height, less = lessHeight(set, over, clears);
+      if (!less.length && under > ROOM) { // the height would have to be less too, so this is for the least there can be
+        const low = { ...set, height: ROOM }; over -= under - ROOM; under = ROOM;
+        less = lessHeight(low, over, changes => sound({ ...low, ...changes }, letters, faces, now.slice(1), most));
+      }
+      ways.push(...less); if (b.lid) offer('lid', false, 'do without the lid');
+      return fault(`The ${they} ${many ? 'come' : 'comes'} to ${rounded(stackOf(b), 1)} mm with ${many ? 'their floors' : 'its floor'}. With ${under > ROOM ? '' : 'only '}${number(under)} mm of height under ${them} the box would be ${number(highest + over)} mm high, and it can be ${highest} mm at most.`, { over: true });
+    }
+    if (kind === 'low') {
+      const z = sizes(b), { on } = b.trays, missing = tooHigh(b), height = upTo(set.height + missing), room = trayRoom(b);
+      ways.push(...lessHeight(set, missing, clears));
+      const short = RULES.shortDividers(set) && on !== 'floor' && Math.floor((set.dividerHeight - missing) * 100 + 1e-4) / 100;
+      if (short >= settingOf('dividerHeight').min) offer('dividerHeight', short, `make the dividers ${number(short)} mm high or less`);
+      if (RULES.raised(set)) offer('raise', 0, 'raise the front row less');
+      if (height <= limitsOf(set, settingOf('height'))[1]) offer('height', height, boxText(set, 'height', height));
+      if (b.lid) offer('lid', false, 'do without the lid');
+      const text = lack(room, stackOf(b)) ? `The ${they} ${many ? 'come' : 'comes'} to ${rounded(stackOf(b), 1)} mm with ${many ? 'their floors' : 'its floor'}, but there is room for only ${rounded(Math.max(0, room), -1)} mm between the ${on === 'floor' ? z.raised ? 'raised floor' : 'floor' : 'dividers'} and the ${b.lid ? 'lid' : 'rim'}.`
+        : `The ${they} ${many ? 'leave' : 'leaves'} ${number(Math.max(0, z.raisedHeight))} mm of height ${z.raised ? 'above the raised front row' : `under ${them}`}, and at least ${ROOM} mm is needed.`;
+      return fault(text, { needs: { height: b.height + missing }, lid: ways.some(way => way[0] === 'lid') });
+    }
+    if (kind === 'narrow') {
+      ways.push(...bigger(set, across, clears, wider));
+      return fault(`The ${they} ${are} too ${{ wide: 'narrow', deep: 'shallow' }[across.wide]} from ${across.size === 'depth' ? 'front to back' : 'left to right'} for ${many ? 'their' : 'its'} finger holds, which must be ${liftTab.least} mm wide.`);
+    }
+    if (kind === 'tips') {
+      offer('trayRest', 'ledge', `rest ${them} on a ledge`);
+      return fault(`The ${they} would tip on the dividers when a corner is filled, as the fixed ones do not reach far enough towards every corner.`);
+    }
+    const waysIn = trayWays(set, at), its = trayName(set, at), own = waysIn.find(way => way.count === kind), mine = set.trays[at];
+    if (own) {
+      const { lines } = lineUp(0, t.inside.space[own.size], Array(linesOf(set, own)).fill(null), b.trays.divider), few = lack(lines[0].size, LEAST_LINE);
+      if (!few) return sizesFault(set, own, fits); // or there are too many of them, whatever their sizes
+      const fewer = COUNTS.findLast(n => n < mine[own.count] && clears({ [own.count]: n })); if (fewer) ways.push([own.count, useText(fewer, mine[own.count], own.one)]);
+      return fault(`The ${own.one}s of ${its} would be less than ${LEAST_LINE} mm ${own.wide}.`);
+    }
+    // Cramped by a finger hold.
+    const way = waysIn.find(way => way.size === along.size), { count, list, one, wide } = way, [first, span] = t.along === 'x' ? ['column', 'across'] : ['row', 'down'], single = t.cramped.length === 1;
+    const fewer = COUNTS.findLast(n => n < mine[count] && clears({ [count]: n })); if (fewer) ways.push([count, useText(fewer, mine[count], one)]);
+    // Or the columns that the holds are in are made wider, each to what it needs.
+    const widths = new Map(t.cramped.filter(({ section: s }) => s[span] === 1).map(({ section: s, missing }) => [s[first], upTo(s[t.along + 1] - s[t.along + 0] + missing)])), each = [...widths.keys()].sort((p, q) => p - q), size = Math.max(...widths.values());
+    if (widths.size && clears({ [list]: each.reduce((sizes, i) => withSize(sizes, i, size), mine[list]) })) ways.push(['trayPlan', `make ${each.map(i => each.length > 1 ? along.named(i) : way.named(i)).join(' and ')} at least ${number(size)} mm ${wide}`]);
+    ways.push(...bigger(set, along, clears, wider));
+    const found = fault(`The finger ${single ? 'hold' : 'holds'} of ${its} ${single ? 'leaves' : 'leave'} too little of ${single && t.inside.sections.length > 1 ? sectionName(t.inside, t.cramped[0].section).replace(/^C/, 'c') : single ? 'it' : `${t.cramped.length} of its sections`}. At least ${LEAST_LINE} mm must be left past ${single ? 'it' : 'them'}.`);
+    return { ...found, ids: [...new Set([...found.ids.filter(id => id !== 'tray'), 'trayPlan', ...found.ids])], line: { of: 'sections', at: t.cramped.map(c => c.section.id) } };
+  }
+  // Trays also take room from the sections of the box, and so can be why something else no
+  // longer fits. Then the reason says so, with what would do. It is only offered if the box
+  // can be made then.
+  function blameTrays(set, fault, letters, faces) {
+    const [they, them] = set.trays.length > 1 ? ['trays take', 'them'] : ['tray takes', 'it'], under = ledgesOf(set) ? 'below' : 'ledge';
+    const ways = [['trayRest', { trayRest: under }, `rest ${them} on ${under === 'ledge' ? 'a ledge' : undivided(set) ? 'the floor' : 'the dividers'}`], ['tray', { tray: false }, `do without ${them}`]].filter(([, changes]) => fine({ ...set, ...changes }, letters, faces));
+    return ways.length ? { ...fault, ids: [...fault.ids, ...ways.map(way => way[0])], text: `${fault.text} The ${they} some of the room, so you could also ${ways.map(way => way[2]).join(' or ')} (under Lift-out trays).` } : fault;
+  }
+
   // Everything wrong with the settings, the most basic first, as only the first is
   // shown. `letters` has the width and height of the text on the lid, if it has any.
   // `faces` has what each faceplate has for itself, by its wall, with the `letters` of its
-  // own text. Without it, only the box itself is looked at.
+  // own text. Without it, only the box itself is looked at. What is wrong with the
+  // trays themselves is only looked at once the rest is right.
   //   ids     the controls that could put it right, by id, the likeliest first. Each
   //           must help on its own
   //   text    the reason, in words
@@ -376,16 +509,29 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   //   wall    the wall whose style is at fault, if it is one
   //   face    the wall whose faceplate the reason is about, if that has settings of its own
   //           among `ids`. They must be those of this wall
+  //   tray    true if it is about the trays themselves, and `at` the place in the list of the
+  //           one it is about, if it is about one. Then `ids` and `line` are about that one
   //   lid     true if it would not be wrong, or not as wrong, without the lid
   //   line    whose sizes are at fault: `of` is 'columns' or 'rows', and `at` the place
   //           of the one, or nothing if it is all those that are set. Or it is about
   //           what some have: `of` is 'edges' or 'sections', `at` their ids and `list` the
   //           setting that has those with it
   function faults(set, letters, faces = {}) {
-    return [...otherFaults(set, letters, faces), ...[looseFault(set, letters, faces)].filter(Boolean)];
+    const found = [...otherFaults(set, letters, faces), ...[looseFault(set, letters, faces)].filter(Boolean)], [first, ...rest] = found;
+    return set.tray && first && !first.tray && !first.typed ? [blameTrays(set, first, letters, faces), ...rest] : found;
+  }
+  // Why trays leave no height for what is under them, in a box measured by section. It is for
+  // the height that was typed, or for the least there can be if that is none.
+  const depthsWrong = set => { const { min, max } = settingOf('trayDepth'); return !set.trays.every(t => t.trayDepth >= min && t.trayDepth <= max); };
+  function overFault(set, letters, faces, bare) {
+    if (bare) return { ids: ['tray'], text: '', tray: true, over: true };
+    const setting = settingOf('height'), height = set.height >= ROOM && set.height <= limitsOf({ ...set, tray: false }, setting)[1] ? set.height : ROOM;
+    return trayFault({ ...set, height }, letters, faces, height - limitsOf(set, setting)[1]);
   }
   // All but that of the removable dividers, which comes last. Its ways out are tried on these.
-  function otherFaults(set, letters, faces = {}) {
+  // With `bare`, those of the trays and the lifting floors are left out too, but not what the
+  // trays take from the rest.
+  function otherFaults(set, letters, faces = {}, bare = false) {
     const bySection = RULES.bySection(set), found = [];
     // By section, the width and depth come from the sizes of the columns and rows.
     function check(bad, ids, text, more) {
@@ -394,9 +540,11 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
       found.push(way ? { ids: [...new Set(list.map(id => WAYS.some(way => way.size === id) ? 'sectionSizes' : id))], text, line: { of: way.count }, ...more } : { ids: list, text, ...more });
     }
     for (const s of SETTINGS.filter(s => s.type === 'number' && !s.each && (!s.when || RULES[s.when](set)))) {
-      const [least, most] = limitsOf(set, s), v = set[s.name];
-      check(!Number.isFinite(v) || lack(v, least) || lack(most, v), s.name, `Choose a number from ${rounded(least, 1)} to ${rounded(most, -1)}${bySection && s.name === 'height' ? `, as the box with its floor${set.lid ? ' and lid' : ''} can be ${s.min} to ${s.max} mm high` : ''}.`);
+      const v = set[s.name], trays = bySection && s.name === 'height' && set.tray, of = trays && depthsWrong(set) ? { ...set, tray: false } : set, [least, most] = limitsOf(of, s); // a depth that is wrong has its own reason
+      if (trays && lack(most, ROOM) && !lack(limitsOf({ ...set, tray: false }, s)[1], ROOM)) { found.push(overFault(set, letters, faces, bare)); continue; }
+      check(!Number.isFinite(v) || lack(v, least) || lack(most, v), s.name, `Choose a number from ${rounded(least, 1)} to ${rounded(most, -1)}${bySection && s.name === 'height' ? `, as the box with its floor${set.lid && set.tray ? ', trays and lid' : set.lid ? ' and lid' : set.tray ? ' and trays' : ''} can be ${s.min} to ${s.max} mm high` : ''}.`, { typed: !(bySection && s.name === 'height') });
     }
+    if (set.tray) set.trays.forEach((t, at) => { const { min, max } = settingOf('trayDepth'), v = t.trayDepth; check(!(v >= min && v <= max), 'trayDepth', `${set.trays.length > 1 ? `For tray ${at + 1}, choose` : 'Choose'} a number from ${min} to ${max}.`, { typed: true, tray: true, at }); for (const k of ['trayColumns', 'trayRows']) check(!(t[k] >= 1 && t[k] <= MOST_LINES), k, `${set.trays.length > 1 ? `For tray ${at + 1}, choose` : 'Choose'} a number from 1 to ${MOST_LINES}.`, { typed: true, tray: true, at }); });
     check(!set.inks.some(f => f.on), 'inks', 'Tick at least one filament.');
     const b = boxFrom(set), z = sizes(b), run = s => onSide(b, s).run, along = s => ['front', 'back'].includes(s) ? 'width' : 'depth';
     check(set.dividers && (set.columns % 1 || set.rows % 1), 'columns', 'The number of sections must be whole.');
@@ -414,7 +562,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
       const own = !cramped && !crowded && sizesFault(set, way);
       if (own) found.push(own);
     }
-    const shallow = lack(z.raisedHeight, ROOM), deeper = { height: b.height + shallow }, enough = `${inWords(set, deeper)}, to leave ${ROOM} mm of room`;
+    const shallow = b.trays && !lack(sizes({ ...b, trays: null }).raisedHeight, ROOM) ? 0 : lack(z.raisedHeight, ROOM), deeper = { height: b.height + shallow }, enough = `${inWords(set, deeper)}, to leave ${ROOM} mm of room`;
     const shallowText = {
       raise: `The raised front row is nearly as high as the box. Raise it less, or give the box ${enough} above it.`,
       lid: `With this lid, the box needs ${enough} inside. Make it higher, or its floor or lid thinner.`,
@@ -478,7 +626,8 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     }
     if (b.cutouts) found.push(...[rimFault(set, faces), roomFault(set, CUTOUTS, 'beside'), roomFault(set, CUTOUTS, 'below')].filter(Boolean));
     if (b.holes) found.push(...[shaftFault(set), roomFault(set, HOLES, 'beside')].filter(Boolean));
-    if (b.lifts) found.push(...[liftFault(set, letters, faces)].filter(Boolean));
+    if (b.lifts && !bare) found.push(...[liftFault(set, letters, faces)].filter(Boolean));
+    if (b.trays && !bare && !found.length) found.push(...[trayFault(set, letters, faces)].filter(Boolean));
     return found;
   }
 
@@ -504,7 +653,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // long to look at.
   function styleNeeds(set, walls, style) {
     const tried = { ...set, liftingFloors: [], looseDividers: [], walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
-    return needed(tried, faults(tried).filter(f => walls.includes(f.wall)), ['frame', 'patternSize']);
+    return needed(tried, otherFaults(tried, null, {}, true).filter(f => walls.includes(f.wall)), ['frame', 'patternSize']);
   }
   // The same for a sliding lid. Under one the front wall is lower, which can leave
   // too little of it for its pattern.
