@@ -46,6 +46,15 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The title of the list and the Parts button say how many parts are too big, since the part may be out of sight or the list closed.
 - Changing the bed only marks the list again. It makes no parts. The size is stored at every keystroke, but the list waits until the typing stops. Do not mark it on `change` instead: that fires as a button is pressed, and the list would move from under the mouse.
 
+## The plan of the inside
+
+- It is in the Inside section whenever there is more than one cell. With equal sections there is only the drawing and one line of text. The controls for sizes, merging and splitting come with picking a section.
+- It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high. If that takes more room than there is, it scrolls inside its own frame.
+- A size that is set is bold. An empty field is automatic: the automatic columns or rows share what is left.
+- Merging makes the smallest rectangle with both sections, and takes any section it would cut in whole.
+- Sizes that do not fit are still drawn, so that they can be put right there. A column or row that is too small is marked, and so are the fields of the sizes at fault. The reason goes under the size fields, or beside the width, depth or number of sections if that was changed last.
+- Which section is picked belongs to the page. It is not part of a design.
+
 ## Adding a setting
 
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
@@ -109,6 +118,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 ## Accessibility
 
 - The sections follow the ARIA tab pattern with arrow keys. On/off settings are switches. Toggle groups use `aria-pressed`.
+- In the plan of the inside, each section is a button with `aria-pressed`, named by its columns, rows and size. One of them is in the tab order. The arrow keys go to the nearest one that way, Home and End to the ends of the row. What merging and splitting did is said in a live region.
 - In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. Another says which parts are too big for the printer, only when that changes. What was said while the start screen was up is said again when the editor opens. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
 - Once a picture has been opened, a live region says which wall now has it, if that wall shows it and not text. The region is outside the sections, so that it is never hidden. In the converter the name of the picture is one.
 - The preview and the crop box work from the keyboard, and the status line is a live region. A reason beside a control is an alert, and describes that control.

@@ -3,13 +3,15 @@
 // into a design, brings older designs up to date, checks one that came from anywhere
 // else, and turns a design into a file and back. No page code here. Where designs are kept is in
 // shelf.js, and saving and opening them in library.js. The settings and their
-// starting values come from settings.js, by its SETTINGS and OTHER, and the size of the
-// biggest picture from shared/picturefile.js, by its MOST_SIDE.
+// starting values come from settings.js, by its SETTINGS and OTHER, the size of the
+// biggest picture from shared/picturefile.js, by its MOST_SIDE, and the check of how the
+// inside is divided from sections.js, by its soundSizes and soundMerges.
 //
 // A design is plain data:
 //   version   DESIGN_VERSION when it was saved. See UPDATES below
 //   name      what it is called
-//   set       every setting of the whole box, and the style of each wall
+//   set       every setting of the whole box, the sizes and merged sections of the
+//             inside, and the style of each wall
 //   faces     for each wall with a faceplate: `picture` is the key of its picture,
 //             `name` and `label` what that is called, then its crop, and
 //             `matches`, from a colour of the picture to a filament, and `order`,
@@ -34,6 +36,8 @@ function makeDesigns({ sides, styles, fonts }) {
   const each = SETTINGS.filter(s => s.each), whole = SETTINGS.filter(s => !s.each);
   // The settings of a faceplate's text, which stay when its picture changes or is lost.
   const textOf = face => Object.fromEntries(each.filter(s => s.name.startsWith('plate')).map(s => [s.name, face[s.name]]));
+  // The lists that say how the inside is divided, each with its label and its check.
+  const LAYOUT = [['columnWidths', 'Column widths', soundSizes], ['rowDepths', 'Row depths', soundSizes], ['mergedSections', 'Merged sections', soundMerges]];
   // What a faceplate starts with. The crop is how far along its free travel it sits.
   const faceStart = { ...Object.fromEntries(each.map(s => [s.name, s.initial])), panX: 0.5, panY: 0.5 };
 
@@ -57,7 +61,7 @@ function makeDesigns({ sides, styles, fonts }) {
     const held = Object.fromEntries(sides.filter(s => set.walls[s] === 'plate').map(s => [s, { ...faceOf(faces[s]), ...isAway(faces[s]) && { ...faces[s].away.face, ...textOf(faces[s]) } }])); // always in the same order, for signature
     const used = [set.boxInk, set.lidInk, ...Object.values(held).flatMap(f => [...Object.values(f.matches), ...f.order, f.plateInk, f.plateGround])];
     return {
-      version: DESIGN_VERSION, name, set: { ...Object.fromEntries(whole.map(s => [s.name, set[s.name]])), walls: Object.fromEntries(sides.map(s => [s, set.walls[s]])) },
+      version: DESIGN_VERSION, name, set: { ...Object.fromEntries([...whole.map(s => s.name), ...LAYOUT.map(([name]) => name)].map(name => [name, set[name]])), walls: Object.fromEntries(sides.map(s => [s, set.walls[s]])) },
       faces: held, inks: set.inks.filter(k => used.includes(k.id)).map(({ id, name, hex }) => ({ id, name, hex })),
     };
   }
@@ -211,7 +215,11 @@ function makeDesigns({ sides, styles, fonts }) {
     const set = Object.fromEntries(whole.map(s => [s.name, take(s, d.set)]));
     // Settings that a newer version of the page has added. An older design cannot have any.
     const strange = [], known = (from, names, where = '') => { if (version >= 2) for (const key of Object.keys(from)) if (!names.includes(key)) strange.push(key.slice(0, 60).replace(/(?<=[a-z])[A-Z]/g, c => ' ' + c.toLowerCase()) + where); };
-    known(d.set, [...whole.map(s => s.name), 'walls']);
+    known(d.set, [...whole.map(s => s.name), ...LAYOUT.map(([name]) => name), 'walls']);
+    for (const [name, label, sound] of LAYOUT) {
+      const given = own(d.set, name), { value, lost } = sound(given === undefined ? OTHER[name] : given);
+      set[name] = value; if (lost) left.add(label);
+    }
     const walls = isObject(d.set.walls) ? d.set.walls : {};
     if (d.set.walls !== undefined && walls !== d.set.walls) left.add('Style of the walls');
     set.walls = Object.fromEntries(sides.map(s => { const v = own(walls, s); if (v !== undefined && !styles.includes(v)) { left.add(`Style of the ${s} wall`); if (version >= 2 && typeof v === 'string') unknown = true; } return [s, styles.includes(v) ? v : OTHER.walls[s]]; }));

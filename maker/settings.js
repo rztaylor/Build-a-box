@@ -13,8 +13,11 @@
 //   hint     for text: what to show while it is empty
 //   options  for a choice: [value, text]. Without them, the page fills them in
 //
-// Settings with controls of their own kind are in OTHER: the style of each wall
-// and the list of filaments.
+// Settings with controls of their own kind are in OTHER: the style of each wall, the
+// sizes and merged sections of the inside, as sections.js describes them, and the list
+// of filaments.
+const MOST_SIZE = 400; // how wide, deep or high a box can be, in mm
+const MOST_LINES = 20, LEAST_LINE = 12; // columns or rows of sections, and how wide or deep one must be, in mm
 const SETTINGS = (() => {
   const number = (name, label, initial, min, max, step, slot, more) => ({ name, label, type: 'number', initial, min, max, step, slot, ...more });
   const other = type => (name, label, initial, slot, more) => ({ name, label, type, initial, slot, ...more });
@@ -22,16 +25,16 @@ const SETTINGS = (() => {
   const on = when => ({ when }), each = { each: true };
   return [
     choice('sizeBy', 'Measured on the', 'outside', 'measure', { options: [['outside', 'Outside'], ['inside', 'Inside']] }),
-    number('width', 'Width (mm)', 160, 50, 400, 1, 'size'),
-    number('depth', 'Depth (mm)', 80, 20, 400, 1, 'size'),
-    number('height', 'Height (mm)', 100, 12, 400, 1, 'size'),
+    number('width', 'Width (mm)', 160, 50, MOST_SIZE, 1, 'size'),
+    number('depth', 'Depth (mm)', 80, 20, MOST_SIZE, 1, 'size'),
+    number('height', 'Height (mm)', 100, 12, MOST_SIZE, 1, 'size'),
     number('wall', 'Outer walls (mm)', 4, 0.8, 20, 0.2, 'boxFine'),
     number('floor', 'Floor (mm)', 4, 0.6, 20, 0.2, 'boxFine'),
     choice('boxInk', 'Colour', 'f5', 'boxInk'),
 
     toggle('dividers', 'Divide into sections', true, 'divide'),
-    number('columns', 'Sections across', 4, 1, 20, 1, 'sections', on('dividers')),
-    number('rows', 'Front to back', 2, 1, 20, 1, 'sections', on('dividers')),
+    number('columns', 'Sections across', 4, 1, MOST_LINES, 1, 'sections', on('dividers')),
+    number('rows', 'Front to back', 2, 1, MOST_LINES, 1, 'sections', on('dividers')),
     toggle('fullDividers', 'Dividers as tall as the box', true, 'dividers', on('dividers')),
     number('dividerHeight', 'Divider height above the floor (mm)', 50, 1, 400, 1, 'dividers', on('shortDividers')),
     number('divider', 'Divider thickness (mm)', 2, 0.8, 20, 0.2, 'insideFine', on('dividers')),
@@ -82,6 +85,7 @@ const SETTINGS = (() => {
 })();
 const OTHER = {
   walls: { front: 'plate', back: 'ribs', left: 'ribs', right: 'ribs' },
+  columnWidths: [], rowDepths: [], mergedSections: [],
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
@@ -92,6 +96,7 @@ const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w);
   return {
     dividers: set => set.dividers,
+    divided: set => set.dividers && set.columns * set.rows > 1,
     shortDividers: set => set.dividers && !set.fullDividers,
     lid: set => set.lid,
     lidText: set => set.lid && set.lidText.trim() !== '',
@@ -135,13 +140,20 @@ function conversionOf(set, face) {
   if (face.plateFrom !== 'text') return { colours: face.colours, overrides: face.overrides, order: face.order, smoothing, minimum, speck };
   return { colours: 2, overrides: { [LETTER]: ink, [BEHIND]: ground }, order: face.plateTextStyle === 'raised' ? [ground, ink] : [ink, ground], smoothing: 0, minimum, speck: 0 };
 }
+// How the inside is divided, as layOut takes it: one entry for each column and row.
+// The only column or row there is has all the space, whatever its size was before. The
+// number of them is kept within its limits, as it may be anything while it is typed.
+function layoutFrom({ dividers, columns, rows, columnWidths, rowDepths, mergedSections }) {
+  const lines = (count, sizes) => Array.from({ length: Math.min(MOST_LINES, Math.max(1, Math.floor(count) || 1)) }, (_, i) => count >= 2 ? sizes[i] ?? null : null);
+  return dividers ? { columns: lines(columns, columnWidths), rows: lines(rows, rowDepths), merged: mergedSections } : { columns: [null], rows: [null], merged: [] };
+}
 // Everything about the box in one object, as makeBoxParts takes it. Its size is
 // always the outside of its walls, whichever way it was typed in.
 function boxFrom(set) {
   const size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((set[k] + (set.sizeBy === 'inside' ? v : 0)) * 1000) / 1000]));
   return { ...size, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
-    columns: set.dividers ? set.columns : 1, rows: set.dividers ? set.rows : 1, raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
+    layout: layoutFrom(set), raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }

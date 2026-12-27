@@ -20,6 +20,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - Four ways to pull the sliding lid open: a rounded ridge, a thumb scoop, a notch in the front edge, or nothing. The scoop and the notch do not stand above the top, so they are not in the way when boxes are stacked. Text on the lid keeps clear of the one you choose, and the lid in the fit test has it too, so you can try it first.
 - SVG files, such as logos and icons, can be used in the image converter and for faceplate pictures. The whole drawing shows, whatever the file says about its size. If a file needs pictures or fonts from elsewhere, the page says so and never fetches them.
 - A gallery of 192 pictures for faceplates, in the box maker and the image converter, under Choose from the gallery. Each of 64 subjects comes nearly square, wide and tall, and the shape that suits the wall is shown first. A gallery picture can be cropped, matched with other filaments and saved in a design like your own.
+- Sections of different sizes. Under Inside, a plan shows the sections and how big they are. Pick one to set how wide its column or how deep its row is, or to merge it with its neighbours. Sizes left empty share what is left, and sizes that do not fit are refused with what would.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed

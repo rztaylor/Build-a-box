@@ -1,7 +1,7 @@
 # Build-a-box
 
 Design a box in your browser and download it as STL files, ready to 3D print.
-Set the size, divide the inside into sections, add a sliding lid, pattern the walls,
+Set the size, divide the inside into equal or uneven sections, add a sliding lid, pattern the walls,
 and turn any picture or typed text into a multicolour faceplate that prints on a single-filament printer.
 
 Everything runs in the browser. Your images and designs never leave your computer, and there is nothing to install.

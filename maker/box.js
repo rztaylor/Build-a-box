@@ -26,18 +26,89 @@ function makeBoxParts(solid, patterns) {
   const BORDER = 3; // the smooth strip round a patterned wall
   function sizes(b, side = 'front') {
     const reach = b.frame - STRIP, { run } = onSide(b, side); // reach: how far the base layer goes behind the lip
-    const lidded = b.lid > 0 && side === 'front', top = b.height - b.frame - b.gap;
+    const lidded = b.lid > 0 && side === 'front', top = b.height - b.frame - b.gap, raised = raisedBy(b);
     return {
       reach, slot: b.plate + b.gap, run, lidded,
       pictureWidth: run - 2 * b.frame - 2 * b.gap, pictureHeight: top - b.frame - b.gap,
       tongueWidth: run - 2 * STRIP - 2 * b.gap, tongueHeight: top - STRIP,
       left: STRIP + b.gap, bottom: STRIP, capAt: top, capHeight: b.frame - (lidded ? b.lid : 0),
       patternHeight: b.height - (lidded ? b.lid : 0) - 2 * BORDER,
-      sectionWidth: (b.width - 2 * b.wall - (b.columns - 1) * b.divider) / b.columns,
-      sectionDepth: (b.depth - 2 * b.wall - (b.rows - 1) * b.divider) / b.rows,
-      sectionHeight: b.height - b.lid - b.floor, raisedHeight: b.height - b.lid - b.floor - b.raise, // above the floor, and above a raised front row
+      raised, sectionHeight: b.height - b.lid - b.floor, raisedHeight: b.height - b.lid - b.floor - raised, // above the floor, and above a raised front row
     };
   }
+  // ---------- how an inside is divided ----------
+  // Columns or rows laid side by side from `start`, with a divider between two. `sizes`
+  // has the size of each, or null for those that share what the others leave. If none
+  // does, `spare` is how much is left over, below zero if there is too little room, and
+  // a difference that cannot be measured goes to the last one.
+  function lineUp(start, room, sizes, divider) {
+    const autos = sizes.filter(v => v === null).length, left = room - (sizes.length - 1) * divider - sizes.reduce((sum, v) => sum + (v ?? 0), 0);
+    const each = autos ? left / autos : 0, exact = !autos && abs(left) <= 0.02, last = sizes.length - 1;
+    let set = 0, before = 0; // the sizes that are set so far, with their dividers, and how many automatic ones
+    const lines = sizes.map((v, i) => {
+      const from = start + set + before * (each + divider), size = (v ?? each) + (exact && i === last ? left : 0);
+      if (v === null) before++; else set += v + divider;
+      return { from, to: from + size, size, auto: v === null };
+    });
+    return { lines, spare: autos || exact ? 0 : left };
+  }
+  // Divides a space into sections: that inside the box, or inside anything else. The
+  // space is { left, front, width, depth, divider } in mm, and the layout has the sizes
+  // of its columns and rows for lineUp, and `merged`, rectangles of cells as
+  // [column, row, across, down], counted from the front left. What of these is beyond
+  // the last column or row is not used. Gives, besides the space:
+  //   columns, rows   { from, to, size, auto } for each, and `spare` for both
+  //   sections        { id, column, row, across, down } and their place, x0 to x1 and
+  //                   y0 to y1, those in front first
+  //   edges           what is between them: each stretch of a divider, or of the inner
+  //                   face of an outside wall, with the same section all along on each
+  //                   side. `along` is 'x' if it runs from left to right, or 'y', and
+  //                   `between` the ids of the sections before and after it, null for
+  //                   outside. The posts where dividers meet belong to none
+  // Ids come from the front left cell, so that adding columns or rows changes none:
+  // s1,0 is the section that starts in column 1 of row 0, x1,0 the divider to the right
+  // of that cell, y1,0 the one behind it, and front1, back1, left0 and right0 the walls.
+  function layOut(space, layout) {
+    const { left, front, width, depth, divider } = space, across = lineUp(left, width, layout.columns, divider), along = lineUp(front, depth, layout.rows, divider);
+    const columns = across.lines, rows = along.lines, C = columns.length, R = rows.length, sections = [], cells = new Array(C * R);
+    const at = (c, r) => c < 0 || r < 0 || c >= C || r >= R ? null : cells[r * C + c];
+    const place = (column, row, wide, deep) => {
+      const s = { id: `s${column},${row}`, column, row, across: wide, down: deep, x0: columns[column].from, y0: rows[row].from, x1: columns[column + wide - 1].to, y1: rows[row + deep - 1].to };
+      for (let r = row; r < row + deep; r++) cells.fill(s, r * C + column, r * C + column + wide);
+    };
+    for (const [c, r, wide, deep] of layout.merged) if (c < C && r < R) place(c, r, min(wide, C - c), min(deep, R - r));
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      if (!at(c, r)) place(c, r, 1, 1);
+      const s = at(c, r); if (s.column === c && s.row === r) sections.push(s);
+    }
+    // The dividers after each of `lines`, and the wall on either side of them. `pair`
+    // gives the sections on each side of line i at step j along it.
+    const edges = (lines, steps, space0, space1, pair, id, shape) => Array.from({ length: lines.length + 1 }, (_, i) => {
+      const found = [], from = i ? lines[i - 1].to : space0, to = i < lines.length ? lines[i].from : space1;
+      for (let j = 0, was = []; j < steps.length; j++) {
+        const now = pair(i, j);
+        if (now[0] !== now[1]) {
+          if (now[0] === was[0] && now[1] === was[1]) found.at(-1).end = steps[j].to;
+          else found.push({ id: id(i, j), between: now.map(s => s && s.id), start: steps[j].from, end: steps[j].to });
+        }
+        was = now;
+      }
+      return found.map(({ start, end, ...e }) => ({ ...e, ...shape(from, start, to, end) }));
+    }).flat();
+    return {
+      space, columns, rows, spare: { columns: across.spare, rows: along.spare }, sections,
+      edges: [
+        ...edges(columns, rows, left, left + width, (i, j) => [at(i - 1, j), at(i, j)], (i, j) => i === 0 ? `left${j}` : i === C ? `right${j}` : `x${i - 1},${j}`, (x0, y0, x1, y1) => ({ along: 'y', x0, y0, x1, y1 })),
+        ...edges(rows, columns, front, front + depth, (i, j) => [at(j, i - 1), at(j, i)], (i, j) => i === 0 ? `front${j}` : i === R ? `back${j}` : `y${j},${i - 1}`, (y0, x0, y1, x1) => ({ along: 'x', x0, y0, x1, y1 })),
+      ],
+    };
+  }
+  const spaceIn = b => ({ left: b.wall, front: b.wall, width: b.width - 2 * b.wall, depth: b.depth - 2 * b.wall, divider: b.divider });
+  const insideOf = b => layOut(spaceIn(b), b.layout);
+  // A section wholly in the front row can be raised. One that goes further back has one
+  // level floor, down where the rest is.
+  const floorOf = (b, { row, down }) => b.floor + (row === 0 && down === 1 ? b.raise : 0);
+  const raisedBy = b => b.raise && b.layout && insideOf(b).sections.some(s => floorOf(b, s) > b.floor) ? b.raise : 0; // how far, or 0 if no section is
   // Where the lid is, and where its springs click, measured from the front.
   function lidSizes(b) {
     const z = sizes(b), front = b.walls.front === 'plate' ? -z.slot - b.lip : 0, length = b.depth - RIM - b.gap - front;
@@ -68,10 +139,9 @@ function makeBoxParts(solid, patterns) {
     const out = [[0, 0, W, D, H]], levels = [], pins = [], dents = [], reliefs = [];
     const plated = s => b.walls[s] === 'plate', thick = z.slot + b.lip;
     if (lid) out.push([RIM, 0, W - RIM, D - RIM, seat]);
-    if (b.columns && b.rows) out.push([b.wall, b.wall, W - b.wall, D - b.wall, min(lid ? seat - 0.4 : H, b.floor + (b.dividerHeight ?? Infinity))]);
-    for (let c = 0; c < b.columns; c++) for (let r = 0; r < b.rows; r++) {
-      const x = b.wall + c * (z.sectionWidth + b.divider), y = b.wall + r * (z.sectionDepth + b.divider);
-      out.push([x, y, x + z.sectionWidth, y + z.sectionDepth, b.floor + (r ? 0 : b.raise)]);
+    if (b.layout) { // a slab as high as the dividers, with the sections cut out of it
+      out.push([b.wall, b.wall, W - b.wall, D - b.wall, min(lid ? seat - 0.4 : H, b.floor + (b.dividerHeight ?? Infinity))]);
+      for (const s of insideOf(b).sections) out.push([s.x0, s.y0, s.x1, s.y1, floorOf(b, s)]);
     }
     const patterned = SIDES.filter(s => patterns.list[b.walls[s]]);
     const cell = max(0.5, sqrt(patterned.reduce((a, s) => a + onSide(b, s).run * H, 0) / 250000));
@@ -234,12 +304,12 @@ function makeBoxParts(solid, patterns) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
     if (capped) {
-      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, columns: 0, rows: 0, walls: { ...plain, front: 'plate' } };
+      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, walls: { ...plain, front: 'plate' } };
       parts.push(box(m), plate(m), cap(m));
     }
     if (b.lid) {
       const front = b.walls.front === 'plate' ? 'plate' : 'plain';
-      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, columns: 1, rows: 1, raise: 0, dividerHeight: null, letters: null, walls: { ...plain, front } };
+      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, letters: null, walls: { ...plain, front } };
       parts.push(box(m), lid(m));
       if (front === 'plate') parts.push(cap(m), ...capped ? [] : [plate(m)]);
     }
@@ -264,5 +334,5 @@ function makeBoxParts(solid, patterns) {
     return parts;
   }
 
-  return { sizes, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }
