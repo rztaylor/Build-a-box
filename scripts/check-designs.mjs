@@ -22,7 +22,7 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     if (s.type === 'text') return 'Zoë’s “cards”\n<b>2</b>';
     return { boxInk: 'f2', lidInk: 'f3', lidFont: 'Futura', plateFont: 'Futura', plateInk: 'f4', plateGround: 'f5' }[s.name] ?? s.options.at(-1)[0];
   };
-  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
+  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
   const WORDS = Object.fromEntries(SETTINGS.filter(s => s.name.startsWith('plate')).map(s => [s.name, other(s)])), NONE = Object.fromEntries(Object.keys(WORDS).map(k => [k, faceStart[k]])); // a faceplate made from text, with everything about it changed, and one without any
   const face = more => ({ ...faceStart, id: null, name: '', label: '', overrides: {}, order: [], out: {}, key: 'x', ...more });
   const faces = {
@@ -58,6 +58,17 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
         const d = changed(d => { delete d.set[s.name]; for (const f of Object.values(d.faces)) delete f[s.name]; }), found = opened(d);
         same(s.each ? found.design.faces.front[s.name] : found.design.set[s.name], s.initial, s.name); same(found.notes, [], s.name);
       }
+    },
+    'a design from before sections had sizes opens with equal ones': () => {
+      const { design, notes, less } = opened(changed(d => { for (const name of ['columnWidths', 'rowDepths', 'mergedSections']) delete d.set[name]; }));
+      same([design.set.columnWidths, design.set.rowDepths, design.set.mergedSections, notes, less], [[], [], [], [], false]);
+    },
+    'a bad size or merged section loses only itself, and is named': () => {
+      const lists = ({ set }) => [set.columnWidths, set.rowDepths, set.mergedSections];
+      for (const [name, bad, kept, words] of [
+        ['columnWidths', [null, 40.5, '30', 5], [[null, 40.5, null, 5], [30], [[0, 0, 2, 1], [3, 0, 1, 2]]], /: Column widths\.$/], ['rowDepths', null, [[null, 40.5], [], [[0, 0, 2, 1], [3, 0, 1, 2]]], /: Row depths\.$/],
+        ['mergedSections', [[0, 0, 2, 1], [1, 0, 2, 1], { column: 3 }], [[null, 40.5], [30], [[0, 0, 2, 1]]], /: Merged sections\.$/],
+      ]) { const { design, notes, less } = opened(changed(d => { d.set[name] = bad; })); same([lists(design), notes.length, less], [kept, 1, true]); match(notes[0], words); }
     },
     'designs of version 1 open, with their fit and border colour': () => {
       const { inks, ...old } = { ...copy(defaults), width: 123, boxInk: 'f2', lidText: 'HI', fit: 'whole', behind: '#ff0000' };

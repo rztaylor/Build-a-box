@@ -2,6 +2,16 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: The inside is divided by columns and rows, with a size or none for each
+
+A size is a number, or automatic. The automatic ones share what the others leave, so most boxes need only one or two sizes, and they keep fitting when the box changes. Sections can be merged into a larger rectangle. Any other shape would need a list of dividers, which is harder to set up and to refer to.
+
+- If nothing is automatic, the sizes must fill the inside exactly, and the reason says which box they would fit. The last one could have taken what is left, but then a number that was typed would not be true.
+- Every column and row must be at least 12 mm, also one that only merged sections cover. Counting by section would let dividers be staggered by less, but the reasons for a refusal would be hard to follow.
+- Fewer columns hide sizes and merges instead of dropping them. Typing 12 passes through 1, and that must not lose anything.
+- Only a section wholly in the front row is raised. One that goes further back has a level floor, low all the way. A step inside a section would be in the way of its contents, and of what is to come: a hole in its floor or a lifting floor.
+- Merging is by buttons for the four sides, not by dragging over the plan. They are the same for mouse, touch and keyboard, and dragging would stop the page from scrolling on a phone.
+
 ## 2026-12-27: The picture gallery is a chooser inside the two pages
 
 The gallery page was removed on 2026-12-26, and that still stands: there is no page of its own to look at designs. This gallery is a dialog, opened where a picture is wanted, that puts one there.

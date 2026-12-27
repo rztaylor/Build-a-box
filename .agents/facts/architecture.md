@@ -13,12 +13,14 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
+| `maker/sections.js` | What setting a size, merging and splitting do to the three lists that say how an inside is divided, and checking those lists when they come from a file | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
 | `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
 | `maker/letters.js` | `makeLetters`: which fonts this computer has, and drawing and measuring text with them, for the lid and for faceplates | Know where the text goes, or whether it fits |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
 | `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
+| `maker/plan.js` | `makePlan`: the plan of an inside, picking a section from it, and the controls for its size, merging and splitting | Know the settings, or decide which sizes will do |
 | `maker/designs.js` | `makeDesigns`: the format of a design, bringing older ones up to date, checking one that came from anywhere else, finding its filaments again, and design files | Touch the page, or know where designs are kept |
 | `maker/shelf.js` | `makeShelf`: designs and pictures in IndexedDB, and moving in the designs that are still in `localStorage` | Touch the page, or read a design |
 | `maker/pictures.js` | `makePictures`: canvases to bytes and back without loss | Open a picture file itself, or decide which pictures may be used |
@@ -34,6 +36,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-layout.mjs` | The check of how an inside is divided, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
@@ -56,6 +59,15 @@ Each source file opens with a comment that states its purpose. That comment is i
 - Such text is not smoothed and its small spots stay, as a full stop would go with them. Thin strokes are widened as in a picture. A tiny letter by itself on a very big plate can be lost, and the page says so.
 - Round pockets in the underside exist in the mesh builder. Only the converter uses them, for magnets.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
+
+## How an inside is divided
+
+- `layOut` in `maker/box.js` turns a space and a layout into sections and edges, in mm. The space is what is inside the walls, and the layout has the size of each column and row, `null` for automatic, and the merged rectangles of cells. It knows nothing of the box, so a tray can have a layout of its own.
+- An edge is a stretch of divider, or of the inner face of an outside wall, with the same section all along on each side. The posts where dividers meet belong to none.
+- Sections and edges have ids, such as `s1,0`, `x1,0`, `y1,0` and `front1`, which the comment at `layOut` explains. They come from the front left cell, so they stay when columns or rows are added. A setting about a section or a divider should be kept by its id. If there is none with that id for now, because of a merge or fewer columns, keep the setting and leave it unused.
+- The box is a slab as high as the dividers with each section cut out of it as one rectangle. `insideOf` gives the layout of a box, and `floorOf` how high the floor of a section is. Only a section wholly in the front row is raised.
+- The settings keep the layout as `columnWidths`, `rowDepths` and `mergedSections`, described at the top of `maker/sections.js`. All three are empty when every section is equal. There is one way to write each layout, so that the same one never counts as a change.
+- Whatever these lists have beyond the last column or row is kept and not used, as typing 12 passes through 1.
 
 ## Adding a printed part
 
@@ -88,7 +100,7 @@ Each page builds a Web Worker from the text of `makeEngine` (and, in the maker, 
 
 Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 
-- A new setting in `SETTINGS`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it. A box that was saved and not changed since does not count as changed because it gets one: `restore` in `maker/library.js` sees to that.
+- A new setting in `SETTINGS` or `OTHER`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it. A box that was saved and not changed since does not count as changed because it gets one: `restore` in `maker/library.js` sees to that.
 - Anything else needs a new version: a setting that is renamed, removed, or means something else than before, one whose starting value would change existing designs, and anything new in a design outside `set` and the settings of a face, which an older page would drop without a word. So does a setting without which a design should not be opened at all.
 - For a new version, add a step to `UPDATES` and one to `DESIGN_VERSION`. Every older design goes through all the steps after its own, and so does the box last worked on, which may date from before there were versions (0). Add a case to `scripts/check-designs.mjs`.
 - A face has the settings of its picture and those of its text, whichever is in use. The latter have names that begin with `plate`. If its picture is lost, replaced or cannot be read for now, its text stays.

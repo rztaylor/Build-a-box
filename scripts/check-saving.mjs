@@ -241,6 +241,18 @@ function tests() {
       await tab(page, 'lid'); await page.click('#status button'); same([await page.getAttribute('[data-plate=right]', 'aria-pressed'), await page.isVisible('#why'), await page.inputValue('#plateText')], ['true', true, 'Far too long to go on it']); await page.fill('#plateText', 'Hi'); await ready(page);
       await tab(page, 'filaments'); for (let i = 1; i < 7; i++) await page.uncheck('#on' + i); await page.waitForSelector('#why'); same([(await after())[0], await page.isVisible('#why')], ['panel-filaments', true]);
     },
+    'sections of different sizes come back, and taking a size back is no change': async ({ visit }) => {
+      let page = await visit(); const width = page => page.locator('.sizes input').first(), said = page => page.locator('#insideNote').textContent();
+      await preset(page, 'parts'); await ready(page); const equal = await parts(page); await tab(page, 'inside'); await page.click('[data-id="s1,0"]'); await width(page).fill('60'); await page.click('[data-side=back]'); await page.click('[data-side=right]');
+      const files = await parts(page), note = await said(page); ok(files['box.stl'] !== equal['box.stl']); match(note, /^17 sections of different sizes/);
+      await save(page, 'Uneven'); await saved(page, 'Uneven'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), files); same(await said(page), note);
+      await tab(page, 'inside'); await page.click('[data-id="s0,0"]'); await width(page).fill('30'); await width(page).fill(''); await page.click('[data-id="s4,3"]'); await page.click('[data-side=left]'); await page.click('[data-split]');
+      await leave(page, 'parts'); await isNamed(page, 'Small parts box'); same(await parts(page), equal); // nothing to ask about
+      await openRow(page, 'Uneven'); await isNamed(page, 'Uneven'); same(await parts(page), files);
+      // A size that will not do is marked, and the reason is read with it.
+      await tab(page, 'inside'); await page.click('[data-id="s0,0"]'); await width(page).fill('8'); await page.waitForSelector('#why'); same(await page.locator('.sizes input').evaluateAll(all => all.map(f => [f.getAttribute('aria-describedby'), f.getAttribute('aria-invalid')])), [['why', 'true'], [null, null]]);
+      await page.click('[data-equal]'); same(await parts(page), equal); await leave(page, 'plain'); match(await question(page), /Uneven/);
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);
@@ -394,11 +406,11 @@ function tests() {
     },
     'a saved box is not asked about because the page has a new setting since': async ({ visit }) => {
       let page = await visit(); const asks = async () => { await leave(page, 'plain'); await page.waitForFunction(() => document.querySelector('#question[open]') || document.querySelector('#designName').value === 'Plain box'); return page.isVisible('#question'); };
-      // Stores the last box as a page without two of the settings would have, one of them of a picture, and carries on with it. `more` is set in it as well.
+      // Stores the last box as a page without some of the settings would have, one of them of a picture, and carries on with it. `more` is set in it as well.
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { delete set.lidPull; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);

@@ -25,6 +25,20 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
     [{ inks: [] }, 'inks', /filament/],
     [{ dividers: true, columns: 2.5 }, 'columns', /whole/],
     [{ dividers: true, columns: 20 }, 'columns', /sections would be less than 12 mm/],
+    // The inside is 152 mm wide and 72 mm deep.
+    ...[8, -4, NaN].map(v => [{ dividers: true, columnWidths: [null, v] }, 'plan', /^Column 2 needs a width of at least 12 mm, or none at all to be automatic\.$/]),
+    [{ dividers: true, rowDepths: [5] }, 'plan', /^The front row needs a depth of at least 12 mm/],
+    [{ dividers: true, rowDepths: [null, 5] }, 'plan', /^Row 2 needs/],
+    [{ dividers: true, columnWidths: [62, 62] }, 'plan', /^The sizes you set leave 11 mm for each automatic column, which needs 12 mm\. Set smaller sizes, use fewer columns or give the box a width of 162 mm\.$/],
+    [{ dividers: true, columnWidths: [50, 50, 50] }, 'plan', /^The sizes you set leave no room for the automatic column\. .* a width of 176 mm\.$/],
+    [{ dividers: true, columns: 2, columnWidths: [80, 80] }, 'plan', /^The columns and the dividers between them take 162 mm, but the inside is 152 mm wide\. Make the columns smaller, leave one empty to be automatic, use fewer columns or give the box a width of 170 mm\.$/],
+    // What works is named, unless the next one down or up, or any one that is set, will do.
+    [{ dividers: true, columns: 3, columnWidths: [60, 60, 60] }, 'plan', /Make the columns smaller, leave one empty to be automatic, use 1 column or give/],
+    [{ dividers: true, columns: 3, columnWidths: [130, 12, 12] }, 'plan', /, leave column 1 empty to be automatic, use 1 column or give/],
+    [{ dividers: true, rows: 3, rowDepths: [50, 12, 12] }, 'plan', /, leave the front row empty to be automatic, /],
+    [{ dividers: true, columns: 2, columnWidths: [67, 70] }, 'plan', /take 139 mm, but the inside is 152 mm wide\. Leave one empty to take the rest or give the box a width of 147 mm\.$/],
+    [{ dividers: true, sizeBy: 'inside', columns: 2, columnWidths: [67, 70] }, 'plan', /the inside is 160 mm wide\. .* a width of 139 mm inside\.$/],
+    [{ dividers: true, rowDepths: [40, 40] }, 'plan', /^The rows and the dividers between them take 82 mm, but the inside is 72 mm deep\. .* a depth of 90 mm\.$/],
     [{ depth: 20, wall: 5 }, 'depth', /less than 12 mm of room.*thinner/],
     [{ sizeBy: 'inside', depth: 10, wall: 5 }, 'depth', /less than 12 mm of room inside. Make the box bigger.$/], // thinner walls would not help
     [{ dividers: true, columns: 1, rows: 7 }, 'rows', /sections would be less than 12 mm/],
@@ -72,7 +86,7 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
         same(found[0].ids[0], id, note); match(found[0].text, reason);
         same(new Set(found.map(f => f.text)).size, 1, note);
       }
-      const names = SETTINGS.map(s => s.name).concat('inks', 'gallery');
+      const names = SETTINGS.map(s => s.name).concat('inks', 'gallery', 'plan');
       for (const [changes, , , letters, faces] of CASES) for (const f of faults(plain(changes), letters, faces)) for (const id of f.ids) ok(names.includes(id), `there is no control called ${id}`);
     },
     'a reason names a control in sight, whichever wall is being worked on': () => { // those of one style are not
@@ -88,6 +102,38 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
       same(named({ walls: every('ribs'), ribWidth: 50, ribPitch: 60, width: 50 }), ['width']);
       same(named({ lid: true, lidText: 'HI' }, { width: 20, height: 60 }), ['depth']);
       same(named({ lid: true, lidText: 'HI' }, { width: 200, height: 8 }), ['width']);
+    },
+    'sizes of sections that fit are allowed, and those that are not used do not matter': () => {
+      const inside = changes => plain({ dividers: true, ...changes });
+      for (const changes of [{ columnWidths: [67, null, 12, null] }, { columns: 2, columnWidths: [67, 83] }, { columns: 2, columnWidths: [67, 82.99] }, { columnWidths: [61, 61] }, { columns: 2, columnWidths: [67, null, 5] }, { columns: 1, columnWidths: [5] }, { dividers: false, columnWidths: [5, 5, 5, 5] }]) fine(inside(changes));
+      ok(first(inside({ columns: 2, columnWidths: [67, 82.9] }))); ok(first(inside({ columnWidths: [61.1, 61.1] })));
+      const merged = { mergedSections: [[0, 0, 4, 1]] }; fine(inside(merged)); ok(first(inside({ ...merged, rowDepths: [5] })));
+      match(first(inside({ columns: 1e12, columnWidths: Array(20).fill(30) })).text, /number from 1 to 20/); // while it is typed
+    },
+    'every way out of sizes that do not fit clears it by itself, and only those are offered': () => {
+      const seen = new Set(), LISTS = [[8], [62, 62], [50, 50, 50], [80, 80], [67, 70], [139, 12], [12, 12, 12], [140], [null, 136, 5], [300, 90], [null, null, 118], [12, 12, 12, 12], [60, 60, 60], [130, 12, 12], [12, 12, 130]];
+      for (const sizeBy of ['outside', 'inside']) for (const divider of [0.8, 2, 14]) for (const columns of [2, 3, 4, 9]) for (const [sizes, count, size] of [['columnWidths', 'columns', 'width'], ['rowDepths', 'rows', 'depth']]) for (const list of LISTS) {
+        const set = plain({ dividers: true, sizeBy, divider, columns: 1, rows: 1, width: 160, depth: 160, [count]: columns, [sizes]: list }), about = f => f.ids[0] === 'plan', [fault] = faults(set).filter(about), note = JSON.stringify([sizeBy, divider, columns, list, fault]);
+        if (!fault) continue;
+        const clears = changes => !faults({ ...set, ...changes }).some(f => f.ids.includes(size)) && !faults({ ...set, ...changes }).some(about), range = Array.from({ length: 20 }, (_, i) => i + 1);
+        const small = fault.line.at !== undefined; ok(clears({ [sizes]: [] }), note); same(fault.ids.includes(count), range.some(n => clears({ [count]: n })), note); same(fault.line.of, count, note); same(fault.ids.includes('divider'), !small && clears({ divider: 0.8 }), note);
+        const [, use] = / use (\w+) (?:column|row)/i.exec(fault.text) || [], [, one] = /leave (.+?) empty/i.exec(fault.text) || [], fit = / a (?:width|depth) of ([\d.]+) mm/.exec(fault.text), none = i => clears({ [sizes]: list.map((v, k) => k === i ? null : v) });
+        // Taken at its word: the number it names, or the next one down or up.
+        const nearest = /, but the inside/.test(fault.text) && !/smaller/i.test(fault.text) ? range.find(n => n > columns && clears({ [count]: n })) : range.findLast(n => n < columns && clears({ [count]: n }));
+        same(use, small || !nearest ? undefined : nearest === columns - 1 ? 'fewer' : nearest === columns + 1 ? 'more' : String(nearest), note);
+        const works = range.slice(0, columns).map(n => n - 1).filter(none), names = i => count === 'columns' ? `column ${i + 1}` : i ? `row ${i + 1}` : 'the front row';
+        same(one, small || range.slice(0, columns).some((_, i) => list[i] == null) || !works.length ? undefined : works.length === columns ? 'one' : names(works[0]), note);
+        same(/or none at all/.test(fault.text), small && none(fault.line.at), note);
+        if (fit && !small) { ok(clears({ [size]: Number(fit[1]) }), note); ok(!clears({ [size]: Number(fit[1]) - 0.05 }), note); } same(!!fit && !small, fault.ids.includes(size), note);
+        for (const [what, is] of Object.entries({ fewer: use === 'fewer', more: use === 'more', number: use > 0, fit, any: one === 'one', one: one && one !== 'one', small })) if (is) seen.add(what);
+      }
+      same(seen.size, 7, [...seen].join());
+      const wide = first(plain({ dividers: true, width: 400, columnWidths: [200, 200, 200] })); ok(!/width/.test(wide.text) && !wide.ids.includes('width'), wide.text); // wider than a box may be
+    },
+    'raising is only checked if a section is raised': () => {
+      const deep = plain({ dividers: true, height: 12, floor: 2, raise: 9, fullDividers: false, dividerHeight: 1 }); ok(faults(deep).length > 1);
+      fine({ ...deep, mergedSections: [[0, 0, 4, 2]] }); ok(first({ ...deep, mergedSections: [[0, 0, 3, 2]] }));
+      fine({ ...deep, mergedSections: [[0, 0, 2, 2], [2, 0, 2, 2]] }); // two sections, both going all the way back
     },
     'what is just enough is allowed': () => {
       fine(plain({ sizeBy: 'inside', depth: 12, wall: 15.4 })); // 12 mm of room, but for rounding, and so on below

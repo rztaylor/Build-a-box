@@ -1,8 +1,8 @@
 // The page: reads the controls, sends the framed images to the engine in a
 // worker, and saves the result. Whether a box can be made is decided in checks.js.
 // What the parts are is in parts.js, showing and listing them in preview.js, the
-// size of the printer's bed in bed.js, drawing text in letters.js, and keeping
-// designs in library.js. Nothing leaves this computer.
+// size of the printer's bed in bed.js, the plan of the inside in plan.js, drawing text
+// in letters.js, and keeping designs in library.js. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
 const BEDSIZE = 'box-maker-bed';
@@ -47,6 +47,10 @@ const preview = makePreview({
   viewer, bed, list: $('parts'), toggle: $('partsToggle'), title: $('partsTitle'), front: $('front'), angle: $('angle'), spoken: $('shown'), fit: $('fitted'), standing: () => turnTo(tab), download: p => save(stl(p.mesh.positions), p.file + '.stl'),
   hidden: () => tab === 'inside' ? ['lid'] : [],
   picked: p => { if (p.wall && set.walls[p.wall] === 'plate') { wall = p.wall; edit(wall); explain(); } }, // so that what is on show is what is edited
+});
+const plan = makePlan({
+  at: $('plan'), more: $('planMore'), layOut: boxParts.layOut, number: v => number(v),
+  changed: ({ widths, depths, merged }) => { Object.assign(set, { columnWidths: widths, rowDepths: depths, mergedSections: merged }); changed = 'plan'; notes(); library.keep(); later(); },
 });
 if (!viewer) say('This browser cannot show the 3D preview, but the STL still works.', true);
 
@@ -194,7 +198,7 @@ let wrong = null, changed = '';
 function explain() {
   document.querySelectorAll('.tabs .warn').forEach(e => e.classList.remove('warn'));
   document.querySelectorAll('[aria-describedby=why]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
-  document.body.classList.toggle('stale', !!wrong);
+  document.body.classList.toggle('stale', !!wrong); plan.mark(wrong?.line);
   if (!wrong) { $('why')?.remove(); return; }
   const panelOf = id => $(id).closest('.panel'), away = id => $(id).closest('[hidden]:not(.panel)'); // away: not for the wall being worked on
   // If it is about another faceplate than the one being worked on, that has to be picked first.
@@ -207,7 +211,7 @@ function explain() {
     const p = Object.assign(document.createElement('p'), { className: 'wrong', id: 'why', textContent: wrong.text });
     p.setAttribute('role', 'alert'); place.after(p);
   }
-  $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why');
+  if (id !== 'plan') { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why'); } // it marks its own fields
   t.classList.add('warn'); $('sum-' + name).textContent = 'Needs a change';
   $('sum-print').textContent = 'Waiting for a change';
   say(name === tab ? 'This can’t be made yet. The reason is beside the setting.' : wrong.text + ' ', true);
@@ -420,14 +424,16 @@ function fillIn() {
 }
 function notes() {
   const t = onLayer(set.thickness, 2), s = onLayer(set.step);
-  const b = boxOf(), z = measures(b), whole = b.columns * b.rows, fits = z.sectionWidth > 0 && z.sectionDepth > 0;
+  const b = boxOf(), z = measures(b), inside = boxParts.insideOf(b), sections = inside.sections, fits = [...inside.columns, ...inside.rows].every(line => line.size > 0);
   for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall, face());
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
   for (const s of SETTINGS.filter(s => s.name in more)) [$(s.name).min, $(s.name).max] = limitsOf(set, s);
   $('boxNote').textContent = fits ? `${set.sizeBy === 'inside' ? `The outside of its walls is ${by(k => b[k])}` : `Inside, it is ${by(k => b[k] - more[k])}`}. With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
-  const high = `${number(z.sectionHeight)} mm high${b.raise ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
-  $('insideNote').textContent = !fits ? '' : `${whole > 1 ? `${whole} sections, each` : 'One open space,'} ${number(z.sectionWidth)} × ${number(z.sectionDepth)} mm and ${high}.`;
+  const high = `${number(z.sectionHeight)} mm high${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
+  const spaces = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], low = b.raise > 0 && sections.some(s => !s.row && s.down > 1);
+  $('insideNote').textContent = !fits ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]} and` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
+  plan.show(inside, { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections });
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
   const words = wording(side);
@@ -452,7 +458,7 @@ function offers() {
 }
 const offered = control => control.getAttribute('aria-disabled') !== 'true';
 function summaries() {
-  const b = boxOf(), n = b.columns * b.rows, put = (id, text) => { $('sum-' + id).textContent = text; };
+  const b = boxOf(), n = boxParts.insideOf(b).sections.length, put = (id, text) => { $('sum-' + id).textContent = text; };
   put('box', `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`);
   put('inside', n > 1 ? `${n} sections` : 'One open space');
   put('lid', !set.lid ? 'None' : set.lidText.trim() ? `Sliding, “${set.lidText.trim().replace(/\s+/g, ' ')}”` : 'Sliding');
@@ -664,7 +670,7 @@ function place(design, canvases) {
   side = wall = plated()[0] || 'front';
   lend(side); // which is shown even if it has no faceplate
   made = null; PARTS = []; preview.use(PARTS); preview.choose('together');
-  edit(side);
+  plan.forget(); edit(side);
 }
 $('designName').oninput = () => { library.keep(); summaries(); };
 addEventListener('focus', () => library.refresh()); // another window may have changed them
