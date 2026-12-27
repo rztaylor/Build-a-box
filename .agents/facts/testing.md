@@ -51,7 +51,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-saving.mjs chromium
    ```
 
-   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks starting from an item, an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
+   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks starting from an item, an interrupted move of old designs, two windows, each with a box of its own, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
 
 5. After a change to how pictures are opened, run the check of that, on both pages. It is run in the same way, also side by side, and takes about a minute and a half:
 

@@ -2,6 +2,15 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Two windows keep both boxes, instead of warning about one
+
+Every window stores its box as the last one, so the one changed last used to replace the other without a word.
+A warning would interrupt someone who only wants to compare two boxes, and a window that is closed cannot give one. So both boxes are kept, and the other one is listed under Load design.
+
+- A page cannot tell whether the window that stored a box is still open. So a box is moved before anything is stored in its place, and not when a window closes, which a page may not be told of.
+- It is not put among the saved designs, as two windows taking turns would add a copy each time. There is one record for each window, and it goes once that window has its place back.
+- It is deleted only by hand. Opening it does not remove it, as its own window may still be open.
+
 ## 2026-12-27: A part with forced faces is refused like one with gaps
 
 When a face cannot be cut into triangles properly, the mesh builder forces the last ones, and a slicer may show or print a flaw there. Both pages used to look only for open edges, so such a part was offered as ready. Now neither page offers it, and says what may help. A warning beside the download would be passed over.

@@ -4,8 +4,8 @@ function pageStart({ $, boxOf, number, DEFAULTS, boxParts, preview, openTab, sta
   function starting(on) {
     $('start').hidden = !on; $('editor').hidden = on; scrollTo(0, 0);
     if (!on) return;
-    const b = boxOf();
-    $('lastNote').textContent = `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`;
+    const b = boxOf(), more = page.library.elsewhere();
+    $('lastNote').textContent = `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm${!more ? '' : more === 1 ? '. Another box, from another window, is under Load design.' : `. ${more} more boxes, from other windows, are under Load design.`}`;
     $('ask').focus({ preventScroll: true });
   }
   const begin = async (name, changes, notes) => { await page.ready; page.library.openPreset({ name, set: { ...DEFAULTS, ...changes }, notes }); };
@@ -29,7 +29,7 @@ function pageStart({ $, boxOf, number, DEFAULTS, boxParts, preview, openTab, sta
     }
     preview.sayAgain();
   }
-  const resume = async name => { await page.ready; starting(false); openTab(name, true); if (state.made) sayAgain(); else run(); };
+  const resume = async name => { await page.ready; page.library.carryOn(); starting(false); openTab(name, true); if (state.made) sayAgain(); else run(); };
   $('carryOn').onclick = () => resume('box');
   $('startLoad').onclick = () => resume('load');
 
