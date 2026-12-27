@@ -2,6 +2,14 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A hole in the floor belongs to a section, and all holes share one diameter
+
+A hole is chosen and kept as a finger cutout is: by picking its section in the plan, by the id of that section, in the middle of it, and with one size for all.
+
+- It starts 20 mm wide. A finger goes through that, and it suits a section from 26 mm. In the ready-made Card box it starts at 16 mm, the most that its narrow sections allow. It can be as narrow as 5 mm, so that even the smallest section can have one, to push through with a pencil.
+- 3 mm of floor must stay round it, as wall must beside a cutout. The contents stand on that, and would fall through without it.
+- A raised section cannot have one. It is solid underneath, so the hole would be a shaft as deep as it is raised. If the front row is raised while it has holes, that is refused rather than the holes left out, as both were asked for. A small raise is no exception, or the limit would have to be explained.
+
 ## 2026-12-27: Finger cutouts belong to a wall or divider in the plan, and share one size
 
 A cutout is chosen by picking its wall or divider in the plan, and kept by the id of that edge. It is always in the middle of it. A cutout meant for a section stays with it when other sizes change, which a place in mm would not.

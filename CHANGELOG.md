@@ -23,6 +23,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - Sections of different sizes. Under Inside, a plan shows the sections and how big they are. Pick one to set how wide its column or how deep its row is, or to merge it with its neighbours. Sizes left empty share what is left, and sizes that do not fit are refused with what would.
 - Size a box by what its sections must hold. Under Box dimensions, choose Measured by section, then enter how wide each column is, how deep each row is and the usable height. The page adds the dividers, walls, floor and lid, and shows the outside. A box can be measured on the outside, on the inside or by section, and stays the same when you switch.
 - Finger cutouts, to reach what is in a section. Pick an outside wall or a divider in the plan under Inside and switch one on. All cutouts share one width and depth, and their bottom is round. A wall with a faceplate cannot have one, nor can a wall that holds the sliding lid, and the page says why. One that leaves too little wall is refused, with what would fit.
+- Holes in the floor, to push up from below what is too snug to grip, such as a deck of cards. Pick a section in the plan under Inside and switch one on. It is round, in the middle of its section, and all holes share one diameter. A raised section cannot have one, and one that leaves too little floor round it is refused with what would fit.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed

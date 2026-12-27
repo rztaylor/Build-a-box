@@ -108,7 +108,16 @@ function makeBoxParts(solid, patterns) {
   // A section wholly in the front row can be raised. One that goes further back has one
   // level floor, down where the rest is.
   const floorOf = (b, { row, down }) => b.floor + (row === 0 && down === 1 ? b.raise : 0);
-  const raisedBy = b => b.raise && b.layout && insideOf(b).sections.some(s => floorOf(b, s) > b.floor) ? b.raise : 0; // how far, or 0 if no section is
+  const isRaised = (b, section) => floorOf(b, section) > b.floor;
+  const raisedBy = b => b.raise && b.layout && insideOf(b).sections.some(s => isRaised(b, s)) ? b.raise : 0; // how far, or 0 if no section is
+  // ---------- holes in the floor ----------
+  // A round hole goes right through the floor in the middle of its section, to push what is
+  // in there up from below. `b.holes` has the ids of the sections with one, `at`, and the
+  // `width` they share, or is null. A raised section has none, as its floor is solid and the
+  // hole would be a deep shaft. Each is [x, y, radius]. Whatever else goes through the floor,
+  // cuts into it or lies on it must go by them.
+  const holeIn = (b, s) => b.holes?.at.includes(s.id) && !isRaised(b, s) ? [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, b.holes.width / 2] : null;
+  const holesOf = b => b.holes ? insideOf(b).sections.map(s => holeIn(b, s)).filter(Boolean) : [];
   // ---------- finger cutouts ----------
   // A cutout is a U cut down from the top of an outside wall or a divider, all through it
   // and in the middle of its edge. Its sides are straight, with a round corner at the foot
@@ -199,6 +208,7 @@ function makeBoxParts(solid, patterns) {
       out.push([b.wall, b.wall, W - b.wall, D - b.wall, dividerTop(b)]);
       for (const s of insideOf(b).sections) out.push([s.x0, s.y0, s.x1, s.y1, floorOf(b, s)]);
     }
+    const holes = roundHoles(holesOf(b)); out.push(...holes.rects); pins.push(...holes.pins);
     const cutouts = cutoutsOf(b), leaning = new Map();
     const cutOut = (...shape) => {
       const { rects, sides, heights } = cutoutShape(...shape);
@@ -250,6 +260,8 @@ function makeBoxParts(solid, patterns) {
     const bend = ([x, y, h]) => {
       const dent = dents.find(d => close(d[0], x) && close(d[1], y) && close(d[2], h));
       if (dent) return [dent[3], dent[4], h];
+      const round = holes.bend([x, y, h]);
+      if (round) return round;
       const side = leaning.get(x + ',' + y);
       if (side && h >= side.low) return [...side.place(h), h];
       if (!lid || h < seat - 1e-3 || y > D - RIM + 1e-3) return [x, y, h];
@@ -283,6 +295,18 @@ function makeBoxParts(solid, patterns) {
         const part = max(0, min(1, (h - p.from) / (p.to - p.from))), [a, b] = [p.start[p.i], p.end[p.i]];
         return [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, h];
       },
+    };
+  }
+  // Round holes right through a part, each [x, y, radius] and less than 0.02 mm from round:
+  // a square is cut out, and its edge moved onto the circle.
+  function roundHoles(all) {
+    const square = ([x, y, r]) => [x - r, y - r, x + r, y + r];
+    return {
+      rects: all.map(hole => [...square(hole), 0]),
+      ...sloped(all.map(hole => {
+        const [x, y, r] = hole, [x0, y0, x1, y1] = square(hole), count = 4 * Math.ceil(PI / 4 * sqrt(r / 0.04)), circle = arc(x, y, r, r, -135, 225, count).slice(0, -1);
+        return { edges: along([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], count + 1).slice(0, -1), start: circle, end: circle, from: 0, to: 1 };
+      })),
     };
   }
   // Slopes one inside the other, down into a hollow or up over a ridge. `outline(n, by)`
@@ -379,12 +403,12 @@ function makeBoxParts(solid, patterns) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
     if (capped) {
-      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, walls: { ...plain, front: 'plate' } };
+      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, holes: null, walls: { ...plain, front: 'plate' } };
       parts.push(box(m), plate(m), cap(m));
     }
     if (b.lid) {
       const front = b.walls.front === 'plate' ? 'plate' : 'plain';
-      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, letters: null, walls: { ...plain, front } };
+      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, letters: null, walls: { ...plain, front } };
       parts.push(box(m), lid(m));
       if (front === 'plate') parts.push(cap(m), ...capped ? [] : [plate(m)]);
     }
@@ -409,5 +433,5 @@ function makeBoxParts(solid, patterns) {
     return parts;
   }
 
-  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, cutoutBar, cutoutOn, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, cutoutBar, cutoutOn, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }

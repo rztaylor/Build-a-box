@@ -57,15 +57,16 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 ## The plan of the inside
 
-- It is always in the Inside section, also with one open space, as its walls can be picked too. Until something is picked there is only the drawing and one line of text. Picking a section brings the controls for its size, merging and splitting. Picking a wall or divider brings a switch for each thing it can have.
-- It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high to press. A wall or divider looks thinner than that: its button takes some of the room of the sections beside it, and an outside wall's lies outside the drawing. A section that nothing can be done with, the only one there is, is drawn but cannot be picked. If that takes more room than there is, it scrolls inside its own frame.
+- It is always in the Inside section, also with one open space, as its walls can be picked too. Until something is picked there is only the drawing and one line of text. Picking a section brings the controls for its size, merging and splitting, and picking anything brings a switch for each thing it can have.
+- It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high to press. A wall or divider looks thinner than that: its button takes some of the room of the sections beside it, and an outside wall's lies outside the drawing. If that takes more room than there is, it scrolls inside its own frame.
 - What can be switched on for a wall, divider or section is the list `haves` that `app.js` gives to `makePlan`: a label, the setting with the ids of those that have it, and why some cannot. A new one needs an entry there and its settings below the plan. Its switch is refused with the reason, but one that is on can always be switched off.
 - A cutout shows as a gap in the wall, as wide as it is.
-- Settings that all cutouts share are under the plan, and show once there is one. The note there says how many are left out for now.
+- A hole in the floor shows as a disc with a thin ring in its section, as wide as it is, behind the size. The ring has the colour of the text, so that it stands out in every state.
+- Settings that all cutouts share are under the plan, and show once there is one. So are those of all holes. The note there says how many are left out for now.
 - A size that is set is bold. An empty field is automatic: the automatic columns or rows share what is left. In a box measured by section every size is set, under Box dimensions, so the plan has no fields for them and no Make all equal.
 - Merging makes the smallest rectangle with both sections, and takes any section it would cut in whole.
 - Sizes that do not fit are still drawn, so that they can be put right there. A column or row that is too small is marked, and so are the fields of the sizes at fault. The reason goes under the size fields, or beside the width, depth or number of sections if that was changed last.
-- A wall or divider at fault is red, also while it is picked, which its outline shows. The reason says how many there are, and names it if there is one.
+- A wall or divider at fault is red, also while it is picked, which its outline shows. A section at fault is red, and a hole in it stays red while it is picked. The reason says how many there are, and names it if there is one.
 - What is picked belongs to the page. It is not part of a design.
 
 ## Adding a setting
@@ -131,7 +132,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 ## Accessibility
 
 - The sections follow the ARIA tab pattern with arrow keys. On/off settings are switches. Toggle groups use `aria-pressed`.
-- In the plan of the inside, each section, wall and divider is a button with `aria-pressed`. A section is named by its columns, rows and size, a wall or divider by where it is and what it has, cannot have, or needs changed. One of them is in the tab order. The arrow keys go to the nearest one that way, so from a section to its divider and then to the next section, and along a wall from an outside wall. Home and End go to the ends of the row. What merging and splitting did is said in a live region.
+- In the plan of the inside, each section, wall and divider is a button with `aria-pressed`. A section is named by its columns, rows and size, a wall or divider by where it is, and each by what it has, cannot have, or needs changed. One of them is in the tab order. The arrow keys go to the nearest one that way, so from a section to its divider and then to the next section, and along a wall from an outside wall. Home and End go to the ends of the row. What merging and splitting did is said in a live region.
 - In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. Another says which parts are too big for the printer, only when that changes. What was said while the start screen was up is said again when the editor opens. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
 - Once a picture has been opened, a live region says which wall now has it, if that wall shows it and not text. The region is outside the sections, so that it is never hidden. In the converter the name of the picture is one.
 - The preview and the crop box work from the keyboard, and the status line is a live region. A reason beside a control is an alert, and describes that control.

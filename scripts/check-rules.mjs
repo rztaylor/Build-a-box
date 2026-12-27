@@ -5,7 +5,7 @@
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok, match } from 'node:assert';
 
-export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf, resized, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
+export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars, limitsOf, resized, boxFrom, SETTINGS, PRESETS, defaults, sides, styles }) {
   const every = style => ({ front: style, right: style, back: style, left: style });
   const plain = changes => ({ ...defaults, walls: every('plain'), dividers: false, ...changes }); // 160 × 80 × 100 mm
   const first = (set, letters) => faults(set, letters)[0], fine = set => same(faults(set), []);
@@ -103,6 +103,13 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf,
     [{ dividers: true, raise: 75, cutouts: ['y0,0', 'x0,1', 'back0'] }, 'cutoutDepth', /^The cutout in the divider between the front row and row 2 at column 1 .* raise the front row less, give the box a height of 102 mm, or/],
     [{ lid: true, cutouts: ['left0'] }, 'lid', /^The left wall holds the lid, .* Take it off, or do without the lid\. You can have one in the front wall\.$/],
     [{ dividers: true, lid: true, walls: { ...every('plain'), front: 'plate' }, cutouts: ['front0', 'back0', 'right1', 'x0,0'] }, 'lid', /^The right and back walls hold the lid, .* Take them off, .* You can have one in any divider\.$/],
+    // Holes in the floor, 25 mm wide, with at least 3 mm of floor round them.
+    [{ width: 50, wall: 10, floorHoleWidth: 25, floorHoles: ['s0,0'] }, 'floorHoleWidth', /^The hole leaves less than 3 mm of floor on each side\. Make holes 24 mm wide or less, give the box a width of 51 mm, or take this one off\.$/],
+    [{ dividers: true, columns: 5, floorHoleWidth: 25, floorHoles: ['s1,1'] }, 'floorHoleWidth', /^The hole in column 2, row 2, leaves less .* Make holes 22\.8 mm wide or less, use fewer columns, give the box a width of 171 mm, or take this one off\.$/],
+    [{ dividers: true, rows: 3, floorHoleWidth: 25, floorHoles: ['s0,0', 's3,1'] }, 'floorHoleWidth', /^2 holes leave less .* Make holes 16\.6 mm wide or less, use fewer rows, give the box a depth of 105 mm, or take these off\.$/],
+    [{ dividers: true, columns: 6, rows: 3, floorHoleWidth: 25, floorHoles: ['s0,0'] }, 'floorHoleWidth', /^The hole in column 1, front row, leaves less .* Make holes 16\.6 mm wide or less, or take this one off\.$/], // too narrow and too shallow, which no one size of the box puts right
+    [{ dividers: true, raise: 20, floorHoleWidth: 25, floorHoles: ['s1,0', 's1,1'] }, 'raise', /^The front row is raised, .* The hole there .* Take it off, or do not raise the front row\.$/],
+    [{ dividers: true, raise: 20, floorHoleWidth: 25, floorHoles: ['s1,0', 's2,0'] }, 'raise', /The holes there .* Take them off, /],
     [plated(), 'plateTextSize', /^On the front faceplate, choose a number from 3 to 200/, null, worded(9, 9, { plateTextSize: 2 })],
     [plated({ inks: defaults.inks.slice(0, 1) }), 'inks', /needs two filaments.*Tick another/, null, worded(9, 9)],
     [plated(), 'plateInk', /front faceplate and its background have the same filament/, null, worded(9, 9, { plateInk: 'f2' })],
@@ -213,20 +220,22 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf,
       }
       same([...seen].sort(), ['columns', 'cutoutDepth', 'cutoutWidth', 'depth', 'dividerHeight', 'height', 'raise', 'rows', 'width']);
     },
-    'by section, a cutout that is too wide points at the sizes of the columns and rows, and never at those of the box': () => {
-      const seen = new Set(), LISTS = [[20], [60], [30.99], [31], [20, 67], [30, 20, 25], [12, 12, 12, 12], [383], [20, 370], [12, 12, 350, 12]];
-      for (const wall of [3, 3.15]) for (const lid of [false, true]) for (const list of LISTS) for (const [count, sizes, at] of [['columns', 'columnWidths', ['front0', 'y0,0', 'front2']], ['rows', 'rowDepths', ['x0,0', 'x0,1']]]) for (const mergedSections of [[], [[0, 0, 2, 1]]]) for (const cutoutWidth of [25, 80]) for (const dividers of [true, false]) {
-        const set = plain(by({ columns: 2, rows: 2, columnWidths: [120, 120], rowDepths: [120, 120], wall, lid, mergedSections, cutoutWidth, dividers, [count]: list.length, [sizes]: list, cutouts: dividers ? at : ['front0'], height: 60 })), [fault] = faults(set);
-        if (fault?.line?.of !== 'edges') continue;
-        const { text, ids } = fault, note = JSON.stringify([wall, lid, sizes, list, mergedSections, cutoutWidth, dividers, fault]), changed = changes => !first({ ...set, ...changes }), offered = /under Box dimensions/.test(text);
-        ok(!/the box a (width|depth)|use (\w+) (column|row)/i.test(text), note); ok(!ids.some(id => ['width', 'depth', 'columns', 'rows'].includes(id)), note); same(ids.includes('sectionSizes'), offered, note);
-        const [, one, i, v, wide] = /make (column|row|the front row|the sections?) ?(\d+)? ?at least ([\d.]+) mm (wide|deep)/i.exec(text) || [];
-        if (v) {
-          const [name, n] = [wide === 'wide' ? 'columnWidths' : 'rowDepths', (i || 1) - 1], put = v => ({ [name]: set[name].map((old, k) => k === n ? v : old) });
-          ok(changed(put(Number(v))), note); ok(!changed(put(v - 0.05)), note); seen.add(one);
-        } else { const some = Array.from({ length: 80 }, (_, k) => k + 1).some(k => ['columnWidths', 'rowDepths'].some(name => changed({ [name]: set[name].map(v => Math.max(v, 12 + k)) }))); if (some) ok(offered, note); if (offered) seen.add(/make the columns wider/i.test(text) ? 'columns' : 'rows'); else seen.add('none'); }
+    'by section, a cutout or hole that is too wide points at the sizes of the columns and rows, and never at those of the box': () => {
+      for (const { list: having, width: across, of, columns, rows } of [{ list: 'cutouts', width: 'cutoutWidth', of: 'edges', columns: ['front0', 'y0,0', 'front2'], rows: ['x0,0', 'x0,1'] }, { list: 'floorHoles', width: 'floorHoleWidth', of: 'sections', columns: ['s0,0', 's2,0'], rows: ['s0,0', 's0,1'] }]) {
+        const seen = new Set(), LISTS = [[20], [60], [30.99], [31], [20, 67], [67, 20], [30, 20, 25], [12, 12, 12, 12], [383], [20, 370], [12, 12, 350, 12]];
+        for (const wall of [3, 3.15]) for (const lid of [false, true]) for (const list of LISTS) for (const [count, sizes, at] of [['columns', 'columnWidths', columns], ['rows', 'rowDepths', rows]]) for (const mergedSections of [[], [[0, 0, 2, 1]]]) for (const width of [25, 80]) for (const dividers of [true, false]) {
+          const set = plain(by({ columns: 2, rows: 2, columnWidths: [120, 120], rowDepths: [120, 120], wall, lid, mergedSections, [across]: width, dividers, [count]: list.length, [sizes]: list, [having]: dividers ? at : at.slice(0, 1), height: 60 })), [fault] = faults(set);
+          if (fault?.line?.of !== of) continue;
+          const { text, ids } = fault, note = JSON.stringify([wall, lid, sizes, list, mergedSections, width, dividers, fault]), changed = changes => !first({ ...set, ...changes }), offered = /under Box dimensions/.test(text);
+          ok(!/the box a (width|depth)|use (\w+) (column|row)/i.test(text), note); ok(!ids.some(id => ['width', 'depth', 'columns', 'rows'].includes(id)), note); same(ids.includes('sectionSizes'), offered, note);
+          const [, one, i, v, wide] = /make (column|row|the front row|the sections?) ?(\d+)? ?at least ([\d.]+) mm (wide|deep)/i.exec(text) || [];
+          if (v) {
+            const [name, n] = [wide === 'wide' ? 'columnWidths' : 'rowDepths', (i || 1) - 1], put = v => ({ [name]: set[name].map((old, k) => k === n ? v : old) });
+            ok(changed(put(Number(v))), note); ok(!changed(put(v - 0.05)), note); seen.add(one);
+          } else { const some = Array.from({ length: 80 }, (_, k) => k + 1).some(k => ['columnWidths', 'rowDepths'].some(name => changed({ [name]: set[name].map(v => Math.max(v, 12 + k)) }))); if (some) ok(offered, note); if (offered) seen.add(/make the columns wider/i.test(text) ? 'columns' : 'rows'); else seen.add('none'); }
+        }
+        same([...seen].sort(), ['column', 'columns', 'none', 'row', 'rows', 'the front row', 'the section', 'the sections'], having);
       }
-      same([...seen].sort(), ['column', 'columns', 'none', 'row', 'rows', 'the front row', 'the section', 'the sections']);
       const low = plain(by({ floor: 1.35, height: 21, cutouts: ['front0'] })); match(first(low).text, /Make cutouts 18 mm deep or less, give the box a height of 23 mm inside, or take/); fine({ ...low, height: 23 });
       fine(plain(by({ columnWidths: [31, 31], cutouts: ['front0', 'front1'] }))); same(first(plain(by({ columnWidths: [100 / 3, 100 / 3], cutouts: ['front0'] }))), undefined);
       match(first(plain(by({ lid: true, cutouts: ['left0'] }))).text, /or do without the lid\./);
@@ -238,6 +247,17 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf,
         const least = cutoutWidth + 6, columnWidths = Array(count).fill(Math.round(size * 1e6) / 1e6), put = v => ({ columns: count, columnWidths: columnWidths.map((old, i) => i === at ? v : old), cutoutWidth, cutouts: [`back${at}`] }), note = JSON.stringify([count, size, at, cutoutWidth]);
         if ([20, least].some(v => faults(plain(by({ rowDepths: [82], ...put(v), cutouts: [] }))).length)) continue; // too small or big a box without one
         same(fault(put(least)), undefined, note); const { text } = fault(put(20)); ok(text.includes(`make column ${at + 1} at least ${least} mm wide under Box dimensions`), note + text); wider++;
+      }
+      ok(wider > 40, `${wider}`);
+    },
+    'by section, one just big enough for a hole is, also beside columns or rows that are thirds': () => {
+      let wider = 0;
+      for (const [count, list, one, name, id] of [['columns', 'columnWidths', 'rowDepths', at => `column ${at + 1} at least 31 mm wide`, at => `s${at},0`], ['rows', 'rowDepths', 'columnWidths', at => `${at ? `row ${at + 1}` : 'the front row'} at least 31 mm deep`, at => `s0,${at}`]]) {
+        for (const lines of [2, 3, 4, 6, 7, 9]) for (const size of [128 / 3, 100 / 7, 41 / 3, 200 / 9]) for (const at of [0, lines - 1]) {
+          const thirds = Array(lines).fill(Math.round(size * 1e6) / 1e6), put = v => plain(by({ columns: 1, rows: 1, [one]: [82], [count]: lines, [list]: thirds.map((old, i) => i === at ? v : old), floorHoleWidth: 25, floorHoles: [id(at)] })), note = JSON.stringify([count, lines, size, at]);
+          if ([20, 31].some(v => faults({ ...put(v), floorHoles: [] }).length)) continue; // too small or big a box without one
+          fine(put(31)); ok(first(put(30.99)), note); const { text } = first(put(20)); ok(text.includes(`make ${name(at)} under Box dimensions`), note + text); wider++;
+        }
       }
       ok(wider > 40, `${wider}`);
     },
@@ -264,6 +284,32 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, limitsOf,
       const inside = plain({ dividers: true, lid: true, walls: { ...every('plain'), left: 'plate' } }), why = (id, set = inside) => cutoutBars(set)[id];
       same([why('front0'), why('x0,0'), why('y1,0'), why('left1', { ...inside, walls: every('dots'), lid: false })], Array(4).fill(undefined));
       match(why('left1'), /has a faceplate.*frame.*Outer walls\.$/); match(why('back2'), /^This wall holds the lid.* do without the lid\. You can have one in the front wall or any divider\.$/); match(why('back0', plain({ lid: true, walls: { ...every('plain'), front: 'plate' } })), /do without the lid\.$/);
+    },
+    'every way out of a hole that is too large clears it, and only those are offered': () => {
+      const seen = new Set(), ABOUT = /^(The hole|\d+ holes leave)/;
+      for (const sizeBy of ['outside', 'inside']) for (const columns of [1, 3, 5, 9]) for (const rows of [1, 2, 4]) for (const raise of [0, 20]) for (const more of [{}, { columnWidths: [24, null] }, { mergedSections: [[0, 0, 1, 2]] }]) for (const floorHoleWidth of [15, 25, 70, 300]) for (const floorHoles of [['s0,0'], ['s0,1'], ['s0,1', 's2,0']]) {
+        const set = plain({ dividers: true, sizeBy, columns, rows, raise, floorHoleWidth, floorHoles, ...more }), [fault] = faults(set), note = JSON.stringify([sizeBy, columns, rows, raise, more, floorHoleWidth, floorHoles, fault]);
+        if (!ABOUT.test(fault?.text)) continue;
+        same(fault.line.of, 'sections', note); const clears = changes => !faults({ ...set, ...changes }).some(f => ABOUT.test(f.text));
+        const one = (id, words, less) => { const v = Number(words.exec(fault.text)?.[1]); same(v > 0, fault.ids.includes(id), note); if (v > 0) { seen.add(id); ok(clears({ [id]: v }), note); ok(!clears({ [id]: v + less }), note); } };
+        one('floorHoleWidth', /holes ([\d.]+) mm wide/, 0.2); one('width', /a width of ([\d.]+) mm/, -1); one('depth', /a depth of ([\d.]+) mm/, -1); ok(fault.ids.includes('floorHoleWidth'), note); // a smaller one always does
+        for (const [id, word] of [['columns', 'column'], ['rows', 'row']]) { const use = new RegExp(` use (\\w+) ${word}`, 'i').exec(fault.text)?.[1]; same(!!use, fault.ids.includes(id), note); if (use) { seen.add(id); same(faults({ ...set, [id]: use === 'fewer' ? set[id] - 1 : Number(use) }), [], note); } }
+        same(fault.ids.at(-1), 'plan'); ok(clears({ floorHoles: floorHoles.filter(id => !fault.line.at.includes(id)) }), note);
+      }
+      same([...seen].sort(), ['columns', 'depth', 'floorHoleWidth', 'rows', 'width']);
+    },
+    'a hole that leaves just enough is allowed, in any section, and one that is not in use does not matter': () => {
+      fine(plain({ width: 50, wall: 4, floorHoleWidth: 36, floorHoles: ['s0,0'] })); ok(first(plain({ width: 50, wall: 4, floorHoleWidth: 36.1, floorHoles: ['s0,0'] }))); ok(first(plain({ depth: 50, wall: 4, floorHoleWidth: 36.1, floorHoles: ['s0,0'] })));
+      fine(plain({ dividers: true, width: 42, depth: 42, sizeBy: 'inside', columns: 2, rows: 2, divider: 18, floorHoleWidth: 6, floorHoles: ['s0,0', 's0,1', 's1,0', 's1,1'] })); // the smallest sections there may be
+      fine(plain({ dividers: true, floorHoleWidth: 300, floorHoles: ['s4,0', 's0,2'] })); fine(plain({ dividers: true, floorHoleWidth: 300 })); fine(plain({ dividers: true, raise: 20, floorHoles: ['s0,1'] })); fine(plain({ raise: 20, floorHoles: ['s0,0'] })); // not divided, so not raised
+      fine(plain({ dividers: true, raise: 20, mergedSections: [[0, 0, 1, 2]], floorHoles: ['s0,0'] })); // it goes further back, so it is not raised
+    },
+    'a hole in a section of the Card box works at once, and is as wide as it may be': () => {
+      const { set } = PRESETS.find(p => p.id === 'cards'), box = { ...defaults, ...set, floorHoles: ['s0,0', 's0,1'] }; fine(box); ok(first({ ...box, floorHoleWidth: set.floorHoleWidth + 1 }));
+    },
+    'a raised section says why it can have no hole': () => {
+      const bars = changes => holeBars(plain({ dividers: true, ...changes })); same(bars({}), {});
+      const raised = bars({ raise: 20, mergedSections: [[0, 0, 1, 2]] }); same(Object.keys(raised), ['s1,0', 's2,0', 's3,0']); match(raised['s1,0'], /raised.* do not raise the front row\.$/);
     },
     'raising is only checked if a section is raised': () => {
       const deep = plain({ dividers: true, height: 12, floor: 2, raise: 9, fullDividers: false, dividerHeight: 1 }); ok(faults(deep).length > 1);
