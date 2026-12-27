@@ -75,6 +75,24 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
         });
       }
     },
+    'removable dividers are parts of their own, each copy in its slots': () => {
+      const TEE = [[1, 0, 1, 2]], cut = { cutouts: { at: ['x0,0', 'x1,1'], width: 15, depth: 9 } }; // the middle column goes all the way back
+      const loose = (at, merged = [], more) => partsOf({ divider: 3, layout: { columns: [null, null, null], rows: [null, null], merged }, loose: { at: at.split(' '), every: null }, ...more }), dividers = list => list.filter(p => p.key.startsWith('divider'));
+      const said = list => dividers(list).map(p => [p.key, p.name, p.file, p.note]), turned = loose('x0,0 x0,1 x1,0 x1,1', TEE, cut);
+      same(keys(loose('x0,0')), ['box', 'divider-x0,0', 'fitTest']); same(said(loose('x0,0')), [['divider-x0,0', 'Removable divider', 'box-divider', '']]); same(said(loose('x0,0 x1,1')), [['divider-x0,0', 'Removable divider', 'box-divider', 'Print 2']]);
+      same(said(loose('x0,0 y2,0')), [['divider-x0,0', 'Removable divider 1', 'box-divider-1', ''], ['divider-y2,0', 'Removable divider 2', 'box-divider-2', '']]); same(said(turned).map(s => s[3]), ['Print 2']);
+      ok(viewsOf(loose('x0,0')).includes('apart'));
+      for (const list of [loose('x0,0'), loose('y0,0 y1,0 y2,0'), turned]) for (const part of dividers(list)) {
+        const [length, height, thick] = part.size; ok(Math.abs(thick - 3) < 1e-3 && part.sections.join() === 'inside', 'it does not lie flat');
+        inPlace([part], 'together').forEach((mesh, i) => {
+          const { at: [x, y, z], along } = part.mesh.places[i], { low, high } = boundsOf(mesh), [w, d] = along === 'x' ? [length, thick] : [thick, length];
+          ok(near([...low, ...high], [x, z, -y - d, x + w, z + height, -y]), `${part.key} is at ${low} to ${high}`);
+        });
+      }
+      // The same plate goes in both ways round: its cutout is in the front half on the left, and in the back half on the right.
+      const [plate] = dividers(turned), foot = plate.size[1] - 9, sides = inPlace([plate], 'together').map(mesh => { const at = []; for (let i = 0; i < mesh.positions.length; i += 3) if (Math.abs(mesh.positions[i + 1] - foot) < 1e-3) at.push(-(mesh.shift[2] - mesh.spin[1] * mesh.positions[i])); return (Math.min(...at) + Math.max(...at)) / 2; });
+      ok(near(sides, [21.25, 58.75]), `the cutouts are at ${sides}`);
+    },
     'the lid closes the top of the box, flush with its front': () => {
       const rim = 1.8, click = 0.4; // it slides between two rims, and its springs click into them
       for (const [list, front] of [[joined, 4.3], [partsOf({ lid: 3 }), 0]]) {

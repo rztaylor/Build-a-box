@@ -48,6 +48,15 @@ function grown(sections, { column, row, across, down }, side) {
 // What only some edges or sections have is kept as the list of their ids, in order. One
 // that is not there for now stays in it.
 const withId = (ids, id, on) => [...ids.filter(other => other !== id), ...on ? [id] : []].sort();
+// Whether there is a divider with this id in a layout, as layOut takes it: one with another
+// section on each side, which are not the same two as in the column or row before.
+function dividerThere({ columns, rows, merged }, id) {
+  const [c, r] = id.slice(1).split(',').map(Number), beside = id[0] === 'x' ? [1, 0] : [0, 1], [x, y] = beside, last = id[0] === 'x' ? r : c;
+  const at = (c, r) => { const i = merged.findIndex(m => c >= m[0] && c < m[0] + m[2] && r >= m[1] && r < m[1] + m[3]); return i < 0 ? `${c},${r}` : i; }, pair = (c, r) => [at(c, r), at(c + x, r + y)];
+  if (c + x >= columns.length || r + y >= rows.length) return false;
+  const [one, other] = pair(c, r), before = last ? pair(c - y, r - x) : [];
+  return one !== other && !(before[0] === one && before[1] === other);
+}
 // The columns or rows that an edge runs along: the first and the last that the sections on
 // both sides of it have.
 function linesAlong({ sections }, { along, between }) {
@@ -121,4 +130,4 @@ const soundIds = form => given => {
   const list = Array.isArray(given) ? given : [], good = new Set(list.slice(0, 4 * MOST_LINES ** 2).filter(id => typeof id === 'string' && form.test(id) && id.match(/\d+/g).every(n => n < MOST_LINES && n === String(Number(n)))));
   return { value: [...good].sort(), lost: !Array.isArray(given) || good.size < list.length };
 };
-const soundEdges = soundIds(/^(front|back|left|right|[xy]\d{1,2},)\d{1,2}$/), soundSections = soundIds(/^s\d{1,2},\d{1,2}$/);
+const soundEdges = soundIds(/^(front|back|left|right|[xy]\d{1,2},)\d{1,2}$/), soundSections = soundIds(/^s\d{1,2},\d{1,2}$/), soundDividers = soundIds(/^[xy]\d{1,2},\d{1,2}$/);

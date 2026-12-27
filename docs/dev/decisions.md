@@ -2,6 +2,19 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A removable divider is a flat plate in two slots, and one of any two that meet stays fixed
+
+A divider is made removable as a finger cutout is given: by picking it in the plan, and kept by the id of its edge.
+
+- It prints lying down, which is quick and strong, and has no feet or hooks. So it needs something fixed at both ends, with a slot in it.
+- Two removable dividers cannot cross or meet. Halving joints would let them, but each would need cuts that only suit that one place, and could then not be moved. The page says which to keep fixed.
+- The slots are cut into the walls. Ribs on the walls instead would take room from the sections and catch what is in them.
+- A slot goes down to the floor and the plate stands on it. Nothing small can get under it.
+- **How deep a slot holds has not been printed yet.** It is 1 mm where every wall and divider with a slot has room for that, and otherwise 0.5 mm, measured with the plate pushed right over to its other end. 0.5 mm is shallow, but much more would refuse the dividers of 2 mm that boxes start with. The numbers are `HOLDS` in `maker/box.js`: change them there after a test print. The fit test has the same depth as the box.
+- It is one depth for the whole box. One for each slot would hold some plates better, but plates of the same section would then have different lengths and could not change places.
+- At least 0.8 mm stays behind a slot, two lines of a usual nozzle. So dividers with slots on both sides must be 3 mm thick with the usual gap. They are not made thicker without being asked, as that changes every section.
+- Extra slots have one spacing for the whole box, counted from the left and the front of the inside. They are left out where they would meet a corner, a cutout or another slot, and the page says how many places are left.
+
 ## 2026-12-27: An item is data that gives ordinary settings
 
 A box can be started from an item and how many there are. That gives settings, measured by section, and nothing remembers the item. A design that did would have to say what happens to it once a size is changed.

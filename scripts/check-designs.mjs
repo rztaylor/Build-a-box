@@ -22,7 +22,7 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     if (s.type === 'text') return 'Zoë’s “cards”\n<b>2</b>';
     return { boxInk: 'f2', lidInk: 'f3', lidFont: 'Futura', plateFont: 'Futura', plateInk: 'f4', plateGround: 'f5' }[s.name] ?? s.options.at(-1)[0];
   };
-  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], cutouts: ['front2', 'x1,1'], floorHoles: ['s1,1'], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
+  const set = { ...copy(defaults), ...Object.fromEntries(SETTINGS.filter(s => !s.each).map(s => [s.name, other(s)])), columnWidths: [null, 40.5], rowDepths: [30], mergedSections: [[0, 0, 2, 1], [3, 0, 1, 2]], cutouts: ['front2', 'x1,1'], floorHoles: ['s1,1'], looseDividers: ['x0,1'], walls: { front: 'plate', back: 'plate', left: 'plate', right: 'waves' } };
   const WORDS = Object.fromEntries(SETTINGS.filter(s => s.name.startsWith('plate')).map(s => [s.name, other(s)])), NONE = Object.fromEntries(Object.keys(WORDS).map(k => [k, faceStart[k]])); // a faceplate made from text, with everything about it changed, and one without any
   const face = more => ({ ...faceStart, id: null, name: '', label: '', overrides: {}, order: [], out: {}, key: 'x', ...more });
   const faces = {
@@ -66,6 +66,10 @@ export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS,
     'a design from before holes in the floor has none, and a bad one goes by itself': () => {
       const { design, notes, less } = opened(changed(d => { delete d.set.floorHoles; delete d.set.floorHoleWidth; })); same([design.set.floorHoles, design.set.floorHoleWidth, notes, less], [[], 20, [], false]);
       const bad = opened(changed(d => { d.set.floorHoles.push('x1,1'); })); same([bad.design.set.floorHoles, bad.notes.length, bad.less], [['s1,1'], 1, true]); match(bad.notes[0], /: Holes in the floor\.$/);
+    },
+    'a design from before removable dividers has none, and a bad one goes by itself': () => {
+      const { design, notes, less } = opened(changed(d => { for (const name of ['looseDividers', 'spareSlots', 'slotSpacing']) delete d.set[name]; })); same([design.set.looseDividers, design.set.spareSlots, design.set.slotSpacing, notes, less], [[], false, 20, [], false]);
+      const bad = opened(changed(d => { d.set.looseDividers.push('front0'); })); same([bad.design.set.looseDividers, bad.notes.length, bad.less], [['x0,1'], 1, true]); match(bad.notes[0], /: Removable dividers\.$/); // no wall can be taken out
     },
     'a design from before sections had sizes opens with equal ones': () => {
       const { design, notes, less } = opened(changed(d => { for (const name of ['columnWidths', 'rowDepths', 'mergedSections']) delete d.set[name]; }));

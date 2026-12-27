@@ -54,7 +54,8 @@ const plan = makePlan({
   at: $('plan'), more: $('planMore'), layOut: boxParts.layOut, number: v => number(v),
   haves: [
     { list: 'cutouts', of: 'edges', label: 'Finger cutout', offer: 'give it a finger cutout', now: () => ({ barred: checks.cutoutBars(set), wide: set.cutoutWidth }) },
-    { list: 'floorHoles', of: 'sections', label: 'Hole in the floor', offer: 'give it a hole in the floor', now: () => ({ barred: checks.holeBars(set), wide: set.floorHoleWidth }) }],
+    { list: 'floorHoles', of: 'sections', label: 'Hole in the floor', offer: 'give it a hole in the floor', now: () => ({ barred: checks.holeBars(set), wide: set.floorHoleWidth }) },
+    { list: 'looseDividers', of: 'edges', inner: true, label: 'Removable', words: ['removable', 'cannot be removable'], look: 'loose', offer: 'be made removable', now: () => ({ barred: checks.looseBars(set) }) }],
   changed: ({ widths, depths, merged, ...others }) => { Object.assign(set, { columnWidths: widths, rowDepths: depths, mergedSections: merged, ...others }); changed = 'plan'; notes(); library.keep(); later(); },
 });
 const sectionSizes = makeSectionSizes({
@@ -309,10 +310,10 @@ function listParts() {
   preview.use(PARTS);
 }
 function report() { // what the status line and the list of sections say about them
-  const { parts, box } = made, sides = plated(box.walls), gaps = PARTS.some(p => p.mesh.open);
+  const { parts, box } = made, sides = plated(box.walls), gaps = PARTS.some(p => p.mesh.open), loose = PARTS.filter(p => p.key.startsWith('divider-'));
   summaries();
   say(gaps ? 'One of the parts has gaps in it. Try more smoothing.' : SIDES.some(s => faces[s].coming) ? ARRIVING : 'Ready to print', gaps);
-  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}.`;
+  $('facts').textContent = `At most ${grams(parts.box.volume + (parts.lid?.volume || 0))} g of PLA for the box${parts.lid ? ' and lid' : ''}${sides.length ? `, ${grams(sides.reduce((v, s) => v + faces[s].out.volume, 0))} g for the faceplate${sides.length > 1 ? 's' : ''}` : ''}${loose.length ? `, ${grams(loose.reduce((v, p) => v + p.mesh.volume * p.at.length, 0))} g for the removable divider${loose.length + loose[0].at.length > 2 ? 's' : ''}` : ''}.`;
 }
 
 // ---------- saving ----------
@@ -447,13 +448,15 @@ function notes() {
   const high = `${number(z.sectionHeight)} mm high${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
   const spaces = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], low = b.raise > 0 && sections.some(s => !s.row && s.down > 1);
   $('insideNote').textContent = !fits ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]} and` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
-  const lists = { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections, cutouts: set.cutouts, floorHoles: set.floorHoles };
+  const lists = { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections, cutouts: set.cutouts, floorHoles: set.floorHoles, looseDividers: set.looseDividers };
   plan.show(inside, lists, RULES.asWhole(set)); sectionSizes.show({ columns: inside.columns.length, rows: inside.rows.length }, lists);
   $('heightNote').textContent = `The height is the usable one, from the floor to ${b.lid ? 'the underside of the lid' : 'the rim'}.${z.raisedHeight > 0 && z.raised ? ` In the raised front row it is ${number(z.raisedHeight)} mm.` : ''}`;
   const leftOut = (count, one, why, those) => count === 1 ? ` One ${one} is left out, as its ${why}.` : count ? ` ${count} ${one}s are left out, as their ${those}.` : '';
   const kept = set.cutouts.length - inside.edges.filter(e => set.cutouts.includes(e.id) && boxParts.cutoutBar(b, e) !== 'plate').length; // a lid does not leave them out: they are refused
   $('cutoutNote').textContent = `The depth is measured from the top of the wall or divider.${leftOut(kept, 'cutout', 'wall or divider is not there now or cannot have one', 'walls or dividers are not there now or cannot have one')}`;
   $('floorHoleNote').textContent = `Each is in the middle of its section, to push what is in there up from below.${leftOut(set.floorHoles.filter(id => !sections.some(s => s.id === id)).length, 'hole', 'section is not there now', 'sections are not there now')}`; // one in a raised section is refused
+  const loose = b.loose && boxParts.looseIn(b), spare = loose?.places.length || 0, extra = !RULES.spareSlots(set) ? '' : spare ? ` The extra slots give ${spare === 1 ? 'one more place' : `${spare} more places`} for one.` : !loose || b.loose.every === null ? '' : loose.room ? ' At this spacing there is no other place for one.' : ' There is no other place for one in this box.';
+  $('looseNote').textContent = `${loose ? 'Each stands on the floor and slides out of its slots from above. Print the fit test first, as the gap in the slots is set under Print and download.' : ''}${extra}${leftOut(set.looseDividers.filter(id => !inside.edges.some(e => e.id === id)).length, 'removable divider', 'place is not there now', 'places are not there now')}`.trim();
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
   const words = wording(side);

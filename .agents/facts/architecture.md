@@ -10,7 +10,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
 | `shared/picturegallery.js` | `makePictureGallery`: the dialog to choose a picture from, given the shape that is wanted, which gives back a picture and its name. `GALLERY_SHAPES`, `GALLERY_THEMES` and `galleryShape`: the shapes and themes there are, and which shape suits a space. How it looks is in `shared/picturegallery.css` | Know what the picture is for, or turn it into a canvas |
-| `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
+| `maker/box.js` | `makeBoxParts`: the box, lid, removable dividers, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, `remeasured`, which measures the same box another way, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
 | `maker/sections.js` | What setting a size, merging, splitting and another number of columns or rows do to the three lists that say how an inside is divided, the lists of edges and sections that have something, checking all of these lists when they come from a file, and what a column, row, edge or section is called | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
@@ -42,6 +42,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-cutouts.mjs` | The check of the shape of finger cutouts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-holes.mjs` | The check of the holes in the floor, run by `check.mjs`. `wrongHoles`: what is wrong with the holes of one box, from its mesh | Load the maker's files itself |
+| `scripts/check-dividers.mjs` | The check of the removable dividers, run by `check.mjs`. `wrongDividers`: puts each plate of one box in its slots and says where it does not fit, from the two meshes | Load the maker's files itself |
 | `scripts/check-layout.mjs` | The check of how an inside is divided, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-sizes.mjs` | The check of the three ways to measure a box, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
@@ -106,6 +107,18 @@ Each source file opens with a comment that states its purpose. That comment is i
 - A raised section has none, as its floor is solid all the way down. `isRaised` says which are. A hole there is refused, as the box would otherwise change without a word when the front row is raised. One for a section that is not there now is kept and left out.
 - `roundHoles` cuts a square out and moves its edge onto the circle, less than 0.02 mm from round at any size.
 - At least 3 mm of floor stays between a hole and the walls and dividers round it, the same `KEPT` as for cutouts. `roomFault` in `maker/checks.js` gives the ways out for both.
+
+## Removable dividers
+
+- A removable divider is a flat plate that slides from above into two upright slots and stands on the floor. It prints lying down. The settings are `looseDividers`, a sorted list of the ids of the edges that are removable, `spareSlots` and `slotSpacing`.
+- `looseIn(b)` in `maker/box.js` works out everything about them, for the geometry, the rules and the page: the `plates`, the other `places` where one could stand, the `slots`, and the rectangles to cut from the box. It also names the dividers that cannot be as asked.
+- Edges in one line are one plate if nothing fixed runs across between them. If one fixed divider ends there, the plate goes past it and the fixed one stops a gap short. If one goes on at both sides, there are two plates with slots on both sides of it.
+- The gap setting is on both faces of a plate and at both ends. A plate is as high as a fixed divider. If the floor on one side of it is higher, its lower edge has a step and stands on the higher part.
+- A slot holds 1 mm of a plate, or 0.5 mm if any wall or divider of the box with a slot has no room for more (`HOLDS`). That much stays in even if the plate is pushed right over to its other end. It is one number for the whole box and its fit test, so that equal plates stay equal.
+- At least 0.8 mm of wall stays behind a slot (`BEHIND`). `thickFor` gives how thick a wall or divider must be. With a gap of 0.3 mm that is 1.9 mm, 3 mm for a divider with slots on both sides, and 3.95 mm for a wall that holds the lid, as the plate must get in past the rim that leans over.
+- Extra slots go only where a plate fits just as it is: in a section that spans the same columns or rows as a plate and has the same floor, clear of corners, cutouts and other slots. So a plate with a step has none. `room` says whether any spacing would give a place.
+- Equal plates are one part, also if one is the other turned round. The mesh has its `places`: where each copy goes in the box, which `describeParts` turns into `at`. A loose part that is made in several copies later can do the same.
+- What cannot be held is refused, by `looseFault` in `maker/checks.js`: removable dividers that meet, an end with something fixed on only one side, a fixed divider that would stand by itself, and slots in what is too thin. An edge that is not there now is kept and left out. `dividerThere` in `maker/sections.js` says from the layout alone whether one is there, so that the gap setting shows only if something needs it.
 
 ## Adding a printed part
 

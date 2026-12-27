@@ -2,12 +2,12 @@
 // of sample boxes is a closed solid with a sensible volume. It also runs the
 // checks of the list of parts, in check-parts.mjs, of the pulls of the lid, in
 // check-lids.mjs, of the finger cutouts, in check-cutouts.mjs, of the holes in the floor,
-// in check-holes.mjs, of how an inside is divided, in check-layout.mjs, of the three ways
-// to measure a box, in check-sizes.mjs, of the rules that say whether a box can be made,
-// in check-rules.mjs, of the boxes that start from an item, in check-items.mjs, of the
-// format of saved designs, in check-designs.mjs, and of the files of the picture gallery,
-// in gallery.mjs. Run it with `node scripts/check.mjs` after any change. It needs Node and
-// nothing else.
+// in check-holes.mjs, of the dividers that can be taken out, in check-dividers.mjs, of how
+// an inside is divided, in check-layout.mjs, of the three ways to measure a box, in
+// check-sizes.mjs, of the rules that say whether a box can be made, in check-rules.mjs, of
+// the boxes that start from an item, in check-items.mjs, of the format of saved designs, in
+// check-designs.mjs, and of the files of the picture gallery, in gallery.mjs. Run it with
+// `node scripts/check.mjs` after any change. It needs Node and nothing else.
 //
 // The samples are spread over threads by check-threads.mjs, and each of those runs this
 // file as far as the call of shareOut. `--threads=1` does everything in one.
@@ -27,6 +27,7 @@ import { checkLayout } from './check-layout.mjs';
 import { checkSizes } from './check-sizes.mjs';
 import { checkCutouts } from './check-cutouts.mjs';
 import { checkHoles, wrongHoles } from './check-holes.mjs';
+import { checkDividers, wrongDividers } from './check-dividers.mjs';
 import { checkItems, countsOf } from './check-items.mjs';
 import { shareOut } from './check-threads.mjs';
 
@@ -51,7 +52,7 @@ if (isMainThread) {
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
 ${text('shared/picturefile.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
@@ -65,7 +66,7 @@ ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, dividerThere }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -109,7 +110,7 @@ const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id:
 const every = style => ({ front: style, right: style, back: style, left: style });
 const PLAIN = {
   width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null,
-  layout: { columns: [null], rows: [null], merged: [] }, divider: 2, raise: 0, dividerHeight: null, cutouts: null, holes: null,
+  layout: { columns: [null], rows: [null], merged: [] }, divider: 2, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null,
   pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
   frame: 7, lip: 2, gap: 0.3, plate: 2, step: 1,
 };
@@ -197,6 +198,30 @@ const samples = [
       ['smallest holes, in the smallest sections' + end, { ...small, depth: 46, wall: 3, ...grid(4, 3), ...hole(all(4, 3), 5) }],
       ['the most holes, as large as they may be' + end, { lid, ...grid(20, 20), width: 400, depth: 400, height: 12, ...hole(all(20, 20), 11.7) }],
       ['holes as the page asks for them' + end, boxFrom({ ...defaults, dividers: true, lid: !!lid, floorHoles: ['s0,1', 's2,0'] })],
+    ];
+  }),
+  // Removable dividers: between walls and dividers, with extra slots and slots on both sides
+  // of a divider, past the end of a fixed one, on a raised floor, over a hole and with
+  // cutouts, and in walls and dividers as thin as they may be. Every plate is tried in its
+  // slots by wrongDividers.
+  ...[0, 3].flatMap(lid => {
+    const end = lid ? ', lid' : ', no lid', loose = (at, spacing = null) => ({ loose: { at: at.split(' '), every: spacing } }), TEE = grid(3, 2, [[1, 0, 1, 2]]), small = { lid, width: 90, depth: 70, height: 30 };
+    return [
+      ['removable divider' + end, { ...small, ...grid(2, 1), ...loose('x0,0') }],
+      ['removable dividers and extra slots' + end, { lid, ...MANY, divider: 3, ...loose('x0,0 x2,1', 12) }],
+      ['removable dividers both ways, with extra slots' + end, { lid, ...grid(3, 2), ...loose('x0,0 y2,0', 9) }],
+      ['removable dividers on both sides of a divider' + end, { ...small, ...grid(2, 3), divider: 3, ...loose('x0,0 x0,1 x0,2', 7) }],
+      ['removable dividers past the end of a fixed one' + end, { lid, ...TEE, ...loose('x0,0 x0,1 x1,0 x1,1', 20) }],
+      ['removable dividers past a step in the floor' + end, { lid, ...TEE, raise: 30, ...loose('x0,0 x0,1') }],
+      ['removable dividers, low, on a raised front row' + end, { lid, ...MANY, raise: 30, dividerHeight: 33, ...loose('x0,0 x1,0', 15) }],
+      ['removable dividers with cutouts, over holes' + end, { ...small, ...grid(2, 2), ...loose('x0,0', 8), cutouts: { at: ['x0,0', 'y0,0', 'front1'], width: 15, depth: 10 }, holes: { at: ['s0,0', 's1,0'], width: 12 } }],
+      ['removable dividers in the thinnest walls' + end, { ...small, ...grid(2, 2), wall: lid ? 3.95 : 1.9, divider: 1.9, ...loose('x0,0', 5) }],
+      ['removable dividers with the smallest gap' + end, { ...small, ...grid(2, 1), gap: 0.1, divider: 0.8, ...loose('x0,0', 4) }],
+      ['removable dividers with the biggest gap' + end, { ...small, ...grid(2, 2), gap: 1, wall: 5, divider: 5.8, ...loose('x0,0 x0,1', 10) }],
+      ['removable dividers behind a faceplate, ribs elsewhere' + end, { lid, ...grid(4, 1), walls: SIDED, ...loose('x0,0 x1,0 x2,0', 10) }],
+      ['removable dividers in the lowest box' + end, { lid, ...grid(4, 1), height: 12, ...loose('x0,0 x1,0 x2,0', 5) }],
+      ['removable dividers in the most sections' + end, { lid, ...grid(20, 20), width: 400, depth: 400, height: 30, divider: 3, ...loose(Array.from({ length: 19 }, (_, i) => `x${i},${i % 2}`).join(' '), 6) }],
+      ['removable dividers as the page asks for them' + end, boxFrom({ ...defaults, dividers: true, divider: 3, lid: !!lid, looseDividers: ['x0,0', 'x2,1'], spareSlots: true })],
     ];
   }),
   // The lowest there may be, which check-rules.mjs holds the rules to. Under a lid the
@@ -301,10 +326,11 @@ report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, 
 report('the pulls of the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET }));
 report('finger cutouts', [], checkCutouts({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('holes in the floor', [], checkHoles({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
+report('removable dividers', [], checkDividers({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('how the inside is divided', [], checkLayout({ ...boxParts, ...sections, boxFrom, defaults }));
 report('the three ways to measure a box', [], checkSizes({ ...boxParts, ...measuring, ...makeChecks(boxParts), boxFrom, limitsOf, SETTINGS, PRESETS, defaults }));
 report('the boxes that start from an item', [], checkItems({ ...boxParts, ...makeChecks(boxParts), ...measuring, ITEMS, itemSettings, itemNote, boxFrom, designs: makeDesigns({ sides: boxParts.sides, styles, fonts: [] }), SETTINGS, OTHER, defaults }));
-report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), ...measuring, limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
+report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), ...measuring, limitsOf, RULES, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 // Filaments chosen by hand stay with their colour of the picture, whatever the order of
 // the filaments and if it has shifted a little, and a colour that is gone is reported.
@@ -363,8 +389,9 @@ report('text on faceplates', [], checkWording());
 function checkSample(changes) {
   const passed = [], faults = []; let parts = 0;
   try {
-    const box = { ...PLAIN, ...changes }, simple = !box.lid && Object.values(box.walls).every(style => style === 'plain');
-    for (const { key, name: part, mesh } of partsOf(changes)) {
+    const box = { ...PLAIN, ...changes }, simple = !box.lid && !box.loose && Object.values(box.walls).every(style => style === 'plain'), list = partsOf(changes);
+    const loose = box.loose && boxParts.looseIn(box), unfit = loose ? wrongDividers(box, Object.fromEntries(list.map(p => [p.key, p.mesh])), loose) : []; faults.push(...unfit);
+    for (const { key, name: part, mesh } of list) {
       const wrong = [...wrongWith(mesh), ...simple && key === 'box' ? wrongLayout(box, mesh.volume) : [], ...box.holes && key === 'box' ? wrongHoles(box, mesh, boxParts.insideOf) : []];
       if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part.toLowerCase());
       parts++;

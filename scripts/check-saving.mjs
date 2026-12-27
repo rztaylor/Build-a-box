@@ -365,6 +365,27 @@ function tests() {
       await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await page.click('#again'); await of(page, 'small', 7); await isNamed(page, 'Small loose items'); await tab(page, 'lid'); await page.check('#lid'); const small = await parts(page); same(Object.keys(small).length, 3);
       await save(page, 'Screws'); await saved(page, 'Screws'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), small); await leave(page, 'plain'); await isNamed(page, 'Plain box'); await openRow(page, 'Screws'); await isNamed(page, 'Screws'); same(await parts(page), small);
     },
+    'removable dividers come back, and keeping one fixed again is no change': async ({ visit }) => {
+      let page = await visit(); const pick = id => page.click(`[data-id="${id}"]`), loose = () => page.locator('[data-have=looseDividers] input'), name = id => page.getAttribute(`[data-id="${id}"]`, 'aria-label'), kept = async () => (await last(page)).set.looseDividers, why = () => page.locator('#why').textContent(), files = list => Object.keys(list).filter(f => /divider/.test(f));
+      await preset(page, 'pens'); await ready(page); const without = await parts(page); await tab(page, 'inside'); ok(await page.isHidden('#spareSlots')); await pick('back0'); ok(await page.isHidden('[data-have=looseDividers]')); // no wall can be taken out
+      for (const id of ['x2,1', 'x0,0']) { await pick(id); await loose().check(); } match(await name('x2,1'), /^Divider between columns 3 and 4 at row 2, removable$/); const all = await parts(page); same(files(all), ['box-divider.stl']); ok(all['box.stl'] !== without['box.stl']);
+      match(await page.locator('#parts').textContent(), /Removable divider.*Print 2/); match(await page.locator('#facts').textContent(), /g for the removable dividers\.$/);
+      // Extra slots change the box and not the divider. A divider that would meet a removable one cannot be removable.
+      await page.click('#panel-inside details summary'); await set(page, 'divider', 3); await page.check('#spareSlots'); const spare = await parts(page); match(await page.locator('#looseNote').textContent(), /give 10 more places/); await set(page, 'slotSpacing', 12); const closer = await parts(page); ok(spare['box.stl'] !== closer['box.stl']); same(spare['box-divider.stl'], closer['box-divider.stl']);
+      await pick('y0,0'); await loose().focus(); await page.keyboard.press('Space'); ok(!await loose().isChecked()); match(await page.locator('#' + await loose().getAttribute('aria-describedby')).textContent(), /^This divider ends at a removable one/); match(await name('y0,0'), /cannot be removable$/);
+      await save(page, 'Loose'); await saved(page, 'Loose'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), closer); same(await kept(), ['x0,0', 'x2,1']);
+      // By keyboard, and back as it was.
+      await tab(page, 'inside'); await pick('x0,0'); await loose().focus(); await page.keyboard.press('Space'); ok(!await loose().isChecked()); await ready(page); same(await kept(), ['x2,1']); await page.keyboard.press('Space'); same(await parts(page), closer);
+      await leave(page, 'pens'); await isNamed(page, 'Pen holder'); same(await parts(page), without); await openRow(page, 'Loose'); await isNamed(page, 'Loose'); same(await parts(page), closer);
+      // One whose place is not there now is kept.
+      await tab(page, 'inside'); await set(page, 'columns', 1); await ready(page); match(await page.locator('#insideNote').textContent(), /^2 sections/); same(await page.locator('#looseNote').textContent(), '2 removable dividers are left out, as their places are not there now.'); ok(await page.isVisible('[data-when=looseDividers]')); await set(page, 'columns', 2); await ready(page); match(await page.locator('#looseNote').textContent(), /One removable divider is left out/); await set(page, 'columns', 4); same(await parts(page), closer);
+      // Slots that leave too little are refused, and the switches that would help are marked.
+      await page.click('#panel-inside details summary'); await set(page, 'divider', 2); await page.waitForSelector('#why'); match(await why(), /^With slots for removable dividers on both sides/); match(await name('x0,0'), /, removable, needs a change$/); await pick('x0,0'); same(await loose().getAttribute('aria-invalid'), 'true'); same(await page.locator('[data-have=cutouts] input').getAttribute('aria-invalid'), null);
+      await page.uncheck('#spareSlots'); await ready(page); await tab(page, 'box'); await page.click('#panel-box details summary'); await set(page, 'wall', 1); await page.waitForSelector('#why'); match(await why(), /The outer walls must be at least 1\.9 mm thick, and are 1 mm/); await set(page, 'wall', 1.9); await ready(page);
+      // With all of them out of use there is no fit test, so the settings for it are not shown.
+      await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await tab(page, 'inside'); await page.check('#dividers'); await ready(page); await pick('x0,0'); await loose().check(); const fit = async () => { const list = await parts(page); return [await page.locator('section[data-when=joins]').getAttribute('hidden') === null, Object.keys(list).some(f => /fit/.test(f))]; };
+      same(await fit(), [true, true]); await set(page, 'columns', 1); await ready(page); same(await fit(), [false, false]); match(await page.locator('#looseNote').textContent(), /^One removable divider is left out/);
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);
@@ -522,7 +543,7 @@ function tests() {
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth', 'looseDividers', 'spareSlots', 'slotSpacing']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);
