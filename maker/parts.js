@@ -80,6 +80,14 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
     sections: ['box', 'inside', 'walls'], stands: true, look: { ...plain(colours.box), body: [box.width, box.depth, box.height] },
     at: [{ upright: true, shift: [0, 0, 0], lift: 0 }],
   });
+  const loose = Object.keys(meshes).filter(key => key.startsWith('divider-')), standing = ({ at: [x, y, z], along, turned }, [length, , thick]) => { // on its lower edge, which is in front as it lies
+    const back = turned ? length : 0; // it begins at its other end
+    return { ...along === 'x' ? { spin: [turned ? -1 : 1, 0], shift: [x + back, z, turned ? -y : -y - thick] } : { spin: [0, turned ? -1 : 1], shift: [turned ? x + thick : x, z, -y - back] }, lift: high };
+  };
+  loose.forEach((key, i) => {
+    const mesh = meshes[key], size = printedSize(mesh.positions), many = loose.length > 1;
+    add(key, `Removable divider${many ? ` ${i + 1}` : ''}`, `box-divider${many ? `-${i + 1}` : ''}`, mesh, { sections: ['inside'], at: mesh.places.map(place => standing(place, size)) });
+  });
   if (meshes.lid) {
     const [x, y, z] = meshes.lid.at;
     add('lid', 'Sliding lid', 'box-lid', meshes.lid, {

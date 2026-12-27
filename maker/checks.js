@@ -8,8 +8,8 @@
 // what another number of them or another size does to their sizes, comes from sections.js,
 // by its columnName, rowName, edgeName, sectionName, linesAlong, resized and withSize.
 //
-//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, lidRoom, leastLid, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, lidRoom, leastLid, onSide, sides }) {
+//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, lidRoom, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, lidRoom, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
@@ -141,14 +141,14 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     const b = boxFrom(set);
     return insideOf(b).sections.flatMap(s => holeIn(b, s) ? [['width', s.x1 - s.x0, s.column, s.across], ['depth', s.y1 - s.y0, s.row, s.down]].map(([size, across, first, count]) => ({ at: s, size, lines: [first, first + count - 1], beside: (across - b.holes.width) / 2 })) : []);
   }
-  // How each kind is measured and spoken of: its setting for the `width`, what it is `called`,
-  // what it is cut `from` and `where` one is.
-  const CUTOUTS = { rooms: cutoutRooms, width: 'cutoutWidth', of: 'edges', called: 'cutout', from: 'wall', where: (inside, e) => ` in the ${edgeName(inside, e)}` };
-  const HOLES = { rooms: holeRooms, width: 'floorHoleWidth', of: 'sections', called: 'hole', from: 'floor', where: (inside, s) => inside.sections.length > 1 ? ` in ${sectionName(inside, s).replace('C', 'c')},` : '' };
+  // How each kind is measured and spoken of: its `list` of ids, its setting for the
+  // `width`, what it is `called`, what it is cut `from` and `where` one is.
+  const CUTOUTS = { rooms: cutoutRooms, list: 'cutouts', width: 'cutoutWidth', of: 'edges', called: 'cutout', from: 'wall', where: (inside, e) => ` in the ${edgeName(inside, e)}` };
+  const HOLES = { rooms: holeRooms, list: 'floorHoles', width: 'floorHoleWidth', of: 'sections', called: 'hole', from: 'floor', where: (inside, s) => inside.sections.length > 1 ? ` in ${sectionName(inside, s).replace('C', 'c')},` : '' };
   // Those of one kind that leave too little `beside` or `below`, as a fault with the ways
   // out, or null. Each way is tried, and offered only if it clears all of them by itself
   // and leaves every one where it is.
-  function roomFault(set, { rooms, width: across, of, called, from, where: placed }, which) {
+  function roomFault(set, { rooms, list, width: across, of, called, from, where: placed }, which) {
     const all = rooms(set), short = all.filter(c => tight(c[which]));
     if (!short.length) return null;
     const limit = name => limitsOf(set, settingOf(name)), inside = insideOf(boxFrom(set)), bySection = RULES.bySection(set);
@@ -172,7 +172,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     }
     const at = [...new Set(short.map(c => c.at))], one = at.length === 1, words = [...ways.map(way => way[1]), one ? 'take this one off' : 'take these off'], last = words.pop(), offered = words.length ? `${words.join(', ')}, or ${last}` : last;
     const what = one ? `The ${called}${placed(inside, at[0])} leaves` : `${at.length} ${called}s leave`, where = which === 'beside' ? 'on each side' : 'above the floor';
-    return { ids: [...ways.map(way => way[0]), 'plan'], line: { of, at: at.map(t => t.id) }, text: `${what} less than ${KEPT} mm of ${from} ${where}. ${offered[0].toUpperCase()}${offered.slice(1)}.` };
+    return { ids: [...ways.map(way => way[0]), 'plan'], line: { of, list, at: at.map(t => t.id) }, text: `${what} less than ${KEPT} mm of ${from} ${where}. ${offered[0].toUpperCase()}${offered.slice(1)}.` };
   }
   // By section, the columns or rows that these cutouts or holes lie along are made wider
   // instead, as the box has no width or depth to type in: the changes for it, and the offer
@@ -193,7 +193,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     const b = boxFrom(set), { edges } = insideOf(b), cut = edges.filter(e => b.cutouts.at.includes(e.id) && cutoutBar(b, e) === 'lid');
     if (!cut.length) return null;
     const walls = sides.filter(s => cut.some(e => e.id.startsWith(s))), last = walls.pop(), one = !walls.length && cut.length === 1, without = !faults({ ...set, lid: false }, null, faces).length;
-    return { ids: [without && 'lid', 'plan'].filter(Boolean), lid: true, line: { of: 'edges', at: cut.map(e => e.id) }, text: `The ${walls.length ? `${walls.join(', ')} and ${last} walls hold` : `${last} wall holds`} the lid, which slides in a rim along the top. ${one ? 'The cutout' : 'Cutouts'} there would cut that rim. Take ${one ? 'it' : 'them'} off${without ? ', or do without the lid' : ''}.${others(b, edges)}` };
+    return { ids: [without && 'lid', 'plan'].filter(Boolean), lid: true, line: { of: 'edges', list: 'cutouts', at: cut.map(e => e.id) }, text: `The ${walls.length ? `${walls.join(', ')} and ${last} walls hold` : `${last} wall holds`} the lid, which slides in a rim along the top. ${one ? 'The cutout' : 'Cutouts'} there would cut that rim. Take ${one ? 'it' : 'them'} off${without ? ', or do without the lid' : ''}.${others(b, edges)}` };
   }
   // Where a cutout can go instead, if anywhere.
   function others(b, edges) {
@@ -212,12 +212,78 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // Those in a section that is raised, as a fault, or null.
   function shaftFault(set) {
     const b = boxFrom(set), at = insideOf(b).sections.filter(s => b.holes.at.includes(s.id) && isRaised(b, s)), one = at.length === 1;
-    return at.length ? { ids: ['raise', 'plan'], line: { of: 'sections', at: at.map(s => s.id) }, text: `The front row is raised, which makes its floor thick. The ${one ? 'hole' : 'holes'} there would be ${one ? 'a deep shaft' : 'deep shafts'}. Take ${one ? 'it' : 'them'} off, or do not raise the front row.` } : null;
+    return at.length ? { ids: ['raise', 'plan'], line: { of: 'sections', list: 'floorHoles', at: at.map(s => s.id) }, text: `The front row is raised, which makes its floor thick. The ${one ? 'hole' : 'holes'} there would be ${one ? 'a deep shaft' : 'deep shafts'}. Take ${one ? 'it' : 'them'} off, or do not raise the front row.` } : null;
   }
   // Why some sections can have no hole, whatever its size: the reason for each, by its id.
   function holeBars(set) {
     const b = boxFrom(set);
     return Object.fromEntries(insideOf(b).sections.filter(s => isRaised(b, s)).map(s => [s.id, 'This section is raised, which makes its floor thick, and a hole would be a deep shaft. For one here, do not raise the front row.']));
+  }
+
+  // ---------- dividers that can be taken out ----------
+  // Their faults are about whether each is held at both ends, whether there is enough wall
+  // or divider for the slots, and whether they are high enough to be held: KEPT at least.
+  const unheld = l => !!l && l.meeting.length + l.half.length + l.alone.length > 0;
+  const plateHeight = (b, l) => Math.min(...l.plates.flatMap(p => p.pieces.map(q => b.floor + b.dividerHeight - q.floor)));
+  // The slots that a box has no room for, in its outside walls or in its dividers.
+  const thinFor = (b, l, walls) => l ? l.slots.filter(s => !!s.side === walls && lack(walls ? b.wall : b.divider, thickFor(b, s))) : [];
+  // How far apart extra slots must be at least, in mm, if they are closer than that.
+  const tooClose = (set, b) => { const least = slotWidth(b) + slotBehind; return RULES.spareSlots(set) && lack(set.slotSpacing, least) ? least : 0; };
+  // `letters` and `faces` are those that `faults` was given.
+  function looseFault(set, letters, faces) {
+    const b = boxFrom(set), inside = insideOf(b), l = looseIn(b), named = e => `The ${edgeName(inside, e)}`, idsOf = list => list.map(e => e.id);
+    if (!l) return null;
+    const fault = (ids, at, text, more) => ({ ids: [...ids, 'plan'], line: { of: 'edges', list: 'looseDividers', at }, text, ...more });
+    const kept = ids => ({ looseDividers: set.looseDividers.filter(id => !ids.includes(id)) }), held = changes => !unheld(looseIn(boxFrom({ ...set, ...changes })));
+    if (l.meeting.length) {
+      const ways = [['x', 'those from left to right'], ['y', 'those from front to back']].filter(([along]) => held(kept(idsOf(l.meeting.filter(e => e.along === along))))).map(way => way[1]);
+      return fault([], idsOf(l.meeting), `Removable dividers cannot cross or meet, as each needs something fixed to hold its ends. Keep ${ways.length ? `${ways.join(' fixed or ')} fixed` : 'them all fixed'}.`);
+    }
+    if (l.half.length) { // the fixed one goes on where the removable one ends, with something at only one side of it
+      const runs = idsOf(l.plates.filter(p => p.run.some(e => l.half.includes(e))).flatMap(p => p.run)), lineOf = id => id[0] + id.slice(1).split(',')[id[0] === 'x' ? 0 : 1], lines = l.half.map(e => lineOf(e.id)), one = l.half.length === 1;
+      const rest = held({ looseDividers: [...new Set([...set.looseDividers, ...idsOf(inside.edges).filter(id => /^[xy]\d/.test(id) && lines.includes(lineOf(id)))])] });
+      return fault([], runs, `${one ? named(l.half[0]) : `${l.half.length} removable dividers`} cannot be held at ${one ? 'one end' : 'an end'}, as there is something fixed on only one side of it. ${rest ? `Make the rest of ${one ? 'that divider' : 'those dividers'} removable too, or keep` : 'Keep'} ${one ? 'it' : 'them'} fixed.`);
+    }
+    if (l.alone.length) {
+      const alone = idsOf(l.alone), meets = postsOf(inside).posts.map(({ front, back, left, right }) => idsOf([front, back, left, right].filter(Boolean))).filter(ids => ids.some(id => alone.includes(id)));
+      const by = l.plates.filter(p => p.run.some(e => meets.some(ids => ids.includes(e.id)))), one = alone.length === 1;
+      return fault([], idsOf(by.flatMap(p => p.run)), `${one ? `${named(l.alone[0])} would stand by itself, as it ends` : `${l.alone.length} dividers would stand by themselves, as they end`} only at removable ones. Keep ${by.length > 1 && by.every(p => held(kept(idsOf(p.run)))) ? 'one of ' : ''}those fixed.`);
+    }
+    const all = idsOf(l.plates.flatMap(p => p.run)), least = tooClose(set, b);
+    if (least) return { ids: ['slotSpacing', 'spareSlots'], text: `The slots are ${number(slotWidth(b))} mm wide and would run into each other. Space them at least ${rounded(least, 1)} mm apart, or do without the extra slots.` };
+    const high = b.dividerHeight === null ? KEPT : plateHeight(b, l);
+    if (lack(high, KEPT)) {
+      const height = Math.ceil((set.dividerHeight + KEPT - high) * 100 - 1e-4) / 100, lower = b.raise && !lack(plateHeight({ ...b, raise: 0 }, looseIn({ ...b, raise: 0 })), KEPT);
+      return fault(['dividerHeight', lower && 'raise'].filter(Boolean), all, `The removable dividers would stand only ${number(high)} mm above ${lower ? 'the raised front row' : 'the floor'}, which is too low for their slots to hold them. ${asOffer([`make the dividers at least ${number(height)} mm high`, ...lower ? ['raise the front row less'] : [], 'keep them fixed'])}`);
+    }
+    return thinFault(true) || thinFault(false);
+
+    // Slots that the outside walls, or the dividers, are too thin for, as a fault with the
+    // ways out, or null. Each way is tried first and may bring no other reason, but it may
+    // leave slots in the other of the two, which have a reason of their own.
+    function thinFault(walls) {
+      const thin = thinFor(b, l, walls), id = walls ? 'wall' : 'divider', what = walls ? 'outer walls' : 'dividers'; if (!thin.length) return null;
+      const need = Math.ceil(Math.max(...thin.map(s => thickFor(b, s))) * 10 - 1e-4) / 10, lidded = walls && b.lid > 0 && thin.some(s => s.side !== 'front'), twice = thin.some(s => s.both);
+      const ways = [], offer = (id, value, words) => { if (clears({ [id]: value })) ways.push([id, words]); };
+      function clears(changes) {
+        const now = { ...set, ...changes }, c = boxFrom(now), found = looseIn(c);
+        return !thinFor(c, found, walls).length && !unheld(found) && !tooClose(now, c) && (walls || !thinFor(c, found, true).length) && !otherFaults(now, letters, faces).length;
+      }
+      if (need <= settingOf(id).max) offer(id, need, `make the ${what} at least ${number(need)} mm thick${walls ? ' (under Box dimensions, Fine-tune)' : ' (under Inside, Fine-tune)'}`);
+      if (lidded) offer('lid', false, 'do without the lid');
+      if (RULES.spareSlots(set)) offer('spareSlots', false, 'do without the extra slots');
+      const { min, max } = settingOf('gap'), steps = Math.floor((Math.min(set.gap, max) - min) / 0.05 + 1e-6), gap = Array.from({ length: steps }, (_, i) => Math.round((min + (steps - i - 1) * 0.05) * 100) / 100).find(gap => clears({ gap }));
+      if (gap) offer('gap', gap, `make the gap around moving parts ${number(gap)} mm or less (under Print and download)`);
+      const some = [...new Set(thin.flatMap(s => s.ids))], enough = some.length && clears(kept(some)), own = enough ? some : all, one = own.length === 1; // the extra slots of the others may be left
+      const why = lidded ? 'With a lid, removable dividers go in past the rim that holds it, and into slots behind that' : twice ? 'With slots for removable dividers on both sides of a divider, too little of it is left between them' : `The slots for removable dividers leave too little of the ${what} behind them`;
+      return fault(ways.map(way => way[0]), own, `${why}. The ${what} must be at least ${number(need)} mm thick, and are ${number(b[id])} mm. ${asOffer([...ways.map(way => way[1]), `keep ${!enough ? 'all the removable dividers' : one ? 'that divider' : 'those dividers'} fixed`])}`, walls && { needs: { wall: need }, lid: lidded });
+    }
+  }
+  // Why some dividers cannot be removable: the reason for each, by its id. It is only said of
+  // those that would meet one that already is. The rest can be put right afterwards.
+  function looseBars(set) {
+    const inside = insideOf(boxFrom(set)), { ends } = postsOf(inside), on = e => set.looseDividers.includes(e?.id);
+    return Object.fromEntries([...ends].filter(([e, posts]) => !on(e) && posts.some(p => p && (e.along === 'x' ? on(p.front) || on(p.back) : on(p.left) || on(p.right)))).map(([e]) => [e.id, 'This divider ends at a removable one, or one ends at it. One of the two must be fixed to hold the other. To take this one out, keep the other one fixed first.']));
   }
 
   // Everything wrong with the settings, the most basic first, as only the first is
@@ -234,9 +300,14 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   //           among `ids`. They must be those of this wall
   //   lid     true if it would not be wrong, or not as wrong, without the lid
   //   line    whose sizes are at fault: `of` is 'columns' or 'rows', and `at` the place
-  //           of the one, or nothing if it is all those that are set. Or whose cutouts
-  //           or holes are: `of` is 'edges' or 'sections', and `at` their ids
+  //           of the one, or nothing if it is all those that are set. Or it is about
+  //           what some have: `of` is 'edges' or 'sections', `at` their ids and `list` the
+  //           setting that has those with it
   function faults(set, letters, faces = {}) {
+    return [...otherFaults(set, letters, faces), ...[looseFault(set, letters, faces)].filter(Boolean)];
+  }
+  // All but that of the removable dividers, which comes last. Its ways out are tried on these.
+  function otherFaults(set, letters, faces = {}) {
     const bySection = RULES.bySection(set), found = [];
     // By section, the width and depth come from the sizes of the columns and rows.
     function check(bad, ids, text, more) {
@@ -361,5 +432,5 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     return needed(tried, faults(tried).filter(f => f.lid), ['lidThickness']);
   }
 
-  return { faults, styleNeeds, lidNeeds, cutoutBars, holeBars };
+  return { faults, styleNeeds, lidNeeds, cutoutBars, holeBars, looseBars };
 }

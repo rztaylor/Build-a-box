@@ -4,7 +4,7 @@
 // It is given the maker's own functions and says what is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
-export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, boxFrom, defaults }) {
+export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, dividerThere, boxFrom, defaults }) {
   const autos = n => Array(n).fill(null), near = (a, b) => ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), `${a} is not ${b}`);
   const SPACE = { left: 4, front: 4, width: 152, depth: 72, divider: 2 }, lay = (columns, rows, merged = [], space = SPACE) => layOut(space, { columns, rows, merged });
   const at = ({ x0, y0, x1, y1 }) => [x0, y0, x1, y1], ids = list => list.map(t => t.id).join(' '), one = (list, id) => list.find(t => t.id === id);
@@ -14,6 +14,14 @@ export function checkLayout({ layOut, insideOf, floorOf, withSize, withMerge, wi
   const PINWHEEL = [[0, 0, 2, 1], [2, 0, 1, 2], [0, 1, 1, 2], [1, 2, 2, 1]];
 
   const tests = {
+    'a divider is known to be there by its id alone': () => {
+      let seed = 7; const pick = n => (seed = seed * 48271 % 2147483647) % n;
+      for (let k = 0; k < 400; k++) {
+        const C = 1 + pick(5), R = 1 + pick(5), merged = []; for (let i = 0; i < 4; i++) { const m = [pick(5), pick(5), 1 + pick(3), 1 + pick(3)]; if (m[2] * m[3] > 1 && !merged.some(o => m[0] < o[0] + o[2] && o[0] < m[0] + m[2] && m[1] < o[1] + o[3] && o[1] < m[1] + m[3])) merged.push(m); }
+        const layout = { columns: Array(C).fill(null), rows: Array(R).fill(null), merged }, there = new Set(layOut({ left: 0, front: 0, width: 300, depth: 300, divider: 2 }, layout).edges.map(e => e.id));
+        for (const way of 'xy') for (let c = 0; c < 6; c++) for (let r = 0; r < 6; r++) same(dividerThere(layout, `${way}${c},${r}`), there.has(`${way}${c},${r}`), JSON.stringify([layout, way, c, r]));
+      }
+    },
     'equal sections share the space, less the dividers': () => {
       const { sections, columns, rows, spare } = lay(autos(4), autos(2));
       same(ids(sections), 's0,0 s1,0 s2,0 s3,0 s0,1 s1,1 s2,1 s3,1');

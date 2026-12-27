@@ -16,7 +16,9 @@
 //            and dividers or 'sections', a `label`, and `offer`, what can be done to one
 //            that is picked. `now` gives what else is known: `barred`, why some cannot have
 //            it, by their ids, and `wide`, in mm, how much of an edge to leave open in the
-//            drawing, or how wide a round hole to draw in a section
+//            drawing, or how wide a round hole to draw in a section. If `inner` is true,
+//            only dividers can have it, not walls. `words`, if given, are for one that has
+//            it and one that cannot, and `look` is a class for those with it in the drawing
 //   changed  called with the new lists, { widths, depths, merged }, as in sections.js,
 //            and those of `haves`
 //
@@ -40,6 +42,7 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   // ---------- in words ----------
   const nameOf = s => sectionName(inside, s), either = list => [list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(' or ');
   const edgeTitle = e => { const name = edgeName(inside, e); return name[0].toUpperCase() + name.slice(1); }, lengthOf = e => e[e.along + 1] - e[e.along + 0], has = ({ list }, id) => lists[list].includes(id);
+  const suits = (h, of, id) => h.of === of && !(h.inner && inside.edges.some(e => e.id === id && e.between.includes(null))), atFault = (h, id) => fault.of === h.of && fault.at.includes(id) && (fault.list ?? h.list) === h.list;
   const sizeOf = s => [s.x1 - s.x0, s.y1 - s.y0], fits = s => sizeOf(s).every(v => v > 0);
   const sizeText = s => fits(s) ? `${sizeOf(s).map(number).join(' × ')} mm` : 'no room';
   const isSet = (lines, from, count) => lines.slice(from, from + count).every(line => !line.auto);
@@ -61,8 +64,8 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
     const now = haves.map(h => ({ ...h, ...h.now() }));
     // What one has, in words after its `title`, and how wide the widest of it is.
     const having = (of, id, title, fits) => {
-      const own = now.filter(h => h.of === of), bad = !fits || fault.of === of && fault.at.includes(id), those = own.filter(h => has(h, id) && (bad || !h.barred[id])), a = h => `a ${h.label.toLowerCase()}`;
-      return { bad, wide: Math.max(0, ...those.map(h => h.wide || 0)), name: [title, ...those.map(h => `with ${a(h)}`), ...own.filter(h => h.barred[id] && !those.includes(h)).map(h => `cannot have ${a(h)}`), ...bad ? ['needs a change'] : []].join(', ') };
+      const own = now.filter(h => suits(h, of, id)), bad = !fits || fault.of === of && fault.at.includes(id), those = own.filter(h => has(h, id) && (bad || !h.barred[id])), words = h => h.words || [`with a ${h.label.toLowerCase()}`, `cannot have a ${h.label.toLowerCase()}`];
+      return { bad, looks: those.map(h => h.look), wide: Math.max(0, ...those.map(h => h.wide || 0)), name: [title, ...those.map(h => words(h)[0]), ...own.filter(h => h.barred[id] && !those.includes(h)).map(h => words(h)[1]), ...bad ? ['needs a change'] : []].join(', ') };
     };
     return [...sections(plan, having), ...plan.edges.map((drawn, i) => {
       const e = inside.edges[i], { id, along, x0, y0, x1, y1 } = drawn, { wide, ...said } = having('edges', id, edgeTitle(e), true);
@@ -101,7 +104,7 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
         Object.assign(b.style, t.along === 'x' ? { ...middle, left: part(t.x0, width), width: long.width } : { ...middle, bottom: part(t.y0, depth), height: long.height });
         b.style.setProperty('--thick', `calc(100cqw * ${(t.along === 'x' ? t.y1 - t.y0 : t.x1 - t.x0) / width})`);
       }
-      b.style.setProperty('--open', `${100 * t.open}%`); b.classList.toggle('cut', t.open > 0);
+      b.style.setProperty('--open', `${100 * t.open}%`); b.classList.toggle('cut', t.open > 0); for (const { look } of haves) if (look) b.classList.toggle(look, t.looks.includes(look));
       b.classList.toggle('bad', t.bad); b.setAttribute('aria-label', t.name); b.setAttribute('aria-pressed', t.id === picked?.id); b.tabIndex = t.id === here ? 0 : -1;
     }
     writeSizes();
@@ -153,13 +156,13 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
   const small = text => Object.assign(document.createElement('span'), { className: 'small', textContent: text });
   let filled = null;
   function controls() {
-    const divided = inside.columns.length * inside.rows.length > 1, edge = !!picked?.along, edges = inside.edges.some(e => !e.between.includes(null)) ? 'a wall or divider' : 'a wall', offers = of => haves.filter(h => h.of === of).map(h => h.offer);
-    hint.hidden = !!picked; hint.textContent = `The inside from above, front at the bottom. Pick a section to ${either([...divided ? ['change its size', 'merge it'] : [], ...offers('sections')])}, or ${edges} to ${either(offers('edges'))}.`;
+    const divided = inside.columns.length * inside.rows.length > 1, edge = !!picked?.along, dividers = inside.edges.some(e => !e.between.includes(null)), edges = dividers ? 'a wall or divider' : 'a wall', offers = (of, inner = false) => haves.filter(h => h.of === of && !!h.inner === inner).map(h => h.offer);
+    hint.hidden = !!picked; hint.textContent = `The inside from above, front at the bottom. Pick a section to ${either([...divided ? ['change its size', 'merge it'] : [], ...offers('sections')])}, or ${edges} to ${either(offers('edges'))}.${dividers ? ` A divider can also ${either(offers('edges', true))}.` : ''}`;
     panel.hidden = !picked; merges.hidden = !picked || edge || !divided; fields.hidden = rest.hidden = !sizing || edge || !divided; elsewhere.hidden = sizing || edge; equal.hidden = !sizing || !(inside.sections.length < inside.columns.length * inside.rows.length || [...inside.columns, ...inside.rows].some(line => !line.auto));
     if (!picked) { filled = null; split.hidden = true; return; }
     for (const h of haves) {
-      const row = panel.querySelector(`[data-have="${h.list}"]`), field = row.querySelector('input'), why = row.querySelector('p'), on = has(h, picked.id), no = h.now().barred[picked.id], bad = fault.of === h.of && fault.at.includes(picked.id);
-      row.hidden = h.of !== (edge ? 'edges' : 'sections'); if (row.hidden) continue;
+      const row = panel.querySelector(`[data-have="${h.list}"]`), field = row.querySelector('input'), why = row.querySelector('p'), on = has(h, picked.id), no = h.now().barred[picked.id], bad = atFault(h, picked.id);
+      row.hidden = !suits(h, edge ? 'edges' : 'sections', picked.id); if (row.hidden) continue;
       field.checked = on; field.setAttribute('aria-disabled', !!no && !on); why.hidden = !no; why.textContent = no || ''; // one that is on can always be taken off
       markField(field, bad); if (no) field.setAttribute('aria-describedby', bad ? `${why.id} why` : why.id);
       field.onclick = e => { if (field.getAttribute('aria-disabled') === 'true') e.preventDefault(); }; // which leaves it off

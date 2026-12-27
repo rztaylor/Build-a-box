@@ -3,8 +3,26 @@
 // ribs and patterns stop at it, that nothing else about the box changes, and that
 // no part of one hangs over. That every kind of box is still closed is seen by check.mjs.
 // It is given the maker's own functions and says what is wrong, if anything. What a cutout
-// should look like is worked out here once more, so that a mistake there shows.
+// should look like is worked out here once more, so that a mistake there shows. `looker`,
+// which measures a mesh, is used by check-dividers.mjs too.
 import { deepStrictEqual as same, ok } from 'node:assert';
+
+// The furthest a part comes in one direction, `up`, along a line at (a, b) in the other
+// two, from the triangles sorted into squares of 4 mm. Nothing where there is no part.
+export function looker({ positions: p }, up, most = Math.max) {
+  const [i, j] = [0, 1, 2].filter(k => k !== up), squares = new Map(), at = v => Math.floor(v / 4);
+  for (let t = 0; t < p.length; t += 9) {
+    const [a, b] = [i, j].map(k => [p[t + k], p[t + 3 + k], p[t + 6 + k]]), area = (a[1] - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (b[1] - b[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    const tri = { a, b, area, h: [p[t + up], p[t + 3 + up], p[t + 6 + up]] };
+    for (let x = at(Math.min(...a)); x <= at(Math.max(...a)); x++) for (let y = at(Math.min(...b)); y <= at(Math.max(...b)); y++) { const key = x + ',' + y; if (!squares.has(key)) squares.set(key, []); squares.get(key).push(tri); }
+  }
+  return (x, y) => (squares.get(at(x) + ',' + at(y)) || []).reduce((best, { a, b, area, h }) => {
+    const v = ((x - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (y - b[0])) / area, w = ((a[1] - a[0]) * (y - b[0]) - (x - a[0]) * (b[1] - b[0])) / area;
+    if (v < -1e-7 || w < -1e-7 || v + w > 1 + 1e-7) return best;
+    const here = h[0] + v * (h[1] - h[0]) + w * (h[2] - h[0]); return best === undefined ? here : most(best, here);
+  }, undefined);
+}
 
 export function checkCutouts({ make, insideOf, cutoutOn, cutoutBar, boxOf, grid }) {
   const every = style => ({ front: style, right: style, back: style, left: style });
@@ -13,23 +31,7 @@ export function checkCutouts({ make, insideOf, cutoutOn, cutoutBar, boxOf, grid 
   // up at the sides, with a round corner at the foot of each that is as big as will fit.
   const rise = (from, width, depth) => { const r = Math.min(width / 2, depth), x = from - (width / 2 - r); return from >= width / 2 ? depth : x <= 0 ? 0 : r - Math.sqrt(r * r - x * x); };
 
-  // ---------- looking at a mesh ----------
-  // The furthest a part comes in one direction, `up`, along a line at (a, b) in the other
-  // two, from the triangles sorted into squares of 4 mm. Nothing where there is no part.
-  function looker({ positions: p }, up, most = Math.max) {
-    const [i, j] = [0, 1, 2].filter(k => k !== up), squares = new Map(), at = v => Math.floor(v / 4);
-    for (let t = 0; t < p.length; t += 9) {
-      const [a, b] = [i, j].map(k => [p[t + k], p[t + 3 + k], p[t + 6 + k]]), area = (a[1] - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (b[1] - b[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      const tri = { a, b, area, h: [p[t + up], p[t + 3 + up], p[t + 6 + up]] };
-      for (let x = at(Math.min(...a)); x <= at(Math.max(...a)); x++) for (let y = at(Math.min(...b)); y <= at(Math.max(...b)); y++) { const key = x + ',' + y; if (!squares.has(key)) squares.set(key, []); squares.get(key).push(tri); }
-    }
-    return (x, y) => (squares.get(at(x) + ',' + at(y)) || []).reduce((best, { a, b, area, h }) => {
-      const v = ((x - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (y - b[0])) / area, w = ((a[1] - a[0]) * (y - b[0]) - (x - a[0]) * (b[1] - b[0])) / area;
-      if (v < -1e-7 || w < -1e-7 || v + w > 1 + 1e-7) return best;
-      const here = h[0] + v * (h[1] - h[0]) + w * (h[2] - h[0]); return best === undefined ? here : most(best, here);
-    }, undefined);
-  }
+  // ---------- looking at a box ----------
   const heights = mesh => looker(mesh, 2), solid = ({ open, forced }) => open === 0 && forced === 0;
   // The area of the wall or divider that an edge is on, all through its thickness, as
   // [x0, y0, x1, y1], and how high it is there. The front wall is lower under a lid.
