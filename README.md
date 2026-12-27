@@ -35,7 +35,7 @@ The 3D preview needs a browser with WebGL 2. Without it, the STL files can still
 ## Designing a box
 
 1. Pick the ready-made box closest to what you want.
-2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplates, each made from a picture or from text. The preview changes as you do. A box can be as low as 12 mm; a wall style or lid it is too small for says what size it needs.
+2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplates, each made from a picture or from text. The preview changes as you do. If you know what has to go in, measure the box by section: enter the size of each column and row and the usable height, and the outside follows. A box can be as low as 12 mm; a wall style or lid it is too small for says what size it needs.
 3. Pick a part in the list under the preview to see it on its own, the way it prints, with its size and weight. Download each part from the same list. On a narrow screen, the Parts button opens it.
 4. Read Print and download before you print: it has the fit test and the gap setting. Enter the size of your printer's bed there once, and the list says which parts are too big for it, and which fit only when turned.
 

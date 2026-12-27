@@ -253,6 +253,39 @@ function tests() {
       await tab(page, 'inside'); await page.click('[data-id="s0,0"]'); await width(page).fill('8'); await page.waitForSelector('#why'); same(await page.locator('.sizes input').evaluateAll(all => all.map(f => [f.getAttribute('aria-describedby'), f.getAttribute('aria-invalid')])), [['why', 'true'], [null, null]]);
       await page.click('[data-equal]'); same(await parts(page), equal); await leave(page, 'plain'); match(await question(page), /Uneven/);
     },
+    'a box measured by section follows from its sections, and comes back': async ({ visit }) => {
+      let page = await visit(); const field = (page, name) => page.getByLabel(name, { exact: true }), note = page => page.textContent('#sizeNote'), measure = (page, way) => page.selectOption('#sizeBy', way);
+      const outside = async (page, size) => { await ready(page); ok(await note(page) === `The outside of its walls is ${size} mm.`, `${await note(page)} is not ${size}`); };
+      await preset(page, 'parts'); const files = await parts(page); for (const way of ['section', 'inside', 'section', 'outside']) { await measure(page, way); if (way !== 'inside') same(await parts(page), files, way); }
+      await leave(page, 'plain'); await isNamed(page, 'Plain box'); // nothing to ask about
+      await measure(page, 'section'); await outside(page, '140 × 90 × 60');
+      await page.click('#panel-box [data-go=inside]'); await page.check('#dividers'); await page.fill('#columns', '2'); await page.fill('#rows', '1'); await tab(page, 'box');
+      await field(page, 'Width of column 1 (mm)').fill('67'); await field(page, 'Width of column 2 (mm)').fill('67'); await page.locator('#sectionSizes input').nth(2).fill('93'); await page.fill('#height', '30');
+      await outside(page, '144 × 101 × 34'); // 67 + 2 + 67 and 93, with walls of 4 mm, and a floor of 4 mm
+      await tab(page, 'lid'); await page.check('#lid'); await outside(page, '144 × 101 × 37'); await tab(page, 'inside'); await page.fill('#columns', '3'); await outside(page, '213 × 101 × 37'); await tab(page, 'box');
+      same(await page.locator('#sectionSizes input').evaluateAll(all => all.map(f => f.value)), ['67', '67', '67', '93']);
+      const box = await parts(page), again = async () => { same(await parts(page), box); same(await page.inputValue('#sizeBy'), 'section'); await outside(page, '213 × 101 × 37'); };
+      await save(page, 'Decks'); await saved(page, 'Decks'); await page.close(); page = await visit(); await page.click('#carryOn'); await again();
+      await leave(page, 'plain'); await isNamed(page, 'Plain box'); await ready(page); await openRow(page, 'Decks'); await isNamed(page, 'Decks'); await again();
+      // One without a size is refused beside its fields, and so is a box that is too wide.
+      const second = field(page, 'Width of column 2 (mm)'), marks = () => page.locator('#sectionSizes [aria-describedby=why][aria-invalid=true]').count();
+      await second.fill(''); await page.waitForSelector('#why'); same([await page.textContent('#why'), await marks()], ['Column 2 needs a width of at least 12 mm.', 1]);
+      await second.fill('300'); await page.waitForFunction(() => /come to 446 mm, but the box can be at most 400 mm wide/.test(document.querySelector('#why')?.textContent)); same(await marks(), 3); await second.fill('67'); await again();
+    },
+    'a box measured by section and back is the design that was there, automatic columns included': async ({ visit }) => {
+      const page = await visit(), measure = way => page.selectOption('#sizeBy', way), lists = () => page.evaluate(() => { const { columnWidths, rowDepths, width } = JSON.parse(localStorage['pen-holder-maker']).set; return [columnWidths, rowDepths, width]; });
+      await preset(page, 'plain'); await tab(page, 'inside'); await page.check('#dividers'); await page.fill('#columns', '3'); await page.fill('#rows', '1'); await page.click('[data-id="s0,0"]'); await page.locator('.sizes input').first().fill('67');
+      await ready(page); await save(page, 'One wide'); await saved(page, 'One wide'); await tab(page, 'box');
+      for (const way of ['section', 'outside', 'inside', 'section', 'inside', 'outside']) { await measure(way); await ready(page); } same(await lists(), [[67], [], 140]);
+      await leave(page, 'tidy'); await isNamed(page, 'Desk tidy'); await openRow(page, 'One wide'); await isNamed(page, 'One wide'); await tab(page, 'box'); // which asked nothing, as nothing had changed
+      await measure('section'); await page.click('#panel-box summary'); await page.fill('#wall', '5'); await measure('outside'); await page.fill('#width', '200'); await ready(page); same(await lists(), [[67], [], 200]);
+      await measure('section'); await page.locator('#sectionSizes input').nth(1).fill('30'); await measure('outside'); await page.fill('#width', '210'); await page.waitForSelector('#why'); same((await lists())[0].slice(0, 2), [67, 30]); // every one is set now
+      // A size that was typed is not forgotten either, though its column is out of use by then: the box is not divided, or has fewer columns.
+      for (const [column, control, value, expected] of [[0, '#dividers', false, [[null, 30.5, 30.5], [], 123]], [0, '#columns', '1', [[null, 30.5], [], 58]], [2, '#columns', '2', [[67, 30.5, 50], [], 107.5]]]) {
+        await openRow(page, 'One wide'); await answer(page, 'Open without saving'); await isNamed(page, 'One wide'); await tab(page, 'box'); await measure('section');
+        await page.locator('#sectionSizes input').nth(column).fill('50'); await tab(page, 'inside'); await (value ? page.fill(control, value) : page.uncheck(control)); await tab(page, 'box'); await measure('outside'); same(await lists(), expected);
+      }
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);

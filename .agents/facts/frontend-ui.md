@@ -46,11 +46,20 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The title of the list and the Parts button say how many parts are too big, since the part may be out of sight or the list closed.
 - Changing the bed only marks the list again. It makes no parts. The size is stored at every keystroke, but the list waits until the typing stops. Do not mark it on `change` instead: that fires as a button is pressed, and the list would move from under the mouse.
 
+## The size of the box
+
+- Measured comes first under Box dimensions, and says whether the size is that of the outside, the inside or each section. The line under it gives the outside, or the inside if the outside is what is entered. It is never empty, so the fields do not move while a size is typed.
+- Switching never changes the box, and switching back leaves automatic columns and rows automatic, unless the size of a column or row was typed in between. Then a size that was typed is kept, even if it is out of use.
+- By section, there is a field for each column, each row and the usable height, or three plain fields if there is one section. They are the only place to enter those sizes. A line below says what the height is measured from and how much a raised front row has.
+- The number of columns and rows is still set under Inside. A button leads there, and another leads back from a section picked in the plan.
+- More columns or rows make such a box bigger, as each new one is like its neighbour. Switching Divide into sections on or off never does: if the sections come out too small, that is refused beside the switch.
+- Which field is at fault is marked, and the reason goes after the columns or the rows it is about. That includes a wall style or a lid that needs a wider or deeper box, if the reason is shown there.
+
 ## The plan of the inside
 
 - It is in the Inside section whenever there is more than one cell. With equal sections there is only the drawing and one line of text. The controls for sizes, merging and splitting come with picking a section.
 - It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high. If that takes more room than there is, it scrolls inside its own frame.
-- A size that is set is bold. An empty field is automatic: the automatic columns or rows share what is left.
+- A size that is set is bold. An empty field is automatic: the automatic columns or rows share what is left. In a box measured by section every size is set, under Box dimensions, so the plan has no fields for them and no Make all equal.
 - Merging makes the smallest rectangle with both sections, and takes any section it would cut in whole.
 - Sizes that do not fit are still drawn, so that they can be put right there. A column or row that is too small is marked, and so are the fields of the sizes at fault. The reason goes under the size fields, or beside the width, depth or number of sections if that was changed last.
 - Which section is picked belongs to the page. It is not part of a design.
@@ -62,7 +71,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 3. If it changes the box, pass it on in `boxFrom` in the same file, and add a sample to `scripts/check.mjs`.
    A setting that each faceplate has for itself has `each: true`. `conversionOf` passes on what its picture needs. If it is about its text, begin its name with `plate`.
 4. If it can clash with another setting, add the rule to `faults()` in `maker/checks.js`, with its reason and the controls concerned, and a case for it to `scripts/check-rules.mjs`. A control of one wall style is hidden while another wall is worked on, so name one that is in sight too, such as `gallery`. Each control named, and each way out the reason offers, must help on its own. Mark a fault that the lid causes with `lid`, so that the lid is refused for it.
-5. Think of both ways of measuring. Measured on the inside, the box grows by its walls, floor and lid, so making those thinner leaves no more room, and a lid takes none.
+5. Think of all three ways of measuring. Measured on the inside or by section, the box grows by its walls, floor and lid, so making those thinner leaves no more room, and a lid takes none. By section there is no control for the width or depth: a rule that names one gets the fields of the columns or the rows instead.
 
 - A feature that is switched off shows its switch and nothing else.
 - `when` decides whether a setting is checked. A note, heading or group that should show only for the wall being worked on uses a rule ending in `Here`, with `data-when`.
@@ -72,7 +81,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 - A wall style that is too big for its wall, or a lid that does not fit the box, is greyed out and says what the box would need. It is worked out by asking `maker/checks.js` about the settings with that change made, so there is no second set of rules.
 - Only the size of the box counts. A clash with the style's own settings, or the lid's, is allowed: once it is chosen those settings show, and the reason goes beside them. A fault somewhere else in the design greys nothing out.
-- Sizes are given the way the box is measured, inside or outside, so they can be typed in as they are.
+- Sizes are given the way the box is measured, inside or outside, so they can be typed in as they are. If they would have to be shared among several sections, they are given for the outside, as the page shows it.
 - The size needed can depend on a setting that is out of sight until the thing is chosen: the lid's thickness, the width of the frame or the size of a pattern's repeat. The line then says what that is now, as in “for a 12 mm repeat”. To use a smaller one on a very low box, make the box higher, choose the style, change its setting and lower the box again.
 - Greyed out is `aria-disabled` with the reason as its description, not `disabled`, so the keyboard reaches it and it is read out.
 - Use this style on every wall is greyed out if any wall cannot take it. It does not skip walls.
