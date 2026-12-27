@@ -1,6 +1,7 @@
 // The project's automatic check: every script parses, and every part of a range of sample
 // boxes is a closed solid with a sensible volume. It also runs the checks of the list of
-// parts, in check-parts.mjs, of the lid, in check-lids.mjs, of the finger
+// parts, in check-parts.mjs, of stamping levels onto a part, in check-stamps.mjs, of the
+// lid, in check-lids.mjs, of the finger
 // cutouts, in check-cutouts.mjs, of the holes in the floor, in check-holes.mjs, of the
 // dividers that can be taken out, in check-dividers.mjs, of the floors that lift out, in
 // check-lifts.mjs, of the tray in its top, in check-tray.mjs, of how an inside is divided,
@@ -20,6 +21,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMainThread } from 'node:worker_threads';
 import { checkParts } from './check-parts.mjs';
+import { checkStamps } from './check-stamps.mjs';
 import { checkLids } from './check-lids.mjs';
 import { checkRules } from './check-rules.mjs';
 import { checkDesigns } from './check-designs.mjs';
@@ -85,12 +87,13 @@ const WORDS = [42, 12], drawn = (x, y) => {
   return ring || slash || dot || steps ? 1 : 0;
 };
 const letters = bitmap(...WORDS, 0.1, drawn);
-// Stands in for a faceplate's picture: a disc with a hole, a hill and a stripe.
-function picture(width, height) {
+// Stands in for a faceplate's picture: a disc with a hole, a hill and a stripe, which meet
+// and reach its edges. It is in as many colours as there are `inks`, up to five.
+function picture(width, height, inks = INKS) {
   const perMm = Math.min(10, 1800 / Math.max(width, height)), W = Math.round(width * perMm), H = Math.round(height * perMm), img = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = x / W, v = y / H, r = Math.hypot(x - W * 0.5, y - H * 0.4) / Math.min(W, H);
-    const colour = r < 0.1 ? INKS[2] : r < 0.25 ? INKS[1] : v > 0.8 + 0.1 * Math.sin(u * 9) ? INKS[3] : Math.abs(u - v) < 0.04 ? INKS[1] : INKS[0];
+    const colour = inks[Math.min(inks.length - 1, r < 0.05 && inks[4] ? 4 : r < 0.1 ? 2 : r < 0.25 ? 1 : v > 0.8 + 0.1 * Math.sin(u * 9) ? 3 : Math.abs(u - v) < 0.04 ? 1 : 0)];
     img.set([...[1, 3, 5].map(i => parseInt(colour.hex.slice(i, i + 2), 16)), 255], (y * W + x) * 4);
   }
   return { img, W, H };
@@ -105,14 +108,14 @@ function wording(width, height, size) {
   }
   return { img, W, H };
 }
-const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id: 'f' + i, hex }));
+const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id: 'f' + i, hex })), FIVE = [...INKS, { id: 'f4', hex: '#754a2b' }];
 
 // ---------- the sample boxes ----------
 // Each sample is what it changes from a plain box with one open space, within the
 // limits the page allows. The ready-made boxes are worked out as the page does it.
 const every = style => ({ front: style, right: style, back: style, left: style });
 const PLAIN = {
-  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null, lidPattern: null,
+  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null, lidPattern: null, lidPicture: null, colours: 4,
   layout: { columns: [null], rows: [null], merged: [] }, divider: 2, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null,
   pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
   frame: 7, lip: 2, gap: 0.3, ease: 0.2, plate: 2, step: 1, recess: null,
@@ -383,6 +386,25 @@ const samples = [
   // the triangles. The last number is the most that a part may have.
   ['herringbone on a large lid', { lid: 3, pull: 'none', width: 345, depth: 389, height: 12, lidPattern: { style: 'herringbone', size: 12, line: 1.2, depth: 0.6 } }, 1e5],
   ['small herringbone on a large lid with a ridge', { lid: 3, width: 350, depth: 350, height: 12, lidPattern: { style: 'herringbone', size: 5, line: 0.8, depth: 0.6 } }, 5e5], // with tiles of 128 dots it has 4.8 million
+  // Pictures on the lid, of which `colours` says how many they have: round each pull, at the
+  // limits of the lid and of a step, where there is only just room, and on the widest lid.
+  ...[['ridge', 2], ['scoop', 3], ['notch', 4], ['none', 5]].flatMap(([pull, colours]) => {
+    const b = { lid: 3, pull, colours, width: 60, depth: 60, height: 12, lidPicture: { step: 0.6 } };
+    return [
+      [`picture of ${colours} colours on a lid with ${pull}`, b],
+      [`picture of ${colours} colours on the thinnest lid with ${pull}, in thin steps`, { ...b, lid: boxParts.leastLid(pull) || 2, lidPicture: { step: 0.1 }, gap: 0.1 }],
+      [`picture of ${colours} colours on the thickest lid with ${pull}, in steps of 5 mm`, { ...b, lid: 8, height: 20, lidPicture: { step: 5 }, gap: 1 }],
+      [`picture of ${colours} colours where a lid with ${pull} has only just room`, { ...b, width: 50, depth: { ridge: 47.1, scoop: 53.1, notch: 53.1, none: 32.1 }[pull] }],
+    ];
+  }),
+  ['picture on the lid, over a faceplate', { lid: 3, width: 60, depth: 50, height: 40, walls: SIDED, lidPicture: { step: 1 } }],
+  ...[...ITEMS.map(item => [item.name, itemSettings(item, item.most)]), ...PRESETS.map(p => [p.name, p.set])].map(([name, set]) => [`picture on the lid: ${name}`, { ...boxFrom({ ...defaults, ...set, lid: true, lidDecor: 'picture' }), colours: 3 }]),
+  ...[
+    ['two trays on a ledge', { trayRest: 'ledge', stack: [{}, { trayColumns: 3 }] }],
+    ['a tray in the lowest box for it, no pull', { height: 29.6, dividers: false, trayRest: 'below', lidPull: 'none' }],
+    ['trays on the dividers, scoop', { trayRest: 'below', lidPull: 'scoop', lidThickness: 4, stack: [{}, {}] }],
+  ].map(([name, set]) => [`picture on the lid over ${name}`, { ...boxFrom(trayed({ ...defaults, walls: every('plain'), lid: true, lidDecor: 'picture', tray: true, ...set }, TRAY_START)), colours: 3 }]),
+  ['picture on a lid as wide as it can be', { lid: 3, width: 400, depth: 60, height: 12, colours: 5, lidPicture: { step: 1 } }],
   ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
   ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
   // Text on faceplates, of which `size` says how big it is.
@@ -396,6 +418,12 @@ const samples = [
 ];
 
 // ---------- checking them ----------
+// A box with the picture on its lid converted, as the page asks for it.
+function withPicture(b) {
+  if (!b.lidPicture) return b;
+  const { width, height } = boxParts.pictureRoom(b), inks = FIVE.slice(0, b.colours);
+  return { ...b, picture: engine.convert({ ...picture(width, height, inks), imageKey: `lid ${width} ${height} ${b.colours}`, options: { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6, filaments: FIVE, keepDrawn: true, placeNew: true, width, height, thickness: b.lid, step: b.lidPicture.step, levelsOnly: true } }) };
+}
 // How the page has a faceplate converted that is made from text.
 const textOptions = ({ size, ...changes }) => conversionOf(defaults, { ...defaults, plateFrom: 'text', plateInk: 'f3', plateGround: 'f2', ...changes });
 // What is wrong with a part, if anything. A solid cannot be empty, inside out or
@@ -445,27 +473,30 @@ function faceplate(b, side) { // as the page asks for it
 // The parts of a sample, listed as the page lists them.
 const colours = { box: INKS[0].hex, lid: INKS[1].hex };
 function partsOf(changes) {
-  const box = { ...PLAIN, ...changes }, sides = boxParts.sides.filter(s => box.walls[s] === 'plate');
+  const box = withPicture({ ...PLAIN, ...changes }), sides = boxParts.sides.filter(s => box.walls[s] === 'plate');
   const plates = Object.fromEntries(sides.map(s => [s, { name: 'sample', mesh: faceplate(box, s) }]));
-  const meshes = boxParts.make(box), list = describeParts({ box, meshes, plates, colours, layer: 0.2, sizes: boxParts.sizes });
+  const meshes = boxParts.make(box), list = describeParts({ box, meshes, plates, picture: box.picture?.levels.map(l => ({ ...l, hex: FIVE.find(k => k.id === l.filament).hex })), colours, layer: 0.2, sizes: boxParts.sizes });
   for (const key in meshes) if (!list.some(p => p.mesh === meshes[key])) throw new Error(`${key} is made but not listed`);
   return list;
 }
 const { resultOf, stopped } = shareOut(new URL(import.meta.url), samples.length, i => checkSample(...samples[i].slice(1))); // a thread stops here, and what a sample needs is above
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
-report('the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET, styles: Object.keys(patterns.list) }));
+report('stamping levels onto a part', [], checkStamps(engine.solid));
+// What the engine is given for a lid.
+const drawnLid = b => { let given; makeBoxParts((rects, more) => { given = more; return engine.solid(rects); }, patterns).makeLid(b); return given; };
+report('the lid', [], checkLids({ ...boxParts, withPicture, drawnLid, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET, styles: Object.keys(patterns.list) }));
 // An engine that cannot cut any part properly stands in for the rare pattern it cannot.
 const uncut = makeBoxParts((...shape) => ({ ...engine.solid(...shape), forced: 2 }), patterns);
-report('a lid that was not cut properly is not offered', [], [null, { style: 'waves', size: 12, line: 1.6, depth: 0.6 }].flatMap(lidPattern => {
-  const box = { ...PLAIN, ...RAISED, lid: 3, lidPattern }, listed = make => describeParts({ box, meshes: make(box), plates: {}, colours, layer: 0.2, sizes: boxParts.sizes });
-  const bad = listed(uncut.make), { open } = bad.find(p => p.key === 'lid').mesh, said = wordsForGaps(bad, box), wanted = `The sliding lid has gaps in it. Try a slightly different size for its ${lidPattern ? 'pattern' : 'text'}.`;
+report('a lid that was not cut properly is not offered', [], [[{}, 'a slightly different size for its text'], [{ lidPattern: { style: 'waves', size: 12, line: 1.6, depth: 0.6 } }, 'a slightly different size for its pattern'], [{ lidPicture: { step: 1 }, text: null, letters: null }, 'more smoothing for its picture, or a slightly different crop']].flatMap(([changes, way]) => {
+  const box = withPicture({ ...PLAIN, ...RAISED, lid: 3, ...changes }), listed = make => describeParts({ box, meshes: make(box), plates: {}, colours, layer: 0.2, sizes: boxParts.sizes });
+  const bad = listed(uncut.make), { open } = bad.find(p => p.key === 'lid').mesh, said = wordsForGaps(bad, box), wanted = `The sliding lid has gaps in it. Try ${way}.`;
   return [open !== 2 && `it has ${open} gaps, and not 2`, said !== wanted && `the page says “${said}”`, wordsForGaps(listed(boxParts.make), box) && 'a good lid is said to have gaps'].filter(Boolean);
 }));
 report('finger cutouts', [], checkCutouts({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('holes in the floor', [], checkHoles({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('removable dividers', [], checkDividers({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('lifting floors', [], checkLifts({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
-report('the trays', [], checkTray({ ...boxParts, boxOf: changes => boxFrom(trayed({ ...defaults, walls: every('plain'), tray: true, ...changes }, TRAY_START)) }));
+report('the trays', [], checkTray({ ...boxParts, withPicture, boxOf: changes => boxFrom(trayed({ ...defaults, walls: every('plain'), tray: true, ...changes }, TRAY_START)) }));
 report('how the inside is divided', [], checkLayout({ ...boxParts, ...sections, boxFrom, defaults }));
 report('the three ways to measure a box', [], checkSizes({ ...boxParts, ...measuring, ...makeChecks(boxParts), boxFrom, limitsOf, SETTINGS, PRESETS, defaults }));
 report('the boxes that start from an item', [], checkItems({ ...boxParts, ...makeChecks(boxParts), ...measuring, ITEMS, itemSettings, itemNote, boxFrom, designs: makeDesigns({ sides: boxParts.sides, styles, fonts: [] }), SETTINGS, OTHER, defaults }));

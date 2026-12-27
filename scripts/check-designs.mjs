@@ -27,15 +27,17 @@ export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SID
   const WORDS = Object.fromEntries(SETTINGS.filter(s => s.name.startsWith('plate')).map(s => [s.name, other(s)])), NONE = Object.fromEntries(Object.keys(WORDS).map(k => [k, faceStart[k]])); // a faceplate made from text, with everything about it changed, and one without any
   const face = more => ({ ...faceStart, id: null, name: '', label: '', overrides: {}, order: [], out: {}, key: 'x', ...more });
   const faces = {
+    lid: face({ id: 'c', name: 'owl', label: 'owl.png', zoom: 2, colours: 4, overrides: { '#8fd0ea': 'f3' }, order: ['f3', 'f0'], ...WORDS }), // which has no text, whatever the page has for it
     front: face({ id: 'a', name: 'koi', label: 'koi.png', zoom: 1.2345678901234567, panX: 0.1, panY: 1, fit: 'whole', behind: '#12ab34', colours: 3, overrides: { '#8fd0ea': 'f1', '#112233': 'f6' }, order: ['f6', 'f1', 'f0'], ...WORDS }),
-    back: face({ id: 'a', name: 'koi', label: 'koi.png' }), left: face({ id: 'b', name: 'heron', label: 'heron.png', zoom: 8 }), right: face({ id: 'c', name: 'private' }),
+    back: face({ id: 'a', name: 'koi', label: 'koi.png' }), left: face({ id: 'b', name: 'heron', label: 'heron.png', zoom: 8 }), right: face({ id: 'd', name: 'private' }),
   };
-  const held = { a: png(), b: png(4, 4) }, whole = () => describe('Mine', set, faces);
+  const PLACES = [...sides, 'lid'], held = { a: png(), b: png(4, 4), c: png(5, 5) }, whole = () => describe('Mine', set, faces);
   // What the page has after a design is opened, described again.
-  const onPage = ({ design }, inks = INKS) => describe(design.name, { ...design.set, inks }, Object.fromEntries(sides.map(s => { const { picture, matches, ...f } = design.faces[s] || faceStart; return [s, { overrides: matches || {}, order: [], ...f, id: picture }]; })));
+  const onPage = ({ design }, inks = INKS) => describe(design.name, { ...design.set, inks }, Object.fromEntries(PLACES.map(s => { const { picture, matches, ...f } = design.faces[s] || faceStart; return [s, { overrides: matches || {}, order: [], ...f, id: picture }]; })));
   const opened = (given, inks = INKS) => { const found = read(given, inks); ok(found.design, found.error); return found; };
   const changed = change => { const d = JSON.parse(toFile(whole(), held)); change(d); return d; }; // a file that has been tampered with
   const holder = (d, { each }) => each === 'face' ? d.faces.front : each === 'tray' ? d.set.trays[0] : d.set; // what has a setting
+  const unlid = (d, name) => { if (['lid', 'lidDecor'].includes(name)) delete d.faces.lid; }; // without either of these, no lid has a picture
   const clean = d => signature(onPage(opened(d)));
 
   const tests = {
@@ -46,18 +48,29 @@ export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SID
       for (const given of [{ ...whole(), pictures: held }, fromFile(toFile(whole(), held))]) {
         const found = opened(given);
         same([found.notes, found.less, found.unknown], [[], false, false]); same(onPage(found), whole()); same(signature(onPage(found)), signature(whole()));
-        same(Object.keys(found.pictures), ['a', 'b']); // once each, though one is on two walls
+        same(Object.keys(found.pictures).sort(), ['a', 'b', 'c']); // once each, though one is on two walls
         for (const key in held) same(Buffer.from(found.pictures[key].bytes), Buffer.from(held[key]));
       }
     },
-    'a picture that is not on the box does not travel with it': () => { ok(!toFile(whole(), held).includes('private')); same(Object.keys(whole().faces), ['front', 'back', 'left']); },
+    'a picture that is not on the box does not travel with it': () => {
+      ok(!toFile(whole(), held).includes('private')); same(Object.keys(whole().faces).sort(), ['back', 'front', 'left', 'lid']);
+      for (const changes of [{ lid: false }, { lidDecor: 'pattern' }]) ok(!('lid' in describe('Mine', { ...set, ...changes }, faces).faces));
+    },
+    'the picture on the lid is kept like one on a wall, without any text': () => {
+      const wanted = { picture: 'c', name: 'owl', label: 'owl.png', zoom: 2, fit: 'fill', behind: '#ffffff', colours: 4, panX: 0.5, panY: 0.5, matches: { '#8fd0ea': 'f3' }, order: ['f3', 'f0'] };
+      same(whole().faces.lid, wanted); same(opened(changed(() => {})).design.faces.lid, { ...faceStart, ...wanted });
+      const lost = opened(changed(d => { delete d.pictures.c; })); same([lost.notes.length, lost.less], [1, true]); match(lost.notes[0], /^The lid picture was left out because it was not stored with the box\. A sample picture is shown instead\.$/);
+      const text = opened(changed(d => { d.faces.lid.plateText = 'HI'; })); same([text.less, text.unknown, text.design.faces.lid.plateText], [true, true, '']); match(text.notes[0], /: plate text of the lid picture\. Use a newer version/); // as one may write it some day
+      const waiting = read({ ...whole(), pictures: { a: held.a, b: held.b } }, INKS, ['c']); same([waiting.notes, waiting.less], [['The lid picture could not be read, so a sample picture is shown for now.'], false]);
+      same([designs.placeOf('lid'), designs.placeOf('left')], ['lid', 'left wall']);
+    },
     'the filaments of the printer do not count as a change': () => {
       const inks = INKS.map(k => ({ ...k, hex: '#000000', name: 'x', on: false }));
       same(signature(describe('Mine', { ...set, inks }, faces)), signature(whole())); differ(signature(describe('Mine', { ...set, width: 1 }, faces)), signature(whole()));
     },
     'a design from before a setting existed gets its starting value': () => {
       for (const s of SETTINGS) {
-        const d = changed(d => { delete holder(d, s)[s.name]; }), found = opened(d);
+        const d = changed(d => { delete holder(d, s)[s.name]; unlid(d, s.name); }), found = opened(d);
         same(holder(found.design, s)[s.name], s.initial, s.name); same(found.notes, [], s.name);
       }
     },
@@ -124,8 +137,8 @@ export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SID
       const good = opened(changed(() => {})).design;
       for (const s of SETTINGS.filter(s => !['boxInk', 'lidInk', 'lidFont', 'plateFont', 'plateInk', 'plateGround'].includes(s.name))) for (const bad of [null, {}, [], s.type === 'number' ? '90' : 7.5, s.type === 'switch' ? 'true' : '<img src=x>']) {
         if (s.name === 'zoom' && bad === 7.5 || s.type === 'text' && typeof bad === 'string') continue; // these are fine
-        const { design, notes, less } = opened(changed(d => { holder(d, s)[s.name] = bad; }));
-        const label = `${s.name}: ${JSON.stringify(bad)}`, wanted = copy(good); holder(wanted, s)[s.name] = s.initial;
+        const { design, notes, less } = opened(changed(d => { holder(d, s)[s.name] = bad; unlid(d, s.name); }));
+        const label = `${s.name}: ${JSON.stringify(bad)}`, wanted = copy(good); holder(wanted, s)[s.name] = s.initial; unlid(wanted, s.name);
         same(copy(design), wanted, label); same([notes.length, less], [1, true], label); ok(notes[0].includes(s.label.replace(/ \(mm²?\)$/, '')), notes[0]);
       }
       for (const [change, words] of [
@@ -162,26 +175,26 @@ export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SID
         [url(png(MOST_SIDE + 1, 1)), /4000 pixels/], [url(filled(20000), 'jpeg'), /4000 pixels/], [url(png(60000, 60000)), /4000 pixels/], [url(png(0, 0)), /damaged/], [url(big, 'jpeg'), /4000 pixels/], [url(wide, 'webp'), /4000 pixels/], ['data:image/png;base64,' + 'A'.repeat(9e7), /4000 pixels/], [url(flipped), /damaged/], [url(cut), /damaged/], [url(jpeg.subarray(0, 37), 'jpeg'), /damaged/], [url(webp.subarray(0, 37), 'webp'), /damaged/],
       ]) {
         const { design, pictures, notes } = opened(changed(d => { d.pictures.a = picture; })), label = String(picture).slice(0, 60);
-        same(Object.keys(pictures), ['b'], label); same(notes.length, 2, label); for (const note of notes) match(note, why);
+        same(Object.keys(pictures).sort(), ['b', 'c'], label); same(notes.length, 2, label); for (const note of notes) match(note, why);
         ok(!/sample/.test(notes[0]) && /sample picture is shown instead/.test(notes[1]), label); // the front shows its text, which stays
         same(design.faces.front, { ...faceStart, ...WORDS, fit: 'whole', behind: '#12ab34', picture: null, name: '', label: '', matches: {}, order: [] }, label);
         same(design.faces.left.picture, 'b'); same(design.set.width, set.width);
       }
       for (const key of ['toString', { a: 1 }, { toString: 1 }, ['a'], 7, null]) { const { design, notes, less } = opened(changed(d => { d.faces.left.picture = key; })); match(notes.join(), /left picture was left out because it was not stored/); same([less, design.faces.front.picture], [true, 'a']); }
       const odd = fromFile(toFile(whole(), held).replaceAll('"a"', '"__proto__"')), found = opened(odd); // a key like any other
-      same(found.notes, []); same(Object.keys(found.pictures), ['__proto__', 'b']); same(found.design.faces.front.picture, '__proto__');
+      same(found.notes, []); same(Object.keys(found.pictures).sort(), ['__proto__', 'b', 'c']); same(found.design.faces.front.picture, '__proto__');
     },
     'nothing about a picture is lost if it is the sample, or cannot be read for now': () => {
       for (const picture of [undefined, 'data:image/png;base64,***']) { // which the page draws again
         const { design, notes, less } = opened(changed(d => { d.faces.front.picture = 'sample-1'; d.pictures['sample-1'] = picture; })), wanted = whole(); wanted.faces.front.picture = 'sample-1';
-        delete wanted.inks; same([notes, less], [[], false]); same(copy(design), copy(wanted));
+        delete wanted.inks; same([notes, less], [[], false]); same(copy(design), copy({ ...wanted, faces: { ...wanted.faces, lid: { ...faceStart, ...wanted.faces.lid } } }));
       }
-      const { design, pictures, notes, less } = read({ ...whole(), pictures: { b: held.b } }, INKS, ['a']); same([notes.length, less, Object.keys(pictures)], [2, false, ['b']]); match(notes[0], /^The front picture could not be read. Its text is still shown/); match(notes[1], /back picture could not be read, so a sample picture is shown for now/);
+      const { design, pictures, notes, less } = read({ ...whole(), pictures: { b: held.b, c: held.c } }, INKS, ['a']); same([notes.length, less, Object.keys(pictures).sort()], [2, false, ['b', 'c']]); match(notes[0], /^The front picture could not be read. Its text is still shown/); match(notes[1], /back picture could not be read, so a sample picture is shown for now/);
       // What stands in for it is not taken for it, until somebody changes that.
       const stand = face({ id: 'sample-2', ...WORDS }), now = () => describe('Mine', set, { ...faces, front: stand }); designs.standIn(stand, design.faces.front); ok(designs.isAway(stand)); same(signature(now()), signature(whole()));
       stand.zoom = 2; ok(!designs.isAway(stand)); same(now().faces.front.picture, 'sample-2'); stand.zoom = 1; same(signature(now()), signature(whole()));
       stand.plateText = 'New'; stand.plateFrom = 'picture'; ok(designs.isAway(stand)); same(now().faces.front, { ...whole().faces.front, plateText: 'New', plateFrom: 'picture' }); // text has nothing to do with its picture
-      same(designs.picturesOf({ ...whole(), held: ['z', 'a', 3] }), ['z', 'a', 'b']); same(designs.picturesOf(null), []);
+      same(designs.picturesOf({ ...whole(), held: ['z', 'a', 3] }), ['z', 'a', 'b', 'c']); same(designs.picturesOf(null), []);
     },
     'a kept picture holds nothing but the picture': () => {
       const bare = png(), full = png(3, 2, [chunk('tEXt', Buffer.from('Comment\0at home')), chunk('eXIf', Buffer.from('51.5N')), chunk('iCCP', Buffer.from('x'))]);
@@ -213,7 +226,7 @@ export function checkDesigns({ makeDesigns, TRAY_START, DESIGN_VERSION, MOST_SID
       const off = open(INKS.map(k => ({ ...k, on: k.id !== 'f5' }))); same(inksOf(off), ['f4', 'f1']); match(off.notes[0], /^“Grey” is not ticked in your filaments, so the background of the text on the front faceplate is “Green”\.$/);
       same(inksOf(open(INKS.filter(k => k.id !== 'f5'), d => { d.faces.front.plateInk = 'f1'; })), ['f1', 'f6']); // green is nearest to grey, but is that of the text
       const kept = open(INKS.filter(k => k.id !== 'f4'), d => { d.faces.front.plateFrom = 'picture'; }); same(kept.notes.length, 1); // text that is not on show now
-      const none = open(INKS.filter(k => k.id !== 'f3'), d => { Object.assign(d.faces.front, NONE); d.set.lidInk = ''; }); same([none.notes, inksOf(none)], [[], ['f3', 'f2']]); // and where there is none
+      const none = open(INKS.filter(k => k.id !== 'f3'), d => { Object.assign(d.faces.front, NONE); d.set.lidInk = ''; d.set.lidDecor = 'none'; delete d.faces.lid; }); same([none.notes, inksOf(none)], [[], ['f3', 'f2']]); // and where there is none
       const one = open(INKS.map(k => ({ ...k, on: k.id === 'f5' }))); same(inksOf(one), ['f4', 'f5']); // there is no other, which the page refuses
       ok(whole().inks.some(k => k.id === 'f4') && whole().inks.some(k => k.id === 'f5'));
     },

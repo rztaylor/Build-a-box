@@ -81,7 +81,7 @@ export function wrongTray(b, meshes) {
   return [...faults.values()];
 }
 
-export function checkTray({ make, traysIn, trayHeld, insideOf, boxOf }) {
+export function checkTray({ make, traysIn, trayHeld, insideOf, boxOf, withPicture }) {
   const bytes = parts => parts.map(p => Buffer.from(p.positions.buffer).toString('base64')), LEDGE = { trayRest: 'ledge' }, OPEN = { dividers: false }, cut = (at, cutoutWidth, cutoutDepth) => ({ cutouts: at.split(' '), cutoutWidth, cutoutDepth });
   const place = (all, change) => ({ ...all, 'tray-0': { ...all['tray-0'], places: change(all['tray-0'].places) } }), move = (all, by, n = 1) => place(all, places => places.map(p => p.number === n ? { ...p, at: p.at.map((v, i) => v + by[i]) } : p));
 
@@ -95,8 +95,8 @@ export function checkTray({ make, traysIn, trayHeld, insideOf, boxOf }) {
       }
     },
     'the lid goes over it, with room to spare': () => {
-      for (const changes of [{}, { trayDepth: 60 }, { gap: 1 }, { stack: [{}, { trayDepth: 12 }, {}] }, { lidPull: 'scoop', lidThickness: 6 }, { lidDecor: 'pattern', lidPatternDepth: 2 }]) { // a pattern is on top of the lid
-        const b = boxOf({ lid: true, ...changes }), all = make(b), [{ mesh, at }] = stackIn(all), [, high] = sizeOf(mesh.positions)[2], [low] = sizeOf(all.lid.positions)[2];
+      for (const changes of [{}, { trayDepth: 60 }, { gap: 1 }, { stack: [{}, { trayDepth: 12 }, {}] }, { lidPull: 'scoop', lidThickness: 6 }, { lidDecor: 'pattern', lidPatternDepth: 2 }, { lidDecor: 'picture', step: 3 }]) { // these two are on top of the lid
+        const b = withPicture(boxOf({ lid: true, ...changes })), all = make(b), [{ mesh, at }] = stackIn(all), [, high] = sizeOf(mesh.positions)[2], [low] = sizeOf(all.lid.positions)[2];
         ok(Math.abs(all.lid.at[2] + low - (at[2] + high) - BELOW) < TINY, `${all.lid.at[2] + low} over ${at[2] + high}`);
       }
     },

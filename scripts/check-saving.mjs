@@ -59,13 +59,13 @@ function tests() {
     const all = e.target.result.transaction('designs', 'readwrite'), rows = all.objectStore('designs'); all.oncomplete = done;
     rows.getAll().onsuccess = e => { const row = e.target.result.find(r => r.name === name); Object.assign(row.design, change.top); Object.assign(row.design.set, change.set); rows.put(row); };
   }; }), [name, change]);
-  // Waits until the front picture of the box on the page is stored, which takes a moment longer than its settings.
-  const stored = page => page.evaluate(async () => { for (const start = Date.now(); ;) {
-    const key = JSON.parse(localStorage['pen-holder-maker']).faces.front.picture, held = await new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { const at = e.target.result; at.transaction('pictures').objectStore('pictures').get(['box', key]).onsuccess = e => { at.close(); done(e.target.result); }; }; });
+  // Waits until the front picture, or another, of the box on the page is stored, which takes a moment longer than its settings.
+  const stored = (page, side = 'front') => page.evaluate(async side => { for (const start = Date.now(); ;) {
+    const key = JSON.parse(localStorage['pen-holder-maker']).faces[side].picture, held = await new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { const at = e.target.result; at.transaction('pictures').objectStore('pictures').get(['box', key]).onsuccess = e => { at.close(); done(e.target.result); }; }; });
     if (held) return;
-    if (Date.now() - start > 20000) throw new Error('The front picture is not stored');
+    if (Date.now() - start > 20000) throw new Error('The picture is not stored');
     await new Promise(done => setTimeout(done, 50));
-  } });
+  } }, side);
   // The browser’s storage answers after six seconds or not at all, is not there, cannot read pictures, has no room for them or cuts them short.
   // With the key of a picture, as text, only that one cannot be read.
   const slowStorage = () => {
@@ -157,6 +157,29 @@ function tests() {
       await page.close(); page = await visit(); await page.click('#carryOn'); await again();
       await leave(page, 'plain'); await isNamed(page, 'Plain box'); await ready(page); await openRow(page, 'Words'); await isNamed(page, 'Words'); await again();
       await leave(page, 'plain'); await isNamed(page, 'Plain box'); await tab(page, 'load'); await page.setInputFiles('#openDesign', { name: 'x.json', mimeType: 'application/json', buffer: text }); await isNamed(page, 'Words'); await again();
+    },
+    'a picture on the lid is kept like those on the walls': async ({ context, visit }) => {
+      await context.addInitScript(slowStorage);
+      let page = await visit(); await preset(page, 'plain'); await tab(page, 'lid'); await page.check('#lid'); await page.fill('#lidText', 'Zoë'); await ready(page); const plain = await parts(page);
+      const decor = async way => { await tab(page, 'lid'); await page.selectOption('#lidDecor', way); }, face = async () => { const { picture, ...f } = (await last(page)).faces.lid; return f; }, order = () => page.locator('#levels b').allTextContents();
+      await decor('picture'); same([await page.isVisible('#lidText'), await page.isVisible('#lidInk')], [false, false]); match(await page.textContent('#lidPictureNote'), /“Zoë” is kept/);
+      await page.click('[data-face=lid]'); await page.setInputFiles('#file', image('koi')); await page.waitForFunction(() => document.querySelector('#name').textContent === 'koi.png'); same(await page.textContent('#placed'), 'The lid now has koi.png.'); await page.fill('#zoom', '1.5'); await ready(page); await page.click('summary:text("Colours and print order")');
+      await page.selectOption('#match0', await page.inputValue('#match0') === 'f0' ? 'f1' : 'f0'); await ready(page); await page.click('#up1'); const files = await parts(page), before = await face(), levels = await order();
+      ok(Object.keys(before.matches).length && before.order.length && before.zoom > 1); same(Object.keys(before).filter(k => k.startsWith('plate')), []); same(Object.keys(files), Object.keys(plain));
+      same(Object.keys(files).filter(name => files[name] !== plain[name]).map(name => /lid/.test(name)), [true]); // no other part is another
+      const again = async () => { same(await parts(page), files); same([await face(), await said(page)], [before, '']); };
+      await save(page, 'Lid'); await saved(page, 'Lid'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#exportDesign')]), text = readFileSync(await file.path());
+      await page.close(); page = await visit(); await page.click('#carryOn'); await again(); await tab(page, 'picture'); await page.click('summary:text("Colours and print order")'); same(await order(), levels);
+      await leave(page, 'cards'); await isNamed(page, 'Card box'); await ready(page); await openRow(page, 'Lid'); await isNamed(page, 'Lid'); await again();
+      await leave(page, 'cards'); await isNamed(page, 'Card box'); await tab(page, 'load'); await page.setInputFiles('#openDesign', { name: 'x.json', mimeType: 'application/json', buffer: text }); await isNamed(page, 'Lid'); await again();
+      // Without the picture, the text is back.
+      await decor('none'); same([await page.inputValue('#lidText'), await parts(page)], ['Zoë', plain]); await decor('picture'); same(await parts(page), files);
+      // While it cannot be read, a sample stands in for it, and it is not lost.
+      await stored(page, 'lid'); await page.evaluate(() => { localStorage.storage = 'broken'; }); await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), /The lid picture could not be read, so a sample picture is shown for now\./);
+      await page.evaluate(() => { delete localStorage.storage; }); await page.close(); page = await visit(); await page.click('#carryOn'); await again();
+      // Another window that deletes the design, and has a box of its own, does not take the picture of this one.
+      const other = await visit(); other.once('dialog', d => d.accept()); await other.click('#startLoad'); await row(other, 'Lid').getByText('Delete').click(); await other.waitForFunction(() => !document.querySelectorAll('#designs b').length); await leave(other, 'pens'); await choose(other, 'heron'); await stored(other);
+      same(await parts(page), files); await save(page, 'Lid again'); await saved(page, 'Lid again'); await page.close(); page = await visit(); await page.click('#startLoad'); await openRow(page, 'Lid again'); await isNamed(page, 'Lid again'); await again();
     },
     'a wall switched between picture and text keeps both': async ({ context, visit }) => {
       await context.addInitScript(slowStorage);

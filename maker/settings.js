@@ -10,7 +10,8 @@
 //   when     the rule in RULES that must hold for it to apply; always, if missing
 //   each     'face' if every faceplate has its own value, not one for the whole box, and
 //            'tray' if every tray has. Those of a faceplate whose names begin with `plate`
-//            are about its text, or whether it has any. The rest are about its picture
+//            are about its text, or whether it has any. The rest are about its picture,
+//            and the picture on the lid has those too
 //   hint     for text: what to show while it is empty
 //   options  for a choice: [value, text]. Without them, the page fills them in
 //
@@ -63,13 +64,13 @@ const SETTINGS = (() => {
     toggle('lid', 'Sliding lid', false, 'lid'),
     number('lidThickness', 'Lid thickness (mm)', 3, 2, 8, 0.2, 'lidFine', on('lid')),
     choice('lidPull', 'Pull', 'ridge', 'lidLook', { ...on('lid'), options: [['ridge', 'Rounded ridge'], ['scoop', 'Thumb scoop'], ['notch', 'Front notch'], ['none', 'None']] }),
-    choice('lidInk', 'Colour', '', 'lidLook', on('lid')), // no colour means the same as the box
-    choice('lidDecor', 'Decoration', 'none', 'lidLook', { ...on('lid'), options: [['none', 'None'], ['pattern', 'Pattern']] }),
+    choice('lidInk', 'Colour', '', 'lidLook', on('lidWithoutPicture')), // no colour means the same as the box. A picture brings its own
+    choice('lidDecor', 'Decoration', 'none', 'lidLook', { ...on('lid'), options: [['none', 'None'], ['pattern', 'Pattern'], ['picture', 'Picture']] }),
     choice('lidPattern', 'Pattern', 'hexagons', 'lidLook', { ...on('lidPattern'), options: Object.entries(makePatterns().list).map(([id, [name]]) => [id, name]) }),
     number('lidPatternSize', 'Size of one repeat (mm)', 12, 4, 80, 0.5, 'lidLook', on('lidPattern')),
     number('lidPatternLine', 'Line width (mm)', 1.6, 0.8, 20, 0.1, 'lidLook', on('lidPatternLine')),
     number('lidPatternDepth', 'How far it stands out (mm)', 0.6, 0.2, 2, 0.2, 'lidLook', on('lidPattern')), // always lower than the ridge
-    text('lidText', 'Text on the lid', '', 'lidLook', { ...on('lid'), hint: 'Leave empty for none' }),
+    text('lidText', 'Text on the lid', '', 'lidLook', { ...on('lidWithoutPicture'), hint: 'Leave empty for none' }),
     choice('lidFont', 'Font', 'sans-serif', 'lidLook', on('lidText')),
     toggle('lidTextBold', 'Bold', true, 'lidLook', on('lidText')),
     number('lidTextSize', 'Height of a capital letter (mm)', 10, 3, 200, 0.5, 'lidLook', on('lidText')),
@@ -86,7 +87,7 @@ const SETTINGS = (() => {
     number('frame', 'Frame width (mm)', 7, 6, 40, 0.5, 'frame', on('plates')),
     number('lip', 'Frame lip thickness (mm)', 2, 0.8, 10, 0.2, 'frame', on('plates')),
 
-    choice('plateFrom', 'Made from', 'picture', 'plateFrom', { ...on('plates'), ...each, options: [['picture', 'A picture'], ['text', 'Text']] }),
+    choice('plateFrom', 'Made from', 'picture', 'plateFrom', { ...on('faceplate'), ...each, options: [['picture', 'A picture'], ['text', 'Text']] }),
     text('plateText', 'Text on the faceplate', '', 'plateText', { ...on('plateText'), ...each, hint: 'Leave empty for a plain faceplate' }),
     choice('plateFont', 'Font', 'sans-serif', 'plateText', { ...on('plateWords'), ...each }),
     toggle('plateTextBold', 'Bold', true, 'plateText', { ...on('plateWords'), ...each }),
@@ -94,16 +95,16 @@ const SETTINGS = (() => {
     choice('plateTextStyle', 'Style', 'raised', 'plateText', { ...on('plateWords'), ...each, options: [['raised', 'Embossed'], ['inset', 'Inset']] }), // which is its print order
     choice('plateInk', 'Text colour', 'f3', 'plateText', { ...on('plateWords'), ...each }),
     choice('plateGround', 'Background colour', 'f2', 'plateText', { ...on('plateText'), ...each }),
-    { name: 'zoom', label: 'Zoom', type: 'range', initial: 1, min: 1, max: 8, step: 0.01, slot: 'crop', ...on('plates'), ...each },
-    choice('fit', 'Fit', 'fill', 'crop', { ...on('plates'), ...each, options: [['fill', 'Crop to the frame'], ['whole', 'Show the whole image']] }),
-    colour('behind', 'Border colour', '#ffffff', 'crop', { ...on('plates'), ...each }),
-    number('smoothing', 'Smoothing (mm)', 0.3, 0, 3, 0.1, 'detail', on('plates')),
-    number('minimum', 'Thinnest detail (mm)', 0.8, 0, 3, 0.1, 'detail', on('plates')),
-    number('speck', 'Smallest spot (mm²)', 0.6, 0, 50, 0.1, 'detail', on('plates')),
-    choice('colours', 'Number of colours', 0, 'colours', { ...on('platePicture'), ...each }), // 0 is the fewest that work
-    number('layer', 'Layer height (mm)', 0.2, 0.05, 0.6, 0.01, 'layers', on('plates')),
-    number('thickness', 'Base layer (mm)', 2, 0.8, 10, 0.2, 'layers', on('plates')),
-    number('step', 'Height per colour (mm)', 1, 0.1, 5, 0.2, 'layers', on('plates')),
+    { name: 'zoom', label: 'Zoom', type: 'range', initial: 1, min: 1, max: 8, step: 0.01, slot: 'crop', ...on('pictures'), ...each },
+    choice('fit', 'Fit', 'fill', 'crop', { ...on('pictures'), ...each, options: [['fill', 'Crop to fill'], ['whole', 'Show the whole image']] }),
+    colour('behind', 'Border colour', '#ffffff', 'crop', { ...on('pictures'), ...each }),
+    number('smoothing', 'Smoothing (mm)', 0.3, 0, 3, 0.1, 'detail', on('pictures')),
+    number('minimum', 'Thinnest detail (mm)', 0.8, 0, 3, 0.1, 'detail', on('pictures')),
+    number('speck', 'Smallest spot (mm²)', 0.6, 0, 50, 0.1, 'detail', on('pictures')),
+    choice('colours', 'Number of colours', 0, 'colours', { ...on('fromPicture'), ...each }), // 0 is the fewest that work
+    number('layer', 'Layer height (mm)', 0.2, 0.05, 0.6, 0.01, 'layers', on('pictures')),
+    number('thickness', 'Base layer (mm)', 2, 0.8, 10, 0.2, 'layers', on('faceplate')), // the lid has a thickness of its own
+    number('step', 'Height per colour (mm)', 1, 0.1, 5, 0.2, 'layers', on('pictures')),
 
     number('gap', 'Gap around moving parts (mm)', 0.3, 0.1, 1, 0.05, 'gap', on('joins')),
   ];
@@ -117,12 +118,14 @@ const OTHER = {
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
-// When things apply, given the settings and the wall being worked on, and for what every
-// faceplate has for itself, the settings of that one. The page also hides its notes and
-// headings by these, with data-when.
+// When things apply, given the settings, the wall being worked on, and for what every
+// faceplate has for itself, the settings of the one being worked on and its wall, or 'lid'
+// for the picture on the lid. The page also hides its notes and headings by these, with
+// data-when.
 const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w), loose = set => set.dividers && set.looseDividers.length > 0;
-  const lidText = set => set.lid && set.lidText.trim() !== '', lidPattern = set => set.lid && set.lidDecor === 'pattern';
+  const decorated = kind => set => set.lid && set.lidDecor === kind, lidPattern = decorated('pattern'), lidPicture = decorated('picture');
+  const lidWithoutPicture = set => set.lid && !lidPicture(set), lidText = set => lidWithoutPicture(set) && set.lidText.trim() !== '', pictures = set => plates(set) > 0 || lidPicture(set);
   const inUse = set => loose(set) && set.looseDividers.some(id => dividerThere(layoutFrom(set), id));
   return {
     recesses: set => set.recesses,
@@ -139,6 +142,8 @@ const RULES = (() => {
     lid: set => set.lid,
     lidText,
     lidPattern,
+    lidPicture,
+    lidWithoutPicture,
     lidPatternLine: set => lidPattern(set) && set.lidPattern !== 'dots', // which have no lines
     lidTextDepth: set => lidText(set) && !lidPattern(set), // or it is that of the pattern
     frontPlate: set => set.walls.front === 'plate',
@@ -149,15 +154,17 @@ const RULES = (() => {
     patternHere: (set, wall) => patterned(set.walls[wall]),
     plates: set => plates(set) > 0,
     plateHere: (set, wall) => set.walls[wall] === 'plate',
-    manyPlates: set => plates(set) > 1,
-    platePicture: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'picture',
+    pictures, // or text on a faceplate: anything with levels of its own
+    manyPictures: set => plates(set) + (lidPicture(set) ? 1 : 0) > 1,
+    faceplate: (set, wall, face, on) => plates(set) > 0 && on !== 'lid', // not while the lid is worked on
+    fromPicture: (set, wall, face) => pictures(set) && face.plateFrom === 'picture',
     plateText: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text',
     plateWords: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text' && face.plateText.trim() !== '',
     joins: set => plates(set) > 0 || set.lid || set.tray || inUse(set) || set.liftingFloors.some(id => sectionThere(layoutFrom(set), id)), // or there would be no fit test either
   };
 })();
 // ---------- the box ----------
-// The plate and lid are a whole number of layers thick.
+// The plate and lid are a whole number of layers thick, and so is each colour on them.
 const wholeLayers = (set, v, least = 1) => Math.round(Math.max(least, Math.round(v / set.layer)) * set.layer * 1000) / 1000;
 const lidThickness = set => set.lid ? wholeLayers(set, set.lidThickness) : 0;
 // ---------- the trays ----------
@@ -227,12 +234,13 @@ function limitsOf(set, { name, min, max }) {
   if (less === undefined) return [min, max];
   return RULES.bySection(set) ? [Math.max(1, min - less), max - less] : [Math.max(1, Math.floor(min - less)), Math.ceil(max - less)];
 }
-// How the engine is to clean a faceplate, which filaments its colours have, and in what
-// order to print them, as `convert` takes it. Text is drawn in LETTER on BEHIND, whatever
-// its filaments, and each of the two is given its own. So text keeps both, even if they
-// look much the same. It has no blur or stray spots to take away, and a full stop must
-// not go as if it were one, but thin strokes are widened as in a picture. Only a tiny
-// letter by itself on a very big plate can still be lost, which the page says.
+// How the engine is to clean a faceplate, or the picture on the lid, which filaments its
+// colours have, and in what order to print them, as `convert` takes it. Text is drawn in
+// LETTER on BEHIND, whatever its filaments, and each of the two is given its own. So text
+// keeps both, even if they look much the same. It has no blur or stray spots to take away,
+// and a full stop must not go as if it were one, but thin strokes are widened as in a
+// picture. Only a tiny letter by itself on a very big plate can still be lost, which the
+// page says.
 // `overrides` and `order` of the faceplate are only for its picture.
 const LETTER = '#000000', BEHIND = '#ffffff';
 function conversionOf(set, face) {
@@ -260,6 +268,7 @@ function boxFrom(set) {
     loose: RULES.looseDividers(set) ? { at: set.looseDividers, every: set.spareSlots && !(Math.max(size.width, size.depth) > MOST_SIZE || Math.min(set.wall, set.divider, set.gap) < 0) ? set.slotSpacing : null } : null, // extra slots for a size typed by mistake could be without end
     lifts: set.liftingFloors.length ? { at: set.liftingFloors } : null,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, lidPattern: patterned ? { style: set.lidPattern, size: set.lidPatternSize, line: set.lidPatternLine, depth: raised } : null,
+    lidPicture: RULES.lidPicture(set) ? { step: wholeLayers(set, set.step) } : null,
     text: RULES.lidText(set) ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: raised * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }

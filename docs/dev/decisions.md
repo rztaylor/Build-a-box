@@ -2,6 +2,18 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A picture on the lid starts from the lid itself
+
+The lid is printed in the lowest filament of its picture, and each of the others stands one step higher. A layer of background on top would cost one more filament change and show nothing new. It also means that the lid has no colour of its own while it has a picture, so that setting is out of sight.
+
+- A lid has a picture or text, not both. Text would need a height and a filament among those of the picture, and it would lie over it. The text is kept, and the page says so.
+- The lid has no typed text as its picture, which a faceplate can have. It has text already, and two ways to write on it would be hard to tell apart.
+- The picture is a rectangle behind the pull, not beside it as a pattern may be. A crop has to be a rectangle to be judged.
+- It leaves 10 mm free behind the pull. A picture can stand higher than the ridge, which is pulled from behind, and nearer than that no fingertip fits. The space is the same for every pull and every height, so the picture does not move when a step or a filament changes. A pattern is never higher than the ridge and keeps its 2 mm.
+- The height of a step, the layers and the smoothing are shared with the faceplates. They belong to the printer and the filaments more than to one part.
+- A rounded ridge prints in the filaments that come at its height. To keep it in one colour it would have to be lower than the first step, and then there is nothing to pull.
+- Designs need no new version. An older page names the picture and the choice it does not know, and asks before it replaces the design without them.
+
 ## 2026-12-27: A pattern on the lid and its text have one height
 
 The lid prints flat, so a pattern on it has upright sides and a whole number of layers, and does not slope like one on a wall.

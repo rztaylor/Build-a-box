@@ -1,5 +1,6 @@
 // What a saved design is: the settings of a box, and for each faceplate its picture,
-// crop, colour matches and print order, and its text. This turns what is on the page
+// crop, colour matches and print order, and its text, and the same for a picture on the lid.
+// This turns what is on the page
 // into a design, brings older designs up to date, checks one that came from anywhere
 // else, and turns a design into a file and back. No page code here. Where designs are kept is in
 // shelf.js, and saving and opening them in library.js. The settings and their
@@ -20,7 +21,8 @@
 //             `matches`, from a colour of the picture to a filament, and `order`,
 //             the filaments from the lowest up. Only what differs from the
 //             automatic choice is in those two. Also its text and the settings of
-//             that, which the page draws again. Both are there, whichever is in use
+//             that, which the page draws again. Both are there, whichever is in use.
+//             `lid` is there too if the lid has a picture, without anything about text
 //   inks      the name and colour of each filament it mentions. Filaments belong to
 //             the printer, so this is only to find the same ones again
 //   pictures  the pictures by key, each kept once: PNG bytes, or in a file a data URL.
@@ -44,6 +46,10 @@ function makeDesigns({ sides, styles, fonts }) {
   const LAYOUT = [['columnWidths', 'Column widths', soundSizes], ['rowDepths', 'Row depths', soundSizes], ['mergedSections', 'Merged sections', soundMerges], ['cutouts', 'Finger cutouts', soundEdges], ['floorHoles', 'Holes in the floor', soundSections], ['looseDividers', 'Removable dividers', soundDividers], ['liftingFloors', 'Lifting floors', soundSections]];
   // Those of each tray.
   const TRAY_LAYOUT = [['trayColumnWidths', 'Tray column widths', soundSizes], ['trayRowDepths', 'Tray row depths', soundSizes], ['trayMergedSections', 'Merged sections of a tray', soundMerges]];
+  // Where a box with these settings has a picture: the walls with a faceplate, which may be
+  // made from text instead, and the lid. `placeOf` is what to call it.
+  const facesOf = set => [...sides.filter(s => set.walls[s] === 'plate'), ...RULES.lidPicture(set) ? ['lid'] : []], placeOf = side => side === 'lid' ? 'lid' : `${side} wall`;
+  const about = side => each.filter(s => side !== 'lid' || !s.name.startsWith('plate')).map(s => s.name); // the settings that one has for itself
   // What a faceplate starts with. The crop is how far along its free travel it sits.
   const faceStart = { ...Object.fromEntries(each.map(s => [s.name, s.initial])), panX: 0.5, panY: 0.5 };
 
@@ -52,8 +58,8 @@ function makeDesigns({ sides, styles, fonts }) {
   const picturesOf = design => [...new Set([...(Array.isArray(design?.held) ? design.held : []), ...Object.values(design?.faces || {}).map(face => face?.picture)].filter(key => typeof key === 'string'))];
 
   // ---------- the page as a design ----------
-  // `faces` has for every wall what faceStart has, and its picture's id, name and
-  // label, overrides and order. Only faceplates in use are kept: a picture that is
+  // `faces` has for every wall and the lid what faceStart has, and its picture's id, name and
+  // label, overrides and order. Only those in use are kept: a picture that is
   // not on the box should not travel with it.
   // One whose picture could not be read has it in `away`: `face`, what the design has for
   // it, and `shown`, what stands in for it on the page. As long as nobody changes that,
@@ -64,7 +70,8 @@ function makeDesigns({ sides, styles, fonts }) {
   // What is said of such a picture, given the settings its wall has now.
   const standsIn = (side, { plateFrom }) => `The ${side} picture could not be read${plateFrom === 'text' ? '. Its text is still shown' : ', so a sample picture is shown for now'}.`;
   function describe(name, set, faces) {
-    const held = Object.fromEntries(sides.filter(s => set.walls[s] === 'plate').map(s => [s, { ...faceOf(faces[s]), ...isAway(faces[s]) && { ...faces[s].away.face, ...textOf(faces[s]) } }])); // always in the same order, for signature
+    const held = Object.fromEntries(facesOf(set).map(s => [s, { ...faceOf(faces[s]), ...isAway(faces[s]) && { ...faces[s].away.face, ...textOf(faces[s]) } }])); // always in the same order, for signature
+    if (held.lid) for (const name of Object.keys(textOf(held.lid))) delete held.lid[name];
     const used = [set.boxInk, set.lidInk, ...Object.values(held).flatMap(f => [...Object.values(f.matches), ...f.order, f.plateInk, f.plateGround])];
     return {
       version: DESIGN_VERSION, name, set: { ...Object.fromEntries([...whole.map(s => s.name), ...LAYOUT.map(([name]) => name), 'trays'].map(name => [name, set[name]])), walls: Object.fromEntries(sides.map(s => [s, set.walls[s]])) },
@@ -254,12 +261,12 @@ function makeDesigns({ sides, styles, fonts }) {
     }
 
     const faces = {}, pictures = Object.create(null), stored = isObject(d.pictures) ? d.pictures : {}, checked = new Map(), on = inks.filter(k => k.on);
-    for (const s of sides.filter(s => set.walls[s] === 'plate')) {
+    for (const s of facesOf(set)) {
       const from = own(isObject(d.faces) ? d.faces : {}, s), f = isObject(from) ? from : {}, where = ` of the ${s} picture`, plate = ` of the ${s} faceplate`, text = v => { if (v !== undefined && (typeof v !== 'string' || v.length > 300)) left.add('Name' + where); return typeof v === 'string' ? v.slice(0, 300) : ''; }; // no file has a longer one
       const face = faces[s] = { ...faceStart, picture: null, name: text(f.name), label: text(f.label), matches: {}, order: [] };
-      known(f, ['picture', 'name', 'label', 'matches', 'order', ...Object.keys(faceStart)], where);
+      known(f, ['picture', 'name', 'label', 'matches', 'order', 'panX', 'panY', ...about(s)], where);
       // The crop and the number of colours.
-      for (const e of each) face[e.name] = take(e, f, e.name.startsWith('plate') ? plate : where);
+      for (const e of each.filter(e => about(s).includes(e.name))) face[e.name] = take(e, f, e.name.startsWith('plate') ? plate : where);
       for (const k of ['panX', 'panY']) if (typeof f[k] === 'number' && f[k] >= 0 && f[k] <= 1) face[k] = f[k]; else if (f[k] !== undefined) left.add('Place of the crop' + where);
       if (!Number.isInteger(face.colours) || face.colours < 0 || face.colours > 8) { left.add('Number of colours' + where); face.colours = 0; }
       const fewer = fewColours(s, face.colours, on.length);
@@ -326,5 +333,5 @@ function makeDesigns({ sides, styles, fonts }) {
   const fromFile = text => { try { return JSON.parse(text); } catch { return null; } }; // read says that it is not a design
   const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-') + '.json';
 
-  return { MOST_TEXT, faceStart, textOf, TEXT_INKS, otherInk, inkChanged, notTicked, notHere, isSample, picturesOf, standIn, isAway, standsIn, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
+  return { MOST_TEXT, faceStart, facesOf, placeOf, textOf, TEXT_INKS, otherInk, inkChanged, notTicked, notHere, isSample, picturesOf, standIn, isAway, standsIn, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
 }

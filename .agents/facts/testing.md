@@ -15,7 +15,8 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - A sample is added to the list as before. It must not count on another sample having been made. Whatever `checkSample` needs goes above the call of `shareOut` in `scripts/check.mjs`, or in a `function` or an import, as a thread gets no further than that call.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The lid and the fit test report their forced fills as open edges, so that the page does not offer them, and a stand-in for the engine checks that for the lid. A box with plain walls and no lid also fails if its volume is not what its sections, dividers and walls come to, less its cutouts, holes and recesses, unless it has removable dividers. Any box with holes in its floor also fails if one is missing, out of place, not round or not right through. One with recesses under its base fails if the floor above them is anywhere lower than the floor is thick.
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
-   - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text. It checks patterns on the lid: that they add nothing to its edges, underside, springs or pull, are clear of the box in every position, and leave the text as it is on a plain lid, with 3 mm round it (`scripts/check-lids.mjs`).
+   - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text. It checks patterns on the lid: that they add nothing to its edges, underside, springs or pull, are clear of the box in every position, and leave the text as it is on a plain lid, with 3 mm round it. It checks pictures of two to five filaments on the lid: that each stands at its height, that the edges, underside, springs and pull stay as they are, and that the engine gets every level divided into tiles (`scripts/check-lids.mjs`).
+   - It checks stamping a map with several heights onto a part: levels side by side, where three meet, at the edge of the map and in random maps (`scripts/check-stamps.mjs`).
    - It checks finger cutouts: their shape in walls and dividers, that ribs and patterns stop at them, that nothing on them faces down, and that nothing else about the box changes (`scripts/check-cutouts.mjs`).
    - It checks holes in the floor: where they are said to lie, that a raised section has none, that nothing else about the box changes, and that a wrong one would be noticed (`scripts/check-holes.mjs`).
    - It checks removable dividers: each plate is put into the mesh of its box, in all its places and every extra one, and must go in from above with the gap all round, stand on the floor and be held, with enough wall behind it. That is done for each sample too. It also checks that a plate is what the fixed divider would have been, and that nothing else about the box changes (`scripts/check-dividers.mjs`).
@@ -29,7 +30,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It checks text on faceplates: that it has the filaments and the order chosen for it, even if they look alike, and that no small piece of it is lost.
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
    - It checks the pictures of the gallery: that each has a name and a size and needs nothing from outside, that the script files match them, and which shape is offered for a wall (`scripts/gallery.mjs`).
-   - Apart from the pulls and cutouts, it does not check that a part prints without supports. Apart from removable dividers, lifting floors and patterns on the lid, it does not check that parts fit each other.
+   - Apart from the pulls and cutouts, it does not check that a part prints without supports. Apart from removable dividers, lifting floors, and patterns and pictures on the lid, it does not check that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
 
@@ -60,13 +61,13 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    It opens SVG files that state a size, only a `viewBox`, nothing or something enormous, and compares the picture and the plate with the drawing. It also checks files that are damaged, empty, without a type or in another encoding, that a PNG or JPEG is opened as it is, and that nothing in an SVG runs or is fetched.
 
-6. After a change to the gallery, its pictures or the mesh engine, run the check of that. It is run in the same way and takes about four minutes, or a little over one side by side:
+6. After a change to the gallery, its pictures or the mesh engine, run the check of that. It is run in the same way and takes about five minutes, or two to three side by side:
 
    ```bash
    PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-gallery.mjs chromium
    ```
 
-   It opens every picture, and makes a faceplate of each for a wall at its lowest, a usual one and the largest, which must all be closed solids. It is not part of `check.mjs` because Node cannot draw an SVG. It also checks which shape is offered first, that a picture goes to the right wall and leaves the others alone, colours matched by hand in saved designs, faceplates that show text, the keyboard, names for a screen reader, narrow and low pages, and that nothing is loaded before the gallery is opened. The three checks of the solids use most of the processor, so start them last.
+   It opens every picture, and makes a faceplate of each for a wall at its lowest, a usual one and the largest, and puts each on the largest lid. All must be closed solids. It is not part of `check.mjs` because Node cannot draw an SVG. It also checks which shape is offered first, that a picture goes to the right wall, or to the lid, and leaves the others alone, colours matched by hand in saved designs, faceplates that show text, the keyboard, names for a screen reader, narrow and low pages, and that nothing is loaded before the gallery is opened. The four checks of the solids use most of the processor, so start them last, and the one of the largest lid after all others. By itself that takes most of a minute.
 
 ## Browsers
 
