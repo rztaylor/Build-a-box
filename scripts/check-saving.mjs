@@ -103,7 +103,7 @@ function tests() {
     await preset(page, 'pictures'); await ready(page);
     await tab(page, 'walls'); await page.click('[data-wall=left]'); await page.click('#styles summary'); await page.click('[data-style=ribs]');
     await tab(page, 'box'); await page.check('#recesses'); await page.fill('#recessWidth', '12');
-    await tab(page, 'lid'); await page.check('#lid'); await page.fill('#lidText', 'Zoë');
+    await tab(page, 'lid'); await page.check('#lid'); await page.fill('#lidText', 'Zoë'); await page.selectOption('#lidDecor', 'pattern'); await page.selectOption('#lidPattern', 'petals');
     await tab(page, 'picture'); await page.click('[data-plate=front]');
     await page.setInputFiles('#file', { name: 'glass.png', mimeType: 'image/png', buffer: Buffer.from(await page.evaluate(() => {
       const c = Object.assign(document.createElement('canvas'), { width: 900, height: 700 }), g = c.getContext('2d');
@@ -621,7 +621,7 @@ function tests() {
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth', 'looseDividers', 'spareSlots', 'slotSpacing', 'liftingFloors', 'recesses']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'lidDecor', 'lidPattern', 'lidPatternSize', 'lidPatternLine', 'lidPatternDepth', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth', 'looseDividers', 'spareSlots', 'slotSpacing', 'liftingFloors', 'recesses']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);

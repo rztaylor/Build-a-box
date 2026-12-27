@@ -8,14 +8,15 @@
 // what another number of them or another size does to their sizes, comes from sections.js,
 // by its columnName, rowName, edgeName, sectionName, linesAlong, resized and withSize.
 //
-//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides }) {
+//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, patternLack, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, patternLack, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
-  // A patterned wall must show one whole repeat standing out in full. This much of a
-  // wall is enough for any size of repeat, though: how much of a big one shows is a
-  // matter of taste, and every wall 40 mm high has it, even under the thickest lid.
+  // A patterned wall must show one whole repeat standing out in full, and so must a
+  // patterned lid. This much is enough for any size of repeat, though: how much of a big
+  // one shows is a matter of taste, and every wall 40 mm high has it, even under the
+  // thickest lid.
   const ENOUGH = 24;
   // The thinnest walls that can carry a sliding lid.
   const LID_WALL = 3;
@@ -563,6 +564,57 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     return ways.length ? { ...fault, ids: [...fault.ids, ...ways.map(way => way[0])], text: `${fault.text} The ${they} some of the room, so you could also ${ways.map(way => way[2]).join(' or ')} (under Lift-out trays).` } : fault;
   }
 
+  // ---------- the pattern on the lid ----------
+  // The pulls that would do instead, each with what it is called. The other two take up more.
+  const otherPulls = (b, fits) => [['ridge', 'the rounded ridge'], ['none', 'no pull']].filter(([pull]) => pull !== b.pull && fits({ ...b, pull }));
+  // What is wrong with it, and by how much: its `lines` are too wide for its repeat, or the
+  // lid is not deep enough to have `room` for a whole one.
+  function lidPatternLacks(set) {
+    const b = boxFrom(set), { size, line } = b.lidPattern;
+    return { lines: RULES.lidPatternLine(set) ? lack(size * 0.7, line) : 0, room: missing(0, patternLack(b, Math.min(ENOUGH, size))) };
+  }
+  // Each of those as a fault, with the ways out. Each way is tried. It must clear the fault by
+  // itself, make the other one no worse and bring no other reason, about the trays or the
+  // recesses either. What is wrong with something else already has a reason of its own. None
+  // of the ways takes room from the text, so that is left out. `faces` are those that `faults`
+  // was given.
+  function lidPatternFaults(set, faces) {
+    const now = lidPatternLacks(set), b = boxFrom(set), found = [];
+    if (!now.lines && !now.room) return found;
+    const held = looseFits(set), lacks = recessLacks(b), rest = { lidDecor: 'none', lidText: '', recesses: false, ...liftsWrong(set) && { liftingFloors: [] } }, trays = trayFaultsIn(set);
+    // By the kind of thing that does not fit, or by their first sentence without its numbers,
+    // as how many there are and their ways out differ with the size.
+    const reasons = set => otherFaults({ ...set, ...rest }, null, faces, true).map(f => f.line?.list || f.text.split('. ')[0].replace(/[\d.]+/g, '')), known = reasons(set);
+    const within = ([name, v]) => { const s = settingOf(name), [least, most] = s?.type === 'number' ? limitsOf(set, s) : []; return !(v < least || v > most); };
+    const clears = (kind, changes) => {
+      const next = { ...set, ...changes }, then = lidPatternLacks(next);
+      return Object.entries(changes).every(within) && !then[kind] && Object.keys(now).every(k => then[k] <= now[k]) && Object.entries(recessLacks(boxFrom(next))).every(([k, v]) => !v || lacks[k]) && (!held || looseFits(next))
+        && sound({ ...next, ...rest }, null, faces, trays, known.length) && (!known.length || reasons(next).every(why => known.includes(why)));
+    };
+    if (now.lines) {
+      const thinner = clears('lines', { lidPatternLine: Math.floor(set.lidPatternSize * 7 + 1e-4) / 10 }), bigger = clears('lines', { lidPatternSize: Math.ceil(set.lidPatternLine / 0.35 - 1e-4) / 2 });
+      fault('The lines of the lid’s pattern are too wide for its size.', [thinner && ['lidPatternLine', 'make them thinner'], bigger && ['lidPatternSize', thinner ? 'the pattern bigger' : 'make the pattern bigger']], ' or ');
+    }
+    if (now.room) {
+      const ways = [], offer = (id, changes, words) => { if (clears('room', changes)) ways.push([id, words]); }, rows = WAYS[1];
+      const least = settingOf('lidPatternSize').min, size = Array.from({ length: 2 * (ENOUGH - least) + 1 }, (_, i) => ENOUGH - i / 2).find(v => v < set.lidPatternSize && !missing(0, patternLack(b, v)));
+      if (size) offer('lidPatternSize', { lidPatternSize: size }, `make the size of one repeat ${number(size)} mm or less`);
+      if (RULES.bySection(set)) { const { changes, text } = widerLines(set, rows, [{ size: 'depth', lines: [0, linesOf(set, rows) - 1] }], measured(set).depth + now.room); offer('sectionSizes', changes, text); }
+      else offer('depth', { depth: upTo(set.depth + now.room) }, `give the box ${inWords(set, { depth: b.depth + now.room })}`);
+      const pulls = otherPulls(b, ({ pull }) => clears('room', { lidPull: pull }));
+      if (pulls.length) ways.push(['lidPull', `choose ${pulls.map(([, name]) => name).join(' or ')}`]);
+      fault('The lid has no room for one whole repeat of its pattern.', ways, ', or ', ways.some(([id]) => id === 'sectionSizes') && { line: { of: rows.count } });
+    }
+    return found;
+
+    // To take the pattern off always helps, but is only offered if nothing else does.
+    function fault(text, offered, or, more) {
+      const ways = offered.filter(Boolean); if (!ways.length) ways.push(['lidDecor', 'take the pattern off']);
+      const words = ways.map(way => way[1]), last = words.pop();
+      found.push({ ids: ways.map(way => way[0]), lid: true, text: `${text} ${capital(words.length ? `${words.join(', ')}${or}${last}` : last)}.`, ...more });
+    }
+  }
+
   // Everything wrong with the settings, the most basic first, as only the first is
   // shown. `letters` has the width and height of the text on the lid, if it has any.
   // `faces` has what each faceplate has for itself, by its wall, with the `letters` of its
@@ -597,7 +649,8 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   }
   // All but that of the removable dividers, which comes last. Its ways out are tried on these.
   // With `bare`, those of the trays and the lifting floors are left out too, but not what the
-  // trays take from the rest, and those of the recesses are only counted, without their words.
+  // trays take from the rest, and those of the recesses and of the lid's pattern are only
+  // counted, without their words.
   function otherFaults(set, letters, faces = {}, bare = false) {
     const bySection = RULES.bySection(set), found = [];
     // By section, the width and depth come from the sizes of the columns and rows.
@@ -643,14 +696,16 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     // The lid is a whole number of layers thick, so what it needs is too.
     const thin = lack(b.lid, leastLid(b.pull)), thicker = Math.ceil(leastLid(b.pull) / set.layer - 1e-6) * set.layer;
     check(thin, 'lidPull lidThickness', `The ${b.pull === 'scoop' ? 'thumb scoop' : 'front notch'} needs a lid at least ${number(thicker)} mm thick, to be deep enough to pull on and leave some lid beneath it. Make the lid thicker, or choose the rounded ridge or no pull.`, { lid });
+    if (b.lidPattern) found.push(...bare ? Object.values(lidPatternLacks(set)).filter(Boolean).map(() => ({ ids: ['lidDecor'], text: '' })) : lidPatternFaults(set, faces));
     if (b.text) {
       const past = space => letters ? [letters.width > space.width && 'width', letters.height > space.height && 'depth'].filter(Boolean) : [];
       const space = lidRoom(b), over = past(space);
-      const pulls = [['ridge', 'the rounded ridge'], ['none', 'no pull']].filter(([pull]) => !past(lidRoom({ ...b, pull })).length).map(([, name]) => name).join(' or '); // those with room for it. The other two take up the most
+      const pulls = otherPulls(b, b => !past(lidRoom(b)).length).map(([, name]) => name).join(' or '); // those with room for it
       const shallow = space.height < 3; // for even the smallest letters
-      const shallowText = pulls ? `With this pull, there is no room for text on the lid. Make the box deeper, or choose ${pulls}.` : 'The box is not deep enough for this text on its lid.';
+      const deeper = bySection ? `Make the ${linesOf(set, WAYS[1]) > 1 ? 'rows' : insideOf(b).sections.length > 1 ? 'sections' : 'section'} deeper under Box dimensions` : 'Make the box deeper';
+      const shallowText = pulls ? `With this pull, there is no room for text on the lid. ${deeper}, or choose ${pulls}.` : 'The box is not deep enough for this text on its lid.';
       check(over.length, ['lidText', !shallow && 'lidTextSize', pulls && 'lidPull', ...over].filter(Boolean).join(' '), shallow ? shallowText : `The text is ${number(letters?.width)} × ${number(letters?.height)} mm, but the lid has room for ${number(space.width)} × ${number(space.height)} mm. Make the text smaller${pulls && `, or choose ${pulls}`}.`, { lid });
-      check(lack(b.lid + b.text.depth, 0.8), 'lidTextStyle lidTextDepth lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.', { lid });
+      check(!b.lidPattern && lack(b.lid + b.text.depth, 0.8), 'lidTextStyle lidTextDepth lidThickness', 'Inset text must leave at least 0.8 mm of lid below it. Make the text shallower or the lid thicker.', { lid });
     }
     const styled = rule => sides.filter(s => RULES[rule](set, s)), plated = styled('plateHere'), ribbed = styled('ribsHere'), patterned = styled('patternHere');
     // A wall too low or too narrow for its style, by the amount `missing`. `own` are
@@ -717,16 +772,17 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // What the box would need before every one of these walls could have a style: '' if
   // they can have it now. Only what is wrong with those walls counts, and only their
   // size: a clash between the settings of a style is put right after choosing it. Lifting
-  // floors, removable dividers and recesses are left out, as they make no difference to a wall
-  // and take long to look at.
+  // floors, removable dividers, recesses and the pattern on the lid are left out, as they make
+  // no difference to a wall and take long to look at.
   function styleNeeds(set, walls, style) {
-    const tried = { ...set, liftingFloors: [], looseDividers: [], recesses: false, walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
+    const tried = { ...set, liftingFloors: [], looseDividers: [], recesses: false, lidDecor: 'none', walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
     return needed(tried, otherFaults(tried, null, {}, true).filter(f => walls.includes(f.wall)), ['frame', 'patternSize']);
   }
   // The same for a sliding lid. Under one the front wall is lower, which can leave
-  // too little of it for its pattern. The recesses make no difference to it either.
+  // too little of it for its pattern. The recesses make no difference to it either, and
+  // what is wrong with the pattern on it is put right after choosing it.
   function lidNeeds(set) {
-    const tried = { ...set, lid: true, recesses: false };
+    const tried = { ...set, lid: true, recesses: false, lidDecor: 'none' };
     return needed(tried, faults(tried).filter(f => f.lid), ['lidThickness']);
   }
 

@@ -11,7 +11,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
 | `shared/picturegallery.js` | `makePictureGallery`: the dialog to choose a picture from, given the shape that is wanted, which gives back a picture and its name. `GALLERY_SHAPES`, `GALLERY_THEMES` and `galleryShape`: the shapes and themes there are, and which shape suits a space. How it looks is in `shared/picturegallery.css` | Know what the picture is for, or turn it into a canvas |
 | `maker/box.js` | `makeBoxParts`: the box, lid, lift-out trays, removable dividers, lifting floors, caps and fit test, as rectangles handed to `solid` | Touch the page |
-| `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
+| `maker/patterns.js` | `makePatterns`: the raised patterns for walls and the lid, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, `remeasured`, which measures the same box another way, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
 | `maker/sections.js` | What setting a size, merging, splitting and another number of columns or rows do to the three lists that say how an inside is divided, the lists of edges and sections that have something, checking all of these lists when they come from a file, and what a column, row, edge or section is called | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
 | `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
@@ -19,7 +19,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
 | `maker/items.js` | `ITEMS`: the items a box can be started from, with their size, the room they get, how several are arranged and which aids they have. `itemSettings`: an item and how many of it to settings. `itemNote`: what to know about a lid | Touch the page, or need a setting of its own |
 | `maker/itemform.js` | `makeItemForm`: the form on the start screen to choose an item and how many | Know what an item comes to, or open a design |
-| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
+| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so. `wordsForGaps`: what to say of a part with gaps | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
 | `maker/plan.js` | `makePlan`: the plan of an inside, picking a section, wall or divider from it, and the controls for what is picked: size, merging and splitting, and a switch for each thing that `app.js` says it can have | Know the settings, or decide which sizes will do or why an edge cannot have something |
@@ -39,7 +39,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-threads.mjs` | `shareOut`: spreads the samples of `check.mjs` over threads and gives back what came of each | Know what a sample is, or report anything |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
-| `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-lids.mjs` | The check of the pulls of the sliding lid and the patterns on it, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-cutouts.mjs` | The check of the shape of finger cutouts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-holes.mjs` | The check of the holes in the floor, run by `check.mjs`. `wrongHoles`: what is wrong with the holes of one box, from its mesh | Load the maker's files itself |
 | `scripts/check-dividers.mjs` | The check of the removable dividers, run by `check.mjs`. `wrongDividers`: puts each plate of one box in its slots and says where it does not fit, from the two meshes | Load the maker's files itself |
@@ -64,6 +64,10 @@ Each source file opens with a comment that states its purpose. That comment is i
 - A rounded shape on a top face, such as the lid's ridge or scoop, is made by `nested` in `maker/box.js`: an outline at each of several heights, joined by slopes. Between two slopes is a level strip 0.02 mm wide, so each outline must be at least that much inside the one before it.
 - A raised wall pattern is a `relief` that replaces one flat outside wall.
 - Lid text is `art`: a bitmap stamped onto a top face, raised or sunk.
+- A pattern on the lid is `art` too, made by `lidMap` in `maker/box.js` from the distance functions, with the text in the same map. All that stands out has one height, that of the pattern. Embossed letters have 3 mm of bare lid round them. Inset ones are left out of a smooth panel that is as high as the pattern, so nothing is sunk into the lid itself.
+- The pattern keeps 5 mm from the lid's edges and 2 mm from its pull, and there is none in front of the pull. The slits behind the springs end 3.1 mm from the edges, and the rims of the box, which lean in by 1.2 mm, end level with the top of the lid.
+- `lidMap` divides a pattern into tiles with different numbers in the map. That leaves no mark, but makes many small faces of a big one. They are far quicker to cut into triangles, and with bigger tiles some patterns on a large lid, herringbone above all, are not cut cleanly. A pattern is at most 2 mm high, so always lower than the ridge. Its dots are 0.1 mm, or bigger on a lid over 180 mm, which has at most 1800 along a side.
+- `bend` is asked once for each corner and height, and the mesh builder keeps the answers.
 - `pullArea` in `maker/box.js` gives the area of the lid that its pull takes up. `lidRoom` works out the room for text from it. Anything else that goes on the lid must keep clear of it too.
 - The thumb scoop and the front notch are hollows that leave 0.8 mm of lid beneath them, as inset text does, so the box stays closed. They must be 1.6 mm deep to be of use, so they need a lid 2.4 mm thick (`leastLid`).
 - A faceplate made from text is a picture that the page draws: black on white, without blurred edges, whatever its filaments. `conversionOf` gives each of the two colours its filament, and the order that the style asks for. The engine is the same as for any picture.
@@ -72,7 +76,8 @@ Each source file opens with a comment that states its purpose. That comment is i
 - `recessesOf` in `maker/box.js` gives the circles of those under a box, as `[x, y, radius]` each. They are placed from the edges of the box itself, without the frames, ribs and patterns that stand out from its walls.
 - Those under a box are for something at most 25 mm wide, which a printer can bridge without supports. 0.8 mm of floor stays above them (`SOLID` in `maker/checks.js`), whatever stands on it, and 0.8 mm of base beside them: to the edge, to the next one and to a hole in the floor. Slots for dividers and the ledge for trays go down to the floor, and lifting floors and trays stand on it, so none of them takes anything from that. The fit test has none.
 - Whatever else goes through the floor, cuts into it or into the edge of the base must keep clear of them. Add such a rule to `recessLacks` in `maker/checks.js`. `recessesFit` says whether they are right, for a rule whose ways out could move something too near them.
-- The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
+- The mesh builder returns `open` and `forced`. Both are zero for a closed solid. The page looks only at `open`, so the lid and the fit test add their forced fills to it. The other parts do not yet.
+- A pattern on a large lid can still, very rarely, have forced fills: the bare lid between its lines is one face, which tiles do not divide. Such a lid is not offered.
 
 ## How an inside is divided
 

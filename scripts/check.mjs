@@ -1,6 +1,6 @@
 // The project's automatic check: every script parses, and every part of a range of sample
 // boxes is a closed solid with a sensible volume. It also runs the checks of the list of
-// parts, in check-parts.mjs, of the pulls of the lid, in check-lids.mjs, of the finger
+// parts, in check-parts.mjs, of the lid, in check-lids.mjs, of the finger
 // cutouts, in check-cutouts.mjs, of the holes in the floor, in check-holes.mjs, of the
 // dividers that can be taken out, in check-dividers.mjs, of the floors that lift out, in
 // check-lifts.mjs, of the tray in its top, in check-tray.mjs, of how an inside is divided,
@@ -55,7 +55,7 @@ if (isMainThread) {
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, makeBoxParts, boxParts, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, wordsForGaps, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
 ${text('shared/picturefile.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
@@ -69,7 +69,7 @@ ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, dividerThere, sectionThere }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, RULES, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, wordsForGaps, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections, dividerThere, sectionThere }, measuring: { measured, remeasured, relined, resized, joined, parted }, makeBoxParts, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -112,7 +112,7 @@ const INKS = ['#f3f2ec', '#1f55a5', '#2f8049', '#1c1c1f'].map((hex, i) => ({ id:
 // limits the page allows. The ready-made boxes are worked out as the page does it.
 const every = style => ({ front: style, right: style, back: style, left: style });
 const PLAIN = {
-  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null,
+  width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null, lidPattern: null,
   layout: { columns: [null], rows: [null], merged: [] }, divider: 2, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null,
   pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
   frame: 7, lip: 2, gap: 0.3, ease: 0.2, plate: 2, step: 1, recess: null,
@@ -356,6 +356,33 @@ const samples = [
     ];
   }),
   ...ITEMS.map(item => [`from an item, with recesses: ${item.name}, ${item.most} ${item.many}`, boxFrom({ ...defaults, ...itemSettings(item, item.most), recesses: true })]),
+  // Each pattern on the lid, without text and with both kinds, at its limits, round each
+  // pull, and on the smallest lid and the largest.
+  ...Object.keys(patterns.list).flatMap(style => {
+    const lidPattern = { style, size: 12, line: 1.6, depth: 0.6 }, b = { lid: 3, width: 70, depth: 50, height: 12, lidPattern };
+    return [
+      [`${style} on the lid`, b], [`${style} on the lid, raised text`, { ...b, ...RAISED }], [`${style} on the lid, inset text`, { ...b, pull: 'none', ...INSET }],
+      [`${style} on the smallest lid, small and thin`, { ...b, width: 50, depth: 30, wall: 3, lid: 2, lidPattern: { style, size: 4, line: 0.8, depth: 0.2 } }],
+    ];
+  }),
+  ...['ridge', 'scoop', 'notch', 'none'].flatMap(pull => [RAISED, INSET].map(text => [`pattern on a lid with ${pull}, ${text === INSET ? 'inset' : 'raised'} text`, { lid: 8, pull, width: 90, height: 20, lidPattern: { style: 'cubes', size: 9, line: 2, depth: 2 }, ...text }])),
+  ...['hexagons', 'dots'].flatMap(style => [
+    [`${style} on the lid, lines as wide as they can be`, { lid: 3, lidPattern: { style, size: 12, line: 8.4, depth: 0.6 } }],
+    [`${style} on the lid, as big as they can be`, { lid: 3, lidPattern: { style, size: 80, line: 20, depth: 2 }, ...RAISED }],
+  ]),
+  ...[0.1, 1].map(gap => [`pattern on the lid, gap of ${gap} mm, over a faceplate`, { lid: 3, gap, width: 90, depth: 60, height: 40, walls: SIDED, lidPattern: { style: 'waves', size: 12, line: 1.6, depth: 0.6 } }]),
+  ['pattern on the largest lid, inset text', { lid: 3, width: 400, depth: 400, height: 12, lidPattern: { style: 'hexagons', size: 12, line: 1.6, depth: 0.6 }, ...INSET }],
+  ...[...ITEMS.map(item => [item.name, itemSettings(item, item.most)]), ...PRESETS.map(p => [p.name, p.set])].map(([name, set], i) => [`pattern on the lid: ${name}`, { ...boxFrom({ ...defaults, ...set, lid: true, lidDecor: 'pattern', lidPattern: Object.keys(patterns.list)[i], lidText: 'HI', lidTextStyle: i % 2 ? 'inset' : 'raised' }), letters }]),
+  ...[
+    ['four trays on a ledge, raised text', { lidPattern: 'waves', trayRest: 'ledge', stack: [{}, { trayColumns: 3 }, {}, { trayDepth: 12 }] }],
+    ['trays on the dividers, inset text, scoop', { lidPattern: 'petals', lidPull: 'scoop', lidThickness: 4, lidTextStyle: 'inset', trayRest: 'below', stack: [{}, {}] }],
+    ['a tray in the lowest box for it, the highest pattern', { lidPattern: 'cubes', lidPatternDepth: 2, height: 29.6, dividers: false, trayRest: 'below', lidPull: 'none' }],
+    ['a tray, recesses, measured by section', { lidPattern: 'dots', sizeBy: 'section', columns: 2, rows: 1, columnWidths: [67, 67], rowDepths: [73], height: 30, trayRest: 'ledge', recesses: true, lidPull: 'notch' }],
+  ].map(([name, set]) => [`pattern on the lid over ${name}`, { ...boxFrom(trayed({ ...defaults, walls: every('plain'), lid: true, lidDecor: 'pattern', lidText: 'HI', tray: true, ...set }, TRAY_START)), letters }]),
+  // Large faces of exact diagonal lines were once not closed, or came out with ten times
+  // the triangles. The last number is the most that a part may have.
+  ['herringbone on a large lid', { lid: 3, pull: 'none', width: 345, depth: 389, height: 12, lidPattern: { style: 'herringbone', size: 12, line: 1.2, depth: 0.6 } }, 1e5],
+  ['small herringbone on a large lid with a ridge', { lid: 3, width: 350, depth: 350, height: 12, lidPattern: { style: 'herringbone', size: 5, line: 0.8, depth: 0.6 } }, 5e5], // with tiles of 128 dots it has 4.8 million
   ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
   ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
   // Text on faceplates, of which `size` says how big it is.
@@ -424,9 +451,16 @@ function partsOf(changes) {
   for (const key in meshes) if (!list.some(p => p.mesh === meshes[key])) throw new Error(`${key} is made but not listed`);
   return list;
 }
-const { resultOf, stopped } = shareOut(new URL(import.meta.url), samples.length, i => checkSample(samples[i][1])); // a thread stops here, and what a sample needs is above
+const { resultOf, stopped } = shareOut(new URL(import.meta.url), samples.length, i => checkSample(...samples[i].slice(1))); // a thread stops here, and what a sample needs is above
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
-report('the pulls of the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET }));
+report('the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET, styles: Object.keys(patterns.list) }));
+// An engine that cannot cut any part properly stands in for the rare pattern it cannot.
+const uncut = makeBoxParts((...shape) => ({ ...engine.solid(...shape), forced: 2 }), patterns);
+report('a lid that was not cut properly is not offered', [], [null, { style: 'waves', size: 12, line: 1.6, depth: 0.6 }].flatMap(lidPattern => {
+  const box = { ...PLAIN, ...RAISED, lid: 3, lidPattern }, listed = make => describeParts({ box, meshes: make(box), plates: {}, colours, layer: 0.2, sizes: boxParts.sizes });
+  const bad = listed(uncut.make), { open } = bad.find(p => p.key === 'lid').mesh, said = wordsForGaps(bad, box), wanted = `The sliding lid has gaps in it. Try a slightly different size for its ${lidPattern ? 'pattern' : 'text'}.`;
+  return [open !== 2 && `it has ${open} gaps, and not 2`, said !== wanted && `the page says “${said}”`, wordsForGaps(listed(boxParts.make), box) && 'a good lid is said to have gaps'].filter(Boolean);
+}));
 report('finger cutouts', [], checkCutouts({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('holes in the floor', [], checkHoles({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('removable dividers', [], checkDividers({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
@@ -510,14 +544,15 @@ function checkRecesses() {
   return faults;
 }
 report('recesses under the base', [], checkRecesses());
-// What came of a sample, which only says so in words and numbers.
-function checkSample(changes) {
+// What came of a sample, which only says so in words and numbers. No part of it may have
+// more than `most` triangles.
+function checkSample(changes, most = Infinity) {
   const passed = [], faults = []; let parts = 0;
   try {
     const box = { ...PLAIN, ...changes }, simple = !box.lid && !box.loose && !(box.trays && box.cutouts) && Object.values(box.walls).every(style => style === 'plain'), list = partsOf(changes), meshes = Object.fromEntries(list.map(p => [p.key, p.mesh]));
     const loose = box.loose && boxParts.looseIn(box), unfit = loose ? wrongDividers(box, meshes, loose) : []; faults.push(...unfit, ...box.lifts ? wrongLifts(box, meshes, boxParts.insideOf) : [], ...box.trays ? wrongTray(box, meshes) : []);
     for (const { key, name: part, mesh } of list) {
-      const wrong = [...wrongWith(mesh), ...simple && key === 'box' ? wrongLayout(box, mesh.volume) : [], ...box.holes && key === 'box' ? wrongHoles(box, mesh, boxParts.insideOf) : [], ...box.recess && key === 'box' ? wrongFloor(box, mesh) : []];
+      const wrong = [...wrongWith(mesh), ...simple && key === 'box' ? wrongLayout(box, mesh.volume) : [], ...box.holes && key === 'box' ? wrongHoles(box, mesh, boxParts.insideOf) : [], ...box.recess && key === 'box' ? wrongFloor(box, mesh) : [], ...mesh.positions.length / 9 > most ? [`${mesh.positions.length / 9} triangles, and not ${most} at most`] : []];
       if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part.toLowerCase());
       parts++;
     }

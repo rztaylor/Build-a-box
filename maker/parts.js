@@ -58,6 +58,13 @@ function wordsForFit({ turn, over }) {
   const [wide, deep, tall] = over, each = [[wide, 'wide'], [deep, 'deep'], [tall, 'tall']].filter(([v]) => v).map(([v, way]) => `${v} mm too ${way}`), last = each.pop();
   return `Too big for the printer: ${each.length ? `${each.join(', ')} and ` : ''}${last}${turn && (wide || deep) ? ', even when turned a quarter turn' : ''}`;
 }
+// What to say if a part in the `list` has gaps in it, and so cannot be downloaded:
+// which one, if it is the lid, and what may help. Nothing if there are none.
+function wordsForGaps(list, box) {
+  const part = list.find(p => p.mesh.open);
+  if (part?.key === 'lid') return `The sliding lid has gaps in it. Try a slightly different size for its ${box.lidPattern ? 'pattern' : 'text'}.`;
+  return part ? 'One of the parts has gaps in it. Try more smoothing.' : '';
+}
 const grams = volume => Math.round(volume / 1000 * 1.24);
 
 // `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
@@ -103,9 +110,9 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
     });
   }
   if (meshes.lid) {
-    const [x, y, z] = meshes.lid.at;
+    const [x, y, z] = meshes.lid.at, raised = (box.lidPattern || box.text)?.depth;
     add('lid', 'Sliding lid', 'box-lid', meshes.lid, {
-      sections: ['lid'], look: { ...plain(colours.lid), mark: box.text && [box.lid + box.text.depth, box.text.depth > 0 ? 1.35 : 0.75] },
+      sections: ['lid'], look: { ...plain(colours.lid), mark: raised && [box.lid + raised, raised > 0 ? 1.35 : 0.75] },
       at: [{ upright: true, shift: [x, z, -y], lift: high * ((meshes.frontCap ? 1.6 : 1.35) + (stacked ? trayUp - 0.9 : 0)) + Math.max(0, stacked - 1) * apart }],
     });
   }

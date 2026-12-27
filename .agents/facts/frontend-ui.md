@@ -25,6 +25,14 @@ No framework or component library. Each page has its own CSS. The picture galler
 - Each part names the sections in which it stays on show alone (`sections` in `maker/parts.js`). They are not every section that changes it: the width changes the lid, but is better seen on the whole box. Opening another section that designs the box shows everything together. Filaments, Print and download, Load design and Save design leave the view as it is.
 - A faceplate shown alone is always the one being edited. Choosing it in the list picks its wall, and picking another wall shows that wall's faceplate, or everything together if it has none. The exception is while the design cannot be made: the preview is then faded and out of date, and may still show the faceplate of a wall that no longer has one.
 
+## The lid
+
+- Decoration says what is on the lid besides its text: nothing or a pattern. Another kind of decoration is another choice there. The settings of the pattern are not those of the walls, and are kept while it is off.
+- With a pattern there is one height, of the pattern and the text, so Letter depth is out of sight. The note about the text says so.
+- A pattern must have room for one whole repeat behind the pull or beside it, though 24 mm is enough of any. The text is not counted: how much of the pattern it leaves is a matter of taste. In a box measured by section, the reason asks for deeper rows, never for a deeper box.
+- Dots have no lines, so they have no line width.
+- A lid with gaps in it cannot be downloaded. The status line names it and suggests a slightly different size for its pattern, as half a millimetre more or less cured the lid it was tried on. The other parts can still be downloaded.
+
 ## Faceplates
 
 - Each faceplate is made from a picture or from text, chosen under Made from. It starts as a picture. The settings of the other one are out of sight but kept, also in a saved design.

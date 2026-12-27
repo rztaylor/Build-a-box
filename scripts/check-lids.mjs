@@ -1,10 +1,11 @@
-// The check of the pulls of the sliding lid, run by check.mjs: that each prints
-// without supports, gives a finger something to pull on, leaves enough lid beneath
-// it and stays within the area it is said to take up, and that text keeps clear of
-// it. It is given the maker's own functions and says what is wrong, if anything.
+// The check of the sliding lid, run by check.mjs: that each pull prints without
+// supports, gives a finger something to pull on, leaves enough lid beneath it and stays
+// within the area it is said to take up, and that text and patterns keep clear of it, of
+// each other and of all that slides and clicks. It is given the maker's own functions and
+// says what is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
-export function checkLids({ make, lidRoom, pullArea, leastLid, boxOf, RAISED, INSET }) {
+export function checkLids({ make, lidRoom, pullArea, leastLid, boxOf, RAISED, INSET, styles }) {
   const PULLS = ['ridge', 'scoop', 'notch', 'none'], HOLLOW = ['scoop', 'notch'], THICK = [2, 2.4, 3, 5, 8];
   const near = (a, b) => Math.abs(a - b) < 1e-3;
   // The triangles of a mesh, each with its corners, its area and which way it faces.
@@ -98,5 +99,65 @@ export function checkLids({ make, lidRoom, pullArea, leastLid, boxOf, RAISED, IN
       }
     },
   };
+  // ---------- a pattern on the lid ----------
+  const patterned = (changes, more) => boxOf({ lid: 3, width: 90, depth: 60, ...changes, lidPattern: { style: 'bricks', size: 12, line: 1.6, depth: 0.6, ...more } }), TALL = 0.6;
+  const PATTERNED = [
+    ...styles.map(style => patterned({}, { style })),
+    ...boxes.flatMap(changes => PULLS.map(pull => patterned({ ...changes, pull }, changes.width ? { size: 4, line: 0.8 } : {}))),
+    ...PULLS.flatMap(pull => [RAISED, INSET].map(text => patterned({ pull, ...text }))),
+  ];
+  // The corners of a mesh, one of each, by a number that says where it is to a thousandth of a mm.
+  function cornersOf({ positions: p }) {
+    const found = new Map(), whole = v => Math.round(v * 1e3) + 1e4;
+    for (let i = 0; i < p.length; i += 3) { const key = (whole(p[i]) * 2 ** 19 + whole(p[i + 1])) * 2 ** 14 + whole(p[i + 2]) - 1e4; if (!found.has(key)) found.set(key, [p[i], p[i + 1], p[i + 2]]); }
+    return found;
+  }
+  const made = new Map(PATTERNED.map(b => { const { box, lid } = make(b); return [b, { box, lid, corners: cornersOf(lid) }]; }));
+  const about = b => `${b.lidPattern.style} on a lid of ${b.width} × ${b.depth} mm with ${b.pull}${b.text ? `, text ${b.text.depth} mm` : ''}`;
+  // The extent of the text in the middle of the lid, with `by` mm round it.
+  const textArea = (b, [W, L], by = 0) => { const { map, W: w, H: h, mm } = b.letters, on = Array.from(map.keys()).filter(i => map[i]), xs = on.map(i => i % w), ys = on.map(i => Math.floor(i / w)), ends = (list, most, step) => list.reduce(([a, z], v) => [Math.min(a, v), Math.max(z, v + step)], [most, 0]);
+    const [x0, x1] = ends(xs, w, 1), [y0, y1] = ends(ys, h, 1), left = (W - w * mm) / 2, front = (L - h * mm) / 2; return [left + x0 * mm - by, front + y0 * mm - by, left + x1 * mm + by, front + y1 * mm + by]; };
+  Object.assign(tests, {
+    'a pattern adds nothing to the edges, the underside, the springs or the pull of the lid': () => {
+      for (const [b, { lid: mesh, corners }] of made) {
+        const bare = cornersOf(make({ ...b, lidPattern: null, letters: null }).lid), added = [...corners].filter(([key]) => !bare.delete(key)).map(([, c]) => c);
+        same([bare.size, added.every(([, , z]) => z > b.lid - 1e-3 && z < b.lid + TALL + 1e-3)], [0, true], about(b));
+        const width = b.width - 2 * 1.8 - 2 * b.gap, deep = furthest(mesh, 1), area = pullArea(b); // 1.8 is the rim of the box
+        ok(added.length > 20 && added.every(within([4.9, 4.9, width - 4.9, deep - 4.9])), `${about(b)} comes too near its edges`); // the slits of the springs end 3.1 mm from them
+        // A ridge has corners at the height of the pattern too, which are on its own slopes.
+        ok(!area || !added.some(c => within([area[0] - 1.9, 0, area[2] + 1.9, area[3] + 1.9])(c) && !within(area)(c)), `${about(b)} comes too near the pull`);
+      }
+    },
+    'shut, half open and all the way, a pattern is clear of the box': () => {
+      for (const [b, { box, lid, corners }] of made) {
+        const [x, y, z] = lid.at, top = furthest(box, 2), raised = [...corners.values()].filter(c => c[2] > b.lid + 0.1);
+        ok(raised.every(c => c[2] + z > top + 0.1), about(b)); // it is above all of the box
+        // Even so it is well inside of the rims, that lean over the lid by up to 1.2 mm.
+        const rims = [...cornersOf(box).values()].filter(c => c[2] > z + 0.1), inner = Math.max(...rims.filter(c => c[0] < b.width / 2).map(c => c[0])), back = Math.min(...rims.filter(c => c[1] > b.depth / 2 && c[0] > inner + 0.1 && c[0] < b.width - inner - 0.1).map(c => c[1]));
+        const least = 1.2 + b.gap, clear = out => raised.every(([u, v]) => u + x - inner > least && b.width - inner - u - x > least && back - v - y + out > least);
+        for (const out of [0, 0.5, 1]) ok(clear(out * b.depth), `${about(b)} is too near the rims, which end at ${inner} and ${back}`);
+      }
+    },
+    'text on a patterned lid has 3 mm of clear lid or smooth panel round it, and is as it is on a plain one': () => {
+      const tops = (mesh, height) => facesOf(mesh).filter(f => f.facing[2] > 0.9 && f.corners.every(c => near(c[2], height))), sum = list => list.reduce((n, f) => n + f.area, 0);
+      for (const [b, { lid: mesh, corners }] of made) {
+        if (!b.text) continue;
+        const plain = make({ ...b, lidPattern: null }).lid, size = [b.width - 2 * 1.8 - 2 * b.gap, furthest(mesh, 1)], near3 = within(textArea(b, size, 2.95)), text = within(textArea(b, size, 0.05)), inset = b.text.depth < 0;
+        const around = [...corners.values()].filter(near3); ok(around.length > 50 && around.every(text), `${about(b)} has something beside its text`);
+        // Its letters cover as much as on the plain lid. In a panel they are holes in it, down to the lid.
+        const letters = sum(tops(mesh, inset ? b.lid : b.lid + TALL).filter(f => f.corners.every(text))), wanted = sum(tops(plain, b.lid + b.text.depth).filter(f => f.corners.every(text)));
+        ok(Math.abs(letters / wanted - 1) < 0.01, `${about(b)} has ${letters} mm² of letters, and not ${wanted}`);
+      }
+    },
+    'a panel for inset text has room round the text for all of its edge': () => {
+      for (const b of PATTERNED) {
+        const text = depth => lidRoom({ ...b, text: { depth } }), plain = lidRoom({ ...b, lidPattern: null, text: { depth: -1 } });
+        same([text(1), plain].map(r => Math.round(r.width * 10)), Array(2).fill(Math.round(text(-1).width * 10) + 60)); same(Math.round((plain.height - text(-1).height) * 10), 60); same(text(1), plain);
+      }
+    },
+    'the fit test has the same lid, whether the real one has a pattern or not': () => {
+      for (const pull of PULLS) same(make(patterned({ pull })).fitTest.positions, make(boxOf({ lid: 3, pull })).fitTest.positions, pull);
+    },
+  });
   return Object.entries(tests).flatMap(([name, test]) => { try { test(); return []; } catch (e) { return [`${name}: ${e.message}`]; } });
 }
