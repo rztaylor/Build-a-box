@@ -81,7 +81,7 @@ details{border-top:1px solid var(--rule);padding-top:12px}summary{cursor:pointer
 .wrong{padding:10px 12px;border-radius:5px;background:color-mix(in srgb,var(--bad) 12%,var(--bg));color:var(--bad);font-weight:600;font-size:15px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:1180px){#editor{grid-template-columns:190px 330px minmax(0,1fr)}.panel,.told:has(p){padding-inline:16px}label.row{grid-template-columns:minmax(0,1fr) 112px}}
+@media(max-width:1180px){#editor{grid-template-columns:190px 330px minmax(0,1fr)}.panel,.told:has(p){padding-inline:16px}label.row{grid-template-columns:minmax(0,1fr) 130px}}
 /* Narrow: the preview stays on top, the sections become a strip below it. app.js knows this width too. */
 @media(max-width:900px){
   #editor{display:flex;flex-direction:column;height:auto}.stage{height:44vh;padding:10px 12px;gap:6px;position:sticky;top:0;z-index:3}

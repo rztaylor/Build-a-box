@@ -1,8 +1,8 @@
 // The page: reads the controls, sends the framed images to the engine in a
 // worker, and saves the result. Whether a box can be made is decided in checks.js.
 // What the parts are is in parts.js, showing and listing them in preview.js, the
-// size of the printer's bed in bed.js, and keeping designs in library.js. Nothing
-// leaves this computer.
+// size of the printer's bed in bed.js, drawing text in letters.js, and keeping
+// designs in library.js. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
 const BEDSIZE = 'box-maker-bed';
@@ -14,15 +14,11 @@ let set = copy(DEFAULTS);
 const { list: PATTERNS, height: patternHeight } = makePatterns();
 const STYLES = { plate: 'Faceplate', plain: 'Plain', ribs: 'Ribs', ...Object.fromEntries(Object.entries(PATTERNS).map(([id, [name]]) => [id, name])) };
 const boxParts = makeBoxParts(), { sizes: measures, sides: SIDES } = boxParts, checks = makeChecks(boxParts);
-// Only fonts this computer has are offered, since none are fetched.
-const FONTS = ['American Typewriter', 'Arial', 'Arial Black', 'Arial Rounded MT Bold', 'Avenir Next', 'Baskerville', 'Bradley Hand', 'Brush Script MT', 'Chalkboard SE', 'Comic Sans MS', 'Cooper Black', 'Copperplate', 'Courier New', 'Didot', 'Futura', 'Georgia', 'Gill Sans', 'Helvetica Neue', 'Impact', 'Marker Felt', 'Optima', 'Palatino', 'Papyrus', 'Rockwell', 'Segoe Print', 'Segoe UI', 'Snell Roundhand', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'].filter(name => {
-  const g = document.createElement('canvas').getContext('2d'), width = font => { g.font = '72px ' + font; return g.measureText('Wimgl 0129').width; };
-  return ['monospace', 'serif'].some(other => width(`"${name}", ${other}`) !== width(other));
-});
+const letters = makeLetters(), FONTS = letters.fonts;
 const designs = makeDesigns({ sides: SIDES, styles: Object.keys(STYLES), fonts: FONTS }), pictures = makePictures(designs);
-// Each wall with a faceplate has its own picture, crop and colours.
-const PER_FACE = designs.faceStart, { fit, behind, ...PER_IMAGE } = PER_FACE;
-const blank = () => ({ ...PER_FACE, picture: null, name: '', label: '', id: null, coming: null, away: null, overrides: {}, shifts: [], order: [], key: '', out: null, result: null });
+// Each wall with a faceplate has its own picture, crop and colours, and its own text.
+const PER_FACE = designs.faceStart, PER_IMAGE = Object.fromEntries(['plateFrom', 'zoom', 'panX', 'panY', 'colours'].map(k => [k, PER_FACE[k]])); // what starts afresh with a new picture
+const blank = () => ({ ...PER_FACE, picture: null, name: '', label: '', id: null, coming: null, away: null, overrides: {}, shifts: [], order: [], key: '', of: null, out: null, result: null });
 const faces = Object.fromEntries(SIDES.map(s => [s, blank()]));
 let tab = 'box', wall = 'front', side = 'front', made = null, pending = null, PARTS = [];
 const plated = (walls = set.walls) => SIDES.filter(s => walls[s] === 'plate');
@@ -35,7 +31,7 @@ for (const s of [...SETTINGS, ...BED]) {
   const row = document.createElement('label'), tag = { choice: 'select', text: 'textarea' }[s.type] || 'input', control = document.createElement(tag), place = document.querySelector(`[data-slot=${s.slot}]`);
   row.append(s.label, control); control.id = s.name;
   if (tag === 'input') control.type = { switch: 'checkbox', colour: 'color' }[s.type] || s.type;
-  if (tag === 'textarea') { control.rows = 2; control.placeholder = s.hint; }
+  if (tag === 'textarea') { control.rows = 2; control.placeholder = s.hint; control.maxLength = designs.MOST_TEXT; if (s.each) control.dir = 'auto'; }
   if (s.type === 'switch') control.setAttribute('role', 'switch');
   for (const k of ['min', 'max', 'step']) if (k in s) control[k] = s[k];
   for (const [value, text] of s.options || []) control.add(new Option(text, value));
@@ -82,11 +78,17 @@ const number = v => String(Math.round(v * 100) / 100);
 const around = () => allowance(set), boxOf = () => boxFrom(set);
 const opening = (s = side) => { const z = measures(boxOf(), s); return { width: z.pictureWidth, height: z.pictureHeight }; };
 
-function frame(s) { // a wall's image as it sits in the frame, 10 pixels per mm
-  const f = faces[s], { picture } = f, o = opening(s), perMm = Math.min(10, 1800 / Math.max(o.width, o.height));
+const dotsFor = o => Math.min(10, 1800 / Math.max(o.width, o.height)); // to a mm
+function frame(s) { // a wall's image, or its text, as it sits in the frame
+  const f = faces[s], { picture } = f, o = opening(s), perMm = dotsFor(o);
   const W = Math.round(o.width * perMm), H = Math.round(o.height * perMm);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = f.behind; g.fillRect(0, 0, W, H);
+  g.fillStyle = isText(f) ? BEHIND : f.behind; g.fillRect(0, 0, W, H);
+  if (isText(f)) { // in whole dots, so that nothing but its two colours is in it
+    const text = wording(s), [w, h] = text ? [text.W, text.H].map(n => Math.round(n * text.mm * perMm)) : [];
+    if (text) { g.imageSmoothingEnabled = false; g.drawImage(letters.picture(text, LETTER), Math.round((W - w) / 2), Math.round((H - h) / 2), w, h); }
+    return { img: g.getImageData(0, 0, W, H).data, W, H };
+  }
   const [w, h] = [picture.width, picture.height];
   const scale = Math[f.fit === 'fill' ? 'max' : 'min'](W / w, H / h) * (f.fit === 'fill' ? f.zoom : 1);
   g.imageSmoothingEnabled = !(scale >= 4 && w <= 256); // keep pixel art crisp
@@ -94,30 +96,34 @@ function frame(s) { // a wall's image as it sits in the frame, 10 pixels per mm
   g.drawImage(picture, (W - w * scale) * f.panX, (H - h * scale) * f.panY, w * scale, h * scale);
   return { img: g.getImageData(0, 0, W, H).data, W, H };
 }
-// ---------- text on the lid ----------
-let written = {};
-// The text as a map of ones and zeros, bottom row first and trimmed to the ink,
-// so that it can be centred by its edges. Nothing if there is nothing to print.
-function lettering() {
-  const { text } = boxOf(), key = JSON.stringify(text);
-  if (written.key === key) return written.letters;
-  written = { key, letters: null };
-  if (!text || !(text.size > 0 && text.size < Infinity)) return null;
-  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), lines = text.words.split('\n');
-  const pick = px => { g.font = `${text.bold ? 700 : 400} ${px}px ${text.font === 'sans-serif' ? '' : `"${text.font}", `}sans-serif`; };
-  pick(100);
-  const em = text.size / (g.measureText('H').actualBoundingBoxAscent / 100); // the size is the height of a capital
-  const wide = em * (Math.max(...lines.map(l => g.measureText(l).width)) / 100 + 2), high = em * (lines.length * 1.25 + 2); // room for swashes
-  const perMm = Math.min(10, 3000 / Math.max(wide, high)), W = c.width = Math.ceil(wide * perMm), H = c.height = Math.ceil(high * perMm);
-  pick(em * perMm); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  lines.forEach((l, i) => g.fillText(l, W / 2, em * perMm * (i * 1.25 + 2)));
-  const { data } = g.getImageData(0, 0, W, H);
-  let [x0, y0, x1, y1] = [W, H, -1, -1];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 127) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = y; }
-  if (x1 < 0) return null;
-  const edge = 2, w = x1 - x0 + 1 + 2 * edge, h = y1 - y0 + 1 + 2 * edge, map = new Uint8Array(w * h);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (data[(y * W + x) * 4 + 3] > 127) map[(h - 1 - edge - (y - y0)) * w + x - x0 + edge] = 1;
-  return written.letters = { map, W: w, H: h, mm: 1 / perMm, width: (x1 - x0 + 1) / perMm, height: (y1 - y0 + 1) / perMm };
+// ---------- text ----------
+const lettering = () => letters.write(boxOf().text); // that on the lid
+const isText = f => f.plateFrom === 'text', sourceOf = f => isText(f) ? 'text' : f.id;
+function wording(s) { // that of a faceplate, in the same dots as its picture. Spaces that end a line cannot be seen, so they do not count
+  const f = faces[s];
+  return isText(f) && f.plateText.trim() ? letters.write({ words: f.plateText.replace(/[^\S\n]+$/gm, ''), eachWay: true, font: f.plateFont, bold: f.plateTextBold, size: f.plateTextSize }, dotsFor(opening(s))) : null;
+}
+// Before there is any text, nobody has chosen its filaments. If this printer does not have
+// the usual ones, others will do.
+function startInks(f) {
+  for (const [key, other] of designs.TEXT_INKS) if (!inkOf(f[key])?.on) f[key] = (designs.otherInk(null, set.inks, f[other]) || { id: f[key] }).id;
+}
+// Text on a faceplate must have filaments that are ticked. One that no longer is makes way
+// for the closest, which is said. `known` has the filaments there were until now. Where
+// there is no text, that waits until there is.
+function steady(known = set.inks) {
+  const list = set.inks.filter(k => k.on).map(k => `<option value="${k.id}"></option>`).join('');
+  for (const s of plated()) {
+    const f = faces[s];
+    if (isText(f) || f.plateText) for (const [key, other, part] of designs.TEXT_INKS) {
+      const was = known.find(k => k.id === f[key]), now = !inkOf(f[key])?.on && designs.otherInk(was, set.inks, f[other]);
+      if (now) loosen(() => { f[key] = now.id; }, designs.inkChanged(s, part, inkOf(f[key]) ? designs.notTicked(was) : designs.notHere(was), now));
+    }
+  }
+  for (const [key] of designs.TEXT_INKS) {
+    $(key).innerHTML = list; for (const o of $(key).options) o.textContent = inkOf(o.value).name;
+    $(key).value = face()[key];
+  }
 }
 // ---------- cropping ----------
 // The crop is stored as a zoom (1 is the largest box that fits) and how far
@@ -181,7 +187,7 @@ function drawBox() {
 }
 
 // The first thing wrong with the box: the reason, and the controls that could put it right.
-const problem = () => checks.faults(set, lettering())[0] || null;
+const problem = () => checks.faults(set, lettering(), Object.fromEntries(plated().map(s => [s, { ...faces[s], letters: wording(s) }])))[0] || null;
 let wrong = null, changed = '';
 // Puts the reason beside the control concerned, in the open section if it is
 // there, marks that section in the list, and fades the preview, which is old.
@@ -191,7 +197,9 @@ function explain() {
   document.body.classList.toggle('stale', !!wrong);
   if (!wrong) { $('why')?.remove(); return; }
   const panelOf = id => $(id).closest('.panel'), away = id => $(id).closest('[hidden]:not(.panel)'); // away: not for the wall being worked on
-  const id = [changed, ...wrong.ids].find(id => wrong.ids.includes(id) && !away(id)) || wrong.ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
+  // If it is about another faceplate than the one being worked on, that has to be picked first.
+  const elsewhere = wrong.face && wrong.face !== side, ids = elsewhere ? wrong.ids.map(id => id in PER_FACE ? 'whichPlate' : id) : wrong.ids;
+  const id = [changed, ...ids].find(id => ids.includes(id) && !away(id)) || ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
   const place = $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
   if (folded) folded.open = true;
   if ($('why')?.textContent !== wrong.text || place.nextElementSibling !== $('why')) { // once, so it is read out once
@@ -203,7 +211,7 @@ function explain() {
   t.classList.add('warn'); $('sum-' + name).textContent = 'Needs a change';
   $('sum-print').textContent = 'Waiting for a change';
   say(name === tab ? 'This can’t be made yet. The reason is beside the setting.' : wrong.text + ' ', true);
-  if (name !== tab) $('status').append(Object.assign(document.createElement('button'), { textContent: `Go to ${t.querySelector('b').textContent}`, onclick: () => openTab(name, true) }));
+  if (name !== tab) $('status').append(Object.assign(document.createElement('button'), { textContent: `Go to ${t.querySelector('b').textContent}`, onclick: () => { if (elsewhere) choose(wrong.face); openTab(name, true); } }));
   $('facts').textContent = '';
 }
 function run() {
@@ -218,14 +226,15 @@ function run() {
   for (const s of plated()) {
     const f = faces[s], z = measures(box, s);
     const options = {
-      colours: f.colours, filaments: set.inks.filter(k => k.on).map(({ id, hex }) => ({ id, hex })), overrides: f.overrides, order: f.order, keepDrawn: true, placeNew: true,
-      smoothing: set.smoothing, minimum: set.minimum, speck: set.speck, width: z.pictureWidth, height: z.pictureHeight,
+      ...conversionOf(set, f), filaments: set.inks.filter(k => k.on).map(({ id, hex }) => ({ id, hex })), keepDrawn: true, placeNew: true,
+      width: z.pictureWidth, height: z.pictureHeight,
       thickness: box.plate, step: box.step, side: z.reach, below: z.reach + box.gap,
     };
-    const imageKey = [f.id, f.fit, f.zoom, f.panX, f.panY, f.behind, z.pictureWidth, z.pictureHeight].join(), key = imageKey + JSON.stringify(options);
-    if (key !== f.key) jobs.push({ on: s, key, imageKey, options, ...frame(s) });
+    const shown = isText(f) ? ['text', f.plateText, f.plateFont, f.plateTextBold, f.plateTextSize] : [f.id, f.fit, f.zoom, f.panX, f.panY, f.behind];
+    const imageKey = JSON.stringify([...shown, z.pictureWidth, z.pictureHeight]), key = imageKey + JSON.stringify(options);
+    if (key !== f.key) jobs.push({ on: s, key, of: sourceOf(f), imageKey, options, ...frame(s) });
   }
-  pending = { box, boxKey, keys: Object.fromEntries(jobs.map(j => [j.on, j.key])) };
+  pending = { box, boxKey, from: Object.fromEntries(jobs.map(({ on, key, of }) => [on, { key, of }])) };
   worker.postMessage({ jobs, box: made?.key === boxKey ? null : { ...box, letters: lettering() } }, jobs.map(j => j.img.buffer));
 }
 const later = () => { clearTimeout(timer); timer = setTimeout(run, 180); };
@@ -236,8 +245,12 @@ function loosen(change, text) {
   library.forced(change); library.keep(); note(text);
 }
 function finish({ plates, parts }) {
-  for (const { on: s, out } of plates) Object.assign(faces[s], { out, key: pending.keys[s] });
-  for (const s of timer ? [] : plated()) { // not while there is a newer change, which may put it right
+  for (const { on: s, out } of plates) Object.assign(faces[s], { out, ...pending.from[s] });
+  for (const s of SIDES) {
+    const f = faces[s], small = set.walls[s] === 'plate' && f.of === 'text' && !!wording(s) && f.out.levels.length < 2;
+    if (!small || pending.from[s]) note(`The text on the ${s} faceplate is too small for a plate of this size, so it is not on it. Make its letters bigger.`, small); // once, and until it no longer is so
+  }
+  for (const s of timer ? [] : plated().filter(s => !isText(faces[s]))) { // not while there is a newer change, which may put it right
     const f = faces[s], gone = f.out.unmatched.filter(hex => hex in f.overrides);
     for (const { hex, chosen, shifted } of f.out.colours) if (shifted && !f.shifts.includes(chosen)) { f.shifts.push(chosen); // said once, until another choice is made for it
        note(`The ${s} picture no longer has a colour you chose a filament for, so the colour closest to it has that filament. Check it under Colours and print order.`); }
@@ -251,23 +264,30 @@ function finish({ plates, parts }) {
   listParts(); report(); showFace();
   preview.ready(true); $('png').disabled = !viewer;
 }
+// What was last made of the chosen faceplate, unless that was of its text and it now has a
+// picture, or the other way round, or of another picture. Its colours are then not those of
+// what is there now, and nothing may be chosen for them.
+const current = () => face().of === sourceOf(face()) ? face().result : null;
 function showFace() { // the colours and print order of the chosen faceplate
-  const { out, result, overrides, order } = face();
-  if (set.walls[side] !== 'plate' || !result) return;
+  const { overrides, order } = face(), result = current();
+  $('made').hidden = $('matched').hidden = !result; $('unmade').hidden = !!result;
+  if (!result) { $('matches').replaceChildren(); $('levels').replaceChildren(); return; }
   const choices = id => set.inks.filter(k => k.on).map(k => `<option value="${k.id}"${k.id === id ? ' selected' : ''}></option>`).join('');
-  $('matches').innerHTML = out.colours.map((c, i) => `<li class="pick"><span class="sw" style="background:${c.hex}"></span><span class="small">${Math.max(1, Math.round(c.share * 100))}%</span>
+  $('matches').innerHTML = result.colours.map((c, i) => `<li class="pick"><span class="sw" style="background:${c.hex}"></span><span class="small">${Math.max(1, Math.round(c.share * 100))}%</span>
     <select id="match${i}" data-match="${c.hex}" aria-label="Filament for this colour">${choices(c.filament)}</select></li>`).join('');
   $('levels').innerHTML = result.levels.map((l, i) => `<li class="level"><span class="sw" style="background:${l.hex}"></span><span><b></b><br><span class="small">${i ? `Change at ${number(l.from)} mm, after layer ${Math.round(l.from / set.layer)}` : 'Start with this'}</span></span>
     <button class="plain" id="up${i}" data-move="${i},-1" aria-label="Print earlier"${i ? '' : ' disabled'}>↑</button><button class="plain" id="down${i}" data-move="${i},1" aria-label="Print later"${i < result.levels.length - 1 ? '' : ' disabled'}>↓</button></li>`).join('');
   document.querySelectorAll('#matches option').forEach(o => { o.textContent = inkOf(o.value).name; });
   document.querySelectorAll('#levels b').forEach((b, i) => { b.textContent = result.levels[i].name; });
-  $('rematch').hidden = !Object.keys(overrides).length; $('reorder').hidden = !order.length;
+  $('rematch').hidden = !Object.keys(overrides).length; $('reorder').hidden = !order.length || isText(face()); // that of text is its style
 }
+// What the file of a faceplate begins with: the name of its picture, or its text.
+const fileFor = f => isText(f) ? [...f.plateText.trim().replace(/[\s\\/:*?"<>|.]+/g, '-')].slice(0, 40).join('') || 'plain' : f.name;
 // The list of parts, from what was last made and the colours chosen since.
 function listParts() {
   if (!made) return;
   const { parts: meshes, box } = made, hex = (inkOf(set.boxInk) || set.inks[0]).hex;
-  const plates = Object.fromEntries(plated(box.walls).map(s => [s, { name: faces[s].name, mesh: faces[s].result }]));
+  const plates = Object.fromEntries(plated(box.walls).map(s => [s, { name: fileFor(faces[s]), mesh: faces[s].result }]));
   PARTS = describeParts({ box, meshes, plates, colours: { box: hex, lid: (inkOf(set.lidInk) || { hex }).hex }, layer: set.layer, sizes: measures });
   preview.use(PARTS);
 }
@@ -298,7 +318,7 @@ function stl(p) { // moved so its lowest corner is at zero
 }
 $('png').onclick = async () => save(await viewer.picture(), 'box-render.png');
 $('copy').onclick = async () => {
-  const { result } = face();
+  const result = current();
   if (!result) return;
   const text = result.levels.map((l, i) => i ? `Change to ${l.name} at ${number(l.from)} mm (after layer ${Math.round(l.from / set.layer)})` : `Start with ${l.name}, ${number(set.layer)} mm layers`).join('\n');
   try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Copying was blocked'; }
@@ -312,19 +332,19 @@ const ARRIVING = 'Opening the picture…';
 async function open(file) {
   if (!file || $('editor').hidden) return;
   if (!plated().length) { say('Give a wall a faceplate first, under Outer walls.', true); return; }
-  const s = side, f = faces[s], label = file.name || 'Pasted image', coming = f.coming = { label };
+  const s = side, f = faces[s], label = file.name || 'Pasted image', coming = f.coming = { label, from: f.plateFrom };
   named(); say(ARRIVING);
   const canvas = await pictures.fromFile(file).catch(() => null);
   if (f.coming !== coming) return; // another picture was chosen for this wall, or another design opened
   f.coming = null;
-  if (canvas) use(s, canvas, label.replace(/\.[^.]+$/, ''), label); else { named(); say('That file is not an image this browser can open. Try a PNG or JPEG.', true); }
+  if (canvas) use(s, canvas, label.replace(/\.[^.]+$/, ''), label, f.plateFrom !== coming.from && f.plateFrom); else { named(); say('That file is not an image this browser can open. Try a PNG or JPEG.', true); }
 }
 const named = () => { $('name').textContent = face().coming ? `Opening ${face().coming.label}…` : face().label; };
 const newKey = was => (was && designs.isSample(was) ? 'sample-' : '') + Math.random().toString(36).slice(2);
-function use(s, canvas, name, label) {
+function use(s, canvas, name, label, from) { // the wall shows it, unless `from` says otherwise, as when text was chosen meanwhile
   const twin = SIDES.map(s => faces[s]).find(f => f.picture && pictures.same(f.picture, canvas)); // on another wall already
-  Object.assign(faces[s], PER_IMAGE, { picture: twin?.picture || canvas, name, label, id: twin?.id || newKey(), overrides: {}, shifts: [], order: [] });
-  if (s === side) { drawPicture(); fillIn(); } else drawGallery();
+  Object.assign(faces[s], PER_IMAGE, { picture: twin?.picture || canvas, name, label, id: twin?.id || newKey(), overrides: {}, shifts: [], order: [], ...from && { plateFrom: from } });
+  if (s === side) edit(s); else drawGallery();
   library.keep(); run();
 }
 let drawnSample = null;
@@ -352,7 +372,11 @@ $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); open(e.dataTransfer.files[0]); });
-addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
+// Words copied from some programs come with a picture of them. In a field for words, those are what is wanted.
+addEventListener('paste', e => {
+  if (e.target.matches?.('textarea, input[type=text], input[type=number]') && e.clipboardData.getData('text/plain')) return;
+  const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); }
+});
 
 // ---------- controls ----------
 const FIELDS = SETTINGS.map(s => s.name);
@@ -374,12 +398,12 @@ function counts() {
   $('colours').value = face().colours;
 }
 function fillIn() {
-  counts();
+  counts(); steady();
   $('boxInk').innerHTML = set.inks.map(f => `<option value="${f.id}"></option>`).join('');
   [...$('boxInk').options].forEach((o, i) => { o.textContent = set.inks[i].name; });
   $('lidInk').innerHTML = '<option value="">As the box</option>' + $('boxInk').innerHTML;
   [...$('lidInk').options].slice(1).forEach((o, i) => { o.textContent = set.inks[i].name; });
-  $('lidFont').innerHTML = ['sans-serif', ...FONTS].map((f, i) => `<option value="${f}">${i ? f : 'Standard'}</option>`).join('');
+  $('lidFont').innerHTML = $('plateFont').innerHTML = ['sans-serif', ...FONTS].map((f, i) => `<option value="${f}">${i ? f : 'Standard'}</option>`).join('');
   if (set.lidFont !== 'sans-serif' && !FONTS.includes(set.lidFont)) set.lidFont = 'sans-serif';
   if (!inkOf(set.boxInk)) set.boxInk = set.inks[0].id;
   if (!inkOf(set.lidInk)) set.lidInk = '';
@@ -390,7 +414,7 @@ function fillIn() {
 function notes() {
   const t = onLayer(set.thickness, 2), s = onLayer(set.step);
   const b = boxOf(), z = measures(b), whole = b.columns * b.rows, fits = z.sectionWidth > 0 && z.sectionDepth > 0;
-  for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall);
+  for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall, face());
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
   for (const s of SETTINGS.filter(s => s.name in more)) [$(s.name).min, $(s.name).max] = limitsOf(set, s);
@@ -399,6 +423,8 @@ function notes() {
   $('insideNote').textContent = !fits ? '' : `${whole > 1 ? `${whole} sections, each` : 'One open space,'} ${number(z.sectionWidth)} × ${number(z.sectionDepth)} mm and ${high}.`;
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
+  const words = wording(side);
+  $('plateNote').textContent = words ? `The text is ${number(words.width)} × ${number(words.height)} mm and goes in the middle. The frame leaves ${number(o.width)} × ${number(o.height)} mm in view.` : '';
   $('opening').textContent = o.width > 0 && o.height > 0 ? `The picture is ${number(o.width)} × ${number(o.height)} mm inside the frame.` : '';
   $('pullNote').textContent = PULLING[set.lidPull];
   const text = lettering();
@@ -440,9 +466,12 @@ function drawGallery() {
   for (const b of $('gallery').children) b.setAttribute('aria-pressed', b.dataset.style === set.walls[wall]);
   for (const b of document.querySelectorAll('[data-wall]')) b.setAttribute('aria-pressed', b.dataset.wall === wall);
   const canvasOf = id => $('gallery').querySelector(`[data-style=${id}] canvas`).getContext('2d');
-  const picture = faces[wall].picture || faces[side].picture, g = canvasOf('plate');
+  const text = wording(wall), picture = faces[wall].picture || faces[side].picture, g = canvasOf('plate');
   g.fillStyle = hex; g.fillRect(0, 0, W, H);
-  if (picture) { const s = Math.max((W - 24) / picture.width, (H - 24) / picture.height); g.drawImage(picture, picture.width / 2 - (W - 24) / 2 / s, picture.height / 2 - (H - 24) / 2 / s, (W - 24) / s, (H - 24) / s, 12, 12, W - 24, H - 24); }
+  if (isText(faces[wall])) {
+    g.fillStyle = (inkOf(faces[wall].plateGround) || set.inks[0]).hex; g.fillRect(12, 12, W - 24, H - 24);
+    if (text) { const s = Math.min((W - 36) / text.W, (H - 36) / text.H), [w, h] = [text.W * s, text.H * s]; g.drawImage(letters.picture(text, (inkOf(faces[wall].plateInk) || set.inks[0]).hex), (W - w) / 2, (H - h) / 2, w, h); }
+  } else if (picture) { const s = Math.max((W - 24) / picture.width, (H - 24) / picture.height); g.drawImage(picture, picture.width / 2 - (W - 24) / 2 / s, picture.height / 2 - (H - 24) / 2 / s, (W - 24) / s, (H - 24) / s, 12, 12, W - 24, H - 24); }
   if (key === drawn) { now(); return; }
   drawn = key;
   const rgb = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)), [w, h] = [W / perMm, H / perMm];
@@ -475,7 +504,7 @@ function restyle(style, sides) {
   const now = plated();
   side = now.includes(wall) ? wall : now.includes(side) ? side : now[0] || side;
   if (face().picture) drawPicture();
-  fillIn(); library.keep(); run();
+  fillIn(); showFace(); library.keep(); run();
 }
 function inks() {
   $('inks').innerHTML = set.inks.map((f, i) => `<li class="ink"><input type="checkbox" id="on${i}" data-ink="${i}" data-key="on" aria-label="Available"${f.on ? ' checked' : ''}><input type="color" id="hex${i}" data-ink="${i}" data-key="hex" aria-label="Colour" value="${f.hex}"><input type="text" id="ink${i}" data-ink="${i}" data-key="name" aria-label="Name"><button class="plain" data-drop="${i}" aria-label="Remove this filament">×</button></li>`).join('');
@@ -483,16 +512,18 @@ function inks() {
   $('add').disabled = set.inks.length >= 16;
 }
 // The list of filaments without some it had. Colours matched with those are seen to by finish.
-const relist = inks => library.forced(() => {
-  set.inks = inks;
-  for (const s of SIDES) {
-    const f = faces[s], order = f.order.filter(inkOf), gone = f.order.length && !inkOf(f.order[0]);
-    if (set.walls[s] === 'plate' && order.length < f.order.length) note(gone ? designs.orderGone(s) : `The print order of the ${s} picture is without the filament that is no longer in your list.`);
-    f.order = gone ? [] : order;
-  }
-  for (const [ink, what] of [['boxInk', 'box'], ['lidInk', 'lid']]) if (set[ink] && !inkOf(set[ink])) note(`The filament of the ${what} is no longer in your list, so its colour is ${what === 'box' ? `“${set.inks[0].name}”` : 'that of the box'}.`);
-  fillIn();
-});
+function relist(inks) {
+  const known = set.inks; set.inks = inks; steady(known);
+  library.forced(() => {
+    for (const s of SIDES) {
+      const f = faces[s], order = f.order.filter(inkOf), gone = f.order.length && !inkOf(f.order[0]);
+      if (set.walls[s] === 'plate' && order.length < f.order.length) note(gone ? designs.orderGone(s) : `The print order of the ${s} picture is without the filament that is no longer in your list.`);
+      f.order = gone ? [] : order;
+    }
+    for (const [ink, what] of [['boxInk', 'box'], ['lidInk', 'lid']]) if (set[ink] && !inkOf(set[ink])) note(`The filament of the ${what} is no longer in your list, so its colour is ${what === 'box' ? `“${set.inks[0].name}”` : 'that of the box'}.`);
+    fillIn();
+  });
+}
 document.querySelector('.side').addEventListener('input', e => {
   const t = e.target;
   if (BED.some(s => s.name === t.id)) return; // it changes no part
@@ -505,15 +536,17 @@ document.querySelector('.side').addEventListener('input', e => {
     home(t.id)[t.id] = t.type === 'checkbox' ? t.checked : t.type === 'number' || t.type === 'range' ? t.valueAsNumber : t.value;
     if (t.id === 'colours') face().colours = Number(t.value);
     notes(); offers(); drawBox();
-    if (t.id === 'patternSwap' || t.id === 'boxInk') drawGallery();
+    if (t.id === 'plateFrom') { if (!face().plateText) startInks(face()); steady(); showFace(); }
+    if (t.id === 'patternSwap' || t.id === 'boxInk' || t.id.startsWith('plate')) drawGallery();
     if (t.id === 'boxInk' || t.id === 'lidInk') { library.keep(); listParts(); return; }
-  } else if (t.dataset.match) {
-    const { out, overrides } = face(), hex = t.dataset.match, { chosen } = out.colours.find(c => c.hex === hex) || {};
+  } else if (t.dataset.match && current()) {
+    const { overrides } = face(), hex = t.dataset.match, { chosen } = current().colours.find(c => c.hex === hex) || {};
     if (chosen !== hex) delete overrides[chosen]; // for the same colour, when it was another shade
     overrides[hex] = t.value; face().shifts = face().shifts.filter(shade => shade !== chosen && shade !== hex);
   } else if (t.dataset.ink) {
     set.inks[t.dataset.ink][t.dataset.key] = t.type === 'checkbox' ? t.checked : t.value;
     if (t.dataset.key === 'on') counts();
+    steady();
   } else return;
   library.keep(); later();
 });
@@ -522,12 +555,13 @@ document.addEventListener('click', e => {
   const w = e.target.closest('[data-wall]'), style = e.target.closest('[data-style]'), p = e.target.closest('[data-plate]'), go = e.target.closest('[data-go]');
   if (w) { wall = w.dataset.wall; if (set.walls[wall] === 'plate') choose(wall); else { notes(); drawGallery(); offers(); faceWall(); } explain(); }
   if (style && offered(style)) restyle(style.dataset.style, [wall]);
-  if (p) choose(p.dataset.plate);
+  if (p) { choose(p.dataset.plate); explain(); }
   if (go) { if (go.dataset.go === 'picture' && set.walls[wall] === 'plate') choose(wall); openTab(go.dataset.go, true); }
-  const { result } = face();
-  if (m && result) {
+  const result = m && current();
+  if (result) {
     const [i, by] = m.dataset.move.split(',').map(Number), ids = result.levels.map(l => l.filament);
-    [ids[i], ids[i + by]] = [ids[i + by], ids[i]]; face().order = ids; library.keep(); run();
+    if (isText(face())) { face().plateTextStyle = face().plateTextStyle === 'raised' ? 'inset' : 'raised'; fillIn(); } else { [ids[i], ids[i + by]] = [ids[i + by], ids[i]]; face().order = ids; }
+    library.keep(); run();
   }
   if (d && set.inks.length > 1) { relist(set.inks.filter((_, i) => i !== Number(d.dataset.drop))); library.keep(); later(); }
 });
@@ -618,19 +652,19 @@ function place(design, canvases) {
   for (const s of SIDES) {
     const { picture: id = null, matches = {}, ...kept } = design.faces[s] || {}, f = Object.assign(faces[s], blank()), canvas = canvases[id] || (id && designs.isSample(id) ? balloon().picture : null);
     if (canvas) Object.assign(f, kept, { id, picture: canvas, overrides: matches });
-    else if (design.faces[s]) { Object.assign(f, id ? {} : kept, balloon()); if (id) designs.standIn(f, design.faces[s]); }
+    else if (design.faces[s]) { Object.assign(f, id ? designs.textOf(kept) : kept, balloon()); if (id) designs.standIn(f, design.faces[s]); }
   }
   side = wall = plated()[0] || 'front';
   lend(side); // which is shown even if it has no faceplate
   made = null; PARTS = []; preview.use(PARTS); preview.choose('together');
-  drawPicture(); fillIn();
+  edit(side);
 }
 $('designName').oninput = () => { library.keep(); summaries(); };
 addEventListener('focus', () => library.refresh()); // another window may have changed them
 
 set.inks = library.filaments();
 for (const s of plated()) lend(s);
-drawPicture(); fillIn(); openTab('box'); starting(true); library.refresh();
+edit(side); openTab('box'); starting(true); library.refresh();
 const ready = library.restore().then(({ last, error }) => {
   $('resume').hidden = !last && !error; $('carryOn').hidden = !last;
   if (error) $('lastNote').textContent = error; else if (last && $('editor').hidden) { starting(true); run(); } // so that it is ready by the time it is carried on with

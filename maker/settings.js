@@ -7,7 +7,9 @@
 //   type     'number', 'switch', 'choice', 'text', 'range' or 'colour'
 //   slot     the place on the page that holds it: an element with that data-slot
 //   when     the rule in RULES that must hold for it to apply; always, if missing
-//   each     true if every faceplate has its own value, not one for the whole box
+//   each     true if every faceplate has its own value, not one for the whole box. Those
+//            whose names begin with `plate` are about its text, or whether it has any. The
+//            rest are about its picture
 //   hint     for text: what to show while it is empty
 //   options  for a choice: [value, text]. Without them, the page fills them in
 //
@@ -56,13 +58,21 @@ const SETTINGS = (() => {
     number('frame', 'Frame width (mm)', 7, 6, 40, 0.5, 'frame', on('plates')),
     number('lip', 'Frame lip thickness (mm)', 2, 0.8, 10, 0.2, 'frame', on('plates')),
 
+    choice('plateFrom', 'Made from', 'picture', 'plateFrom', { ...on('plates'), ...each, options: [['picture', 'A picture'], ['text', 'Text']] }),
+    text('plateText', 'Text on the faceplate', '', 'plateText', { ...on('plateText'), ...each, hint: 'Leave empty for a plain faceplate' }),
+    choice('plateFont', 'Font', 'sans-serif', 'plateText', { ...on('plateWords'), ...each }),
+    toggle('plateTextBold', 'Bold', true, 'plateText', { ...on('plateWords'), ...each }),
+    number('plateTextSize', 'Height of a capital letter (mm)', 15, 3, 200, 0.5, 'plateText', { ...on('plateWords'), ...each }),
+    choice('plateTextStyle', 'Style', 'raised', 'plateText', { ...on('plateWords'), ...each, options: [['raised', 'Embossed'], ['inset', 'Inset']] }), // which is its print order
+    choice('plateInk', 'Text colour', 'f3', 'plateText', { ...on('plateWords'), ...each }),
+    choice('plateGround', 'Background colour', 'f2', 'plateText', { ...on('plateText'), ...each }),
     { name: 'zoom', label: 'Zoom', type: 'range', initial: 1, min: 1, max: 8, step: 0.01, slot: 'crop', ...on('plates'), ...each },
     choice('fit', 'Fit', 'fill', 'crop', { ...on('plates'), ...each, options: [['fill', 'Crop to the frame'], ['whole', 'Show the whole image']] }),
     colour('behind', 'Border colour', '#ffffff', 'crop', { ...on('plates'), ...each }),
     number('smoothing', 'Smoothing (mm)', 0.3, 0, 3, 0.1, 'detail', on('plates')),
     number('minimum', 'Thinnest detail (mm)', 0.8, 0, 3, 0.1, 'detail', on('plates')),
     number('speck', 'Smallest spot (mm²)', 0.6, 0, 50, 0.1, 'detail', on('plates')),
-    choice('colours', 'Number of colours', 0, 'colours', { ...on('plates'), ...each }), // 0 is the fewest that work
+    choice('colours', 'Number of colours', 0, 'colours', { ...on('platePicture'), ...each }), // 0 is the fewest that work
     number('layer', 'Layer height (mm)', 0.2, 0.05, 0.6, 0.01, 'layers', on('plates')),
     number('thickness', 'Base layer (mm)', 2, 0.8, 10, 0.2, 'layers', on('plates')),
     number('step', 'Height per colour (mm)', 1, 0.1, 5, 0.2, 'layers', on('plates')),
@@ -75,8 +85,9 @@ const OTHER = {
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
-// When things apply, given the settings and the wall being worked on. The page also
-// hides its notes and headings by these, with data-when.
+// When things apply, given the settings and the wall being worked on, and for what every
+// faceplate has for itself, the settings of that one. The page also hides its notes and
+// headings by these, with data-when.
 const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w);
   return {
@@ -93,6 +104,9 @@ const RULES = (() => {
     plates: set => plates(set) > 0,
     plateHere: (set, wall) => set.walls[wall] === 'plate',
     manyPlates: set => plates(set) > 1,
+    platePicture: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'picture',
+    plateText: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text',
+    plateWords: (set, wall, face) => plates(set) > 0 && face.plateFrom === 'text' && face.plateText.trim() !== '',
     joins: set => plates(set) > 0 || set.lid,
   };
 })();
@@ -107,6 +121,19 @@ const allowance = set => ({ width: 2 * set.wall, depth: 2 * set.wall, height: se
 function limitsOf(set, { name, min, max }) {
   const less = set.sizeBy === 'inside' ? allowance(set)[name] : undefined;
   return less === undefined ? [min, max] : [Math.max(1, Math.floor(min - less)), Math.ceil(max - less)];
+}
+// How the engine is to clean a faceplate, which filaments its colours have, and in what
+// order to print them, as `convert` takes it. Text is drawn in LETTER on BEHIND, whatever
+// its filaments, and each of the two is given its own. So text keeps both, even if they
+// look much the same. It has no blur or stray spots to take away, and a full stop must
+// not go as if it were one, but thin strokes are widened as in a picture. Only a tiny
+// letter by itself on a very big plate can still be lost, which the page says.
+// `overrides` and `order` of the faceplate are only for its picture.
+const LETTER = '#000000', BEHIND = '#ffffff';
+function conversionOf(set, face) {
+  const { smoothing, minimum, speck } = set, { plateInk: ink, plateGround: ground } = face;
+  if (face.plateFrom !== 'text') return { colours: face.colours, overrides: face.overrides, order: face.order, smoothing, minimum, speck };
+  return { colours: 2, overrides: { [LETTER]: ink, [BEHIND]: ground }, order: face.plateTextStyle === 'raised' ? [ground, ink] : [ink, ground], smoothing: 0, minimum, speck: 0 };
 }
 // Everything about the box in one object, as makeBoxParts takes it. Its size is
 // always the outside of its walls, whichever way it was typed in.

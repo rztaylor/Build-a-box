@@ -4,7 +4,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
 ## Checks to run before handing off
 
-1. Run the check. It needs Node, no packages and no browser, and takes about twenty seconds:
+1. Run the check. It needs Node, no packages and no browser, and takes about half a minute:
 
    ```bash
    node scripts/check.mjs
@@ -15,6 +15,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
    - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text (`scripts/check-lids.mjs`).
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
+   - It checks text on faceplates: that it has the filaments and the order chosen for it, even if they look alike, and that no small piece of it is lost.
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
    - Apart from the pulls, it does not check that a part prints without supports. It does not check that parts fit each other.
 
@@ -31,13 +32,13 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
 3. For a geometry change, add a sample to `scripts/check.mjs` for each new part, style or join, at its limits. Then try the settings it touches at their limits and in combination on the page: with and without a lid, each wall style, one section and many, 12 mm high and tall. A part with gaps disables its download and the page says so.
 
-4. After a change to how designs are kept, saved or opened, or to the engine's colour matching, run the check of the page itself in Chromium. It needs Playwright and its browsers but no network, and takes about six minutes. On a busy computer a step can take longer than the 30 seconds it is given, so run a check that fails that way again by itself. Words from the names of the checks, after the browser, run only those. They do not depend on each other, so parts of the list can run side by side:
+4. After a change to how designs are kept, saved or opened, to text on faceplates, or to the engine's colour matching, run the check of the page itself in Chromium. It needs Playwright and its browsers but no network, and takes about six minutes. On a busy computer a step can take longer than the 30 seconds it is given, so run a check that fails that way again by itself. Words from the names of the checks, after the browser, run only those. They do not depend on each other, so parts of the list can run side by side:
 
    ```bash
    PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-saving.mjs chromium
    ```
 
-   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, bad files, and that nothing goes over the network.
+   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
 
 ## Browsers
 
@@ -47,7 +48,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 ## Boundaries
 
 - The engine and the box geometry are plain functions with no page code, so they can be loaded and tested in Node.
-- The samples use a made-up bitmap for lid text and a made-up picture for faceplates, since the page draws the real ones on a canvas.
+- The samples use a made-up bitmap for text and a made-up picture for faceplates, since the page draws the real ones on a canvas.
 - The converter's own page settings, magnet pockets included, are not covered by the check.
 - `gallery/flat.mjs` needs Playwright and network access for Google Fonts. It is not part of the routine checks.
 - Saved settings can hide a fault. Pick a ready-made box or use a private window when checking defaults.

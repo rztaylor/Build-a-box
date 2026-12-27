@@ -14,6 +14,8 @@ function makeChecks({ sizes, lidRoom, leastLid, onSide, sides }) {
   // wall is enough for any size of repeat, though: how much of a big one shows is a
   // matter of taste, and every wall 40 mm high has it, even under the thickest lid.
   const ENOUGH = 24;
+  // Text on a faceplate keeps this much clear of the frame on every side, in mm.
+  const CLEAR = 1;
   const number = v => String(Math.round(v * 100) / 100);
   // How much too small something is, if at all. Less than can be measured is not.
   const lack = (has, least) => least - has > 1e-6 ? least - has : 0;
@@ -32,16 +34,20 @@ function makeChecks({ sizes, lidRoom, leastLid, onSide, sides }) {
 
   // Everything wrong with the settings, the most basic first, as only the first is
   // shown. `letters` has the width and height of the text on the lid, if it has any.
+  // `faces` has what each faceplate has for itself, by its wall, with the `letters` of its
+  // own text. Without it, only the box itself is looked at.
   //   ids     the controls that could put it right, by id, the likeliest first. Each
   //           must help on its own
   //   text    the reason, in words
   //   needs   the least width, depth, height or wall that would do, if that is what
   //           is wrong. Sizes are those of the outside of the box
   //   wall    the wall whose style is at fault, if it is one
+  //   face    the wall whose faceplate the reason is about, if that has settings of its own
+  //           among `ids`. They must be those of this wall
   //   lid     true if it would not be wrong, or not as wrong, without the lid
-  function faults(set, letters) {
+  function faults(set, letters, faces = {}) {
     const found = [], check = (bad, ids, text, more) => { if (bad) found.push({ ids: ids.split(' '), text, ...more }); };
-    for (const s of SETTINGS.filter(s => s.type === 'number' && (!s.when || RULES[s.when](set)))) {
+    for (const s of SETTINGS.filter(s => s.type === 'number' && !s.each && (!s.when || RULES[s.when](set)))) {
       const [least, most] = limitsOf(set, s), v = set[s.name];
       check(!Number.isFinite(v) || v < least || v > most, s.name, `Choose a number from ${least} to ${most}.`);
     }
@@ -92,6 +98,24 @@ function makeChecks({ sizes, lidRoom, leastLid, onSide, sides }) {
       const { pictureWidth, pictureHeight } = sizes(b, s), what = `The ${s} faceplate`, narrower = { own: ' frame', less: ' or the frame narrower' };
       tooSmall(s, 'height', lack(pictureHeight, 20), what, narrower);
       tooSmall(s, along(s), lack(pictureWidth, 20), what, narrower);
+    }
+    for (const s of plated) if (faces[s] && RULES.plateText(set, s, faces[s])) checkText(s, faces[s]);
+    // A faceplate made from text. Its letters can be made smaller in proportion, but for
+    // half a millimetre, as they are measured in dots. The box is made bigger by whole ones.
+    function checkText(wall, face) {
+      const { letters, plateTextSize: size } = face, { min, max } = SETTINGS.find(s => s.name === 'plateTextSize'), about = { face: wall }, what = `The text on the ${wall} faceplate`;
+      check(set.inks.filter(f => f.on).length < 2, 'inks plateFrom', 'Text on a faceplate needs two filaments, one for the letters and one for the background. Tick another, or make the faceplate from a picture.', about);
+      if (!RULES.plateWords(set, wall, face)) return;
+      check(!(size >= min && size <= max), 'plateTextSize', `On the ${wall} faceplate, choose a number from ${min} to ${max}.`, about);
+      if (!letters) return;
+      check(face.plateInk === face.plateGround, 'plateInk plateGround', `${what} and its background have the same filament, so it would not show. Choose another for one of them.`, about);
+      const { pictureWidth, pictureHeight } = sizes(b, wall), room = { width: pictureWidth - 2 * CLEAR, height: pictureHeight - 2 * CLEAR };
+      const over = Object.keys(room).filter(k => lack(room[k], letters[k]));
+      if (!over.length || lack(Math.min(pictureWidth, pictureHeight), 20)) return; // or the opening itself is too small, which is said above
+      const least = Math.floor(2 * size * Math.min(...Object.keys(room).map(k => (room[k] - 0.5) / letters[k]))) / 2, smaller = least >= min;
+      const needs = Object.fromEntries(over.map(k => [k === 'width' ? along(wall) : k, Math.ceil(b[k === 'width' ? along(wall) : k] + letters[k] - room[k] + 0.5)]));
+      const bigger = Object.entries(needs).every(([k, v]) => v <= SETTINGS.find(s => s.name === k).max);
+      check(true, ['plateText', smaller && 'plateTextSize', ...bigger ? Object.keys(needs) : []].filter(Boolean).join(' '), `${what} is ${number(letters.width)} × ${number(letters.height)} mm, but there is room for ${number(room.width)} × ${number(room.height)} mm. ${smaller ? `Make its letters ${least} mm high or less` : 'Use less text'}${bigger ? `, or give the box ${inWords(set, needs)}` : ''}.`, about);
     }
     check(ribbed.length && lack(b.ribPitch, b.ribWidth + 0.4), 'ribPitch gallery', 'The ribs run into each other. Space them further apart.');
     const crowded = ribbed.filter(s => lack(run(s), b.ribWidth + 8));

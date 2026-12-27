@@ -10,10 +10,14 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
   const plain = changes => ({ ...defaults, walls: every('plain'), dividers: false, ...changes }); // 160 × 80 × 100 mm
   const first = (set, letters) => faults(set, letters)[0], fine = set => same(faults(set), []);
   const patterns = styles.filter(s => !['plain', 'ribs', 'plate'].includes(s)), words = { width: 30, height: 8 };
+  // A front faceplate with text that is as wide and high as said, in the starting size.
+  const { width: W, height: H } = { width: 143.4, height: 83.4 }; // the room there is on the front of the starting box
+  const worded = (width, height, more) => ({ front: { ...Object.fromEntries(SETTINGS.filter(s => s.each).map(s => [s.name, s.initial])), plateFrom: 'text', plateText: 'HI', letters: { width, height }, ...more } });
+  const plated = changes => plain({ walls: { ...every('plain'), front: 'plate' }, ...changes });
   const heightIn = needs => Number(/height of ([\d.]+) mm/.exec(needs)?.[1]);
 
   // A case for each rule: the settings, the control its reason goes beside when
-  // nothing better is known, and some of its words.
+  // nothing better is known, some of its words, the text on the lid and the faceplates.
   const CASES = [
     [{ width: NaN }, 'width', /number from 50 to 400/],
     [{ height: 11 }, 'height', /number from 12 to 400/],
@@ -48,6 +52,13 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
     [{ walls: every('dots'), patternLine: 10 }, 'patternLine', /too wide/],
     [{ height: 20, walls: { ...every('plain'), back: 'dots' } }, 'gallery', /pattern on the back wall needs a height of 20.4 mm/],
     [{ sizeBy: 'inside', depth: 12, wall: 3.8, walls: { ...every('plain'), right: 'dots' } }, 'gallery', /right wall needs a depth of 12.4 mm inside/],
+    [plated(), 'plateTextSize', /^On the front faceplate, choose a number from 3 to 200/, null, worded(9, 9, { plateTextSize: 2 })],
+    [plated({ inks: defaults.inks.slice(0, 1) }), 'inks', /needs two filaments.*Tick another/, null, worded(9, 9)],
+    [plated(), 'plateInk', /front faceplate and its background have the same filament/, null, worded(9, 9, { plateInk: 'f2' })],
+    [plated(), 'plateText', /^The text on the front faceplate is 150 × 15 mm, but there is room for 143.4 × 83.4 mm. Make its letters 14 mm high or less, or give the box a width of 168 mm.$/, null, worded(150, 15)],
+    [plated({ sizeBy: 'inside', width: 152, depth: 72, height: 96 }), 'plateText', /Make its letters 12.5 mm high or less, or give the box a height of 113 mm inside and a width of 160 mm inside.$/, null, worded(150, 99.2)],
+    [plated(), 'plateText', /mm. Make its letters 5 mm high or less.$/, null, worded(420, 15)], // no box is that wide
+    [plated(), 'plateText', /mm. Use less text, or give the box a width of 168 mm.$/, null, worded(150, 15, { plateTextSize: 3 })],
   ];
 
   const tests = {
@@ -55,14 +66,14 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
       for (const { name, set } of [{ name: 'the start', set: {} }, ...PRESETS]) same(faults({ ...defaults, ...set }, words), [], name);
     },
     'each rule gives its own reason, and no other': () => {
-      for (const [changes, id, reason, letters] of CASES) {
-        const found = faults(plain(changes), letters), note = JSON.stringify([changes, found]);
+      for (const [changes, id, reason, letters, faces] of CASES) {
+        const found = faults(plain(changes), letters, faces), note = JSON.stringify([changes, found]);
         ok(found.length, `nothing is wrong with ${note}`);
         same(found[0].ids[0], id, note); match(found[0].text, reason);
         same(new Set(found.map(f => f.text)).size, 1, note);
       }
       const names = SETTINGS.map(s => s.name).concat('inks', 'gallery');
-      for (const [changes, , , letters] of CASES) for (const f of faults(plain(changes), letters)) for (const id of f.ids) ok(names.includes(id), `there is no control called ${id}`);
+      for (const [changes, , , letters, faces] of CASES) for (const f of faults(plain(changes), letters, faces)) for (const id of f.ids) ok(names.includes(id), `there is no control called ${id}`);
     },
     'a reason names a control in sight, whichever wall is being worked on': () => { // those of one style are not
       for (const [changes] of CASES.filter(([c]) => c.walls)) for (const f of faults(plain(changes))) ok(['gallery', 'width', 'depth', 'lid'].some(id => f.ids.includes(id)), `${f.ids}`);
@@ -113,6 +124,22 @@ export function checkRules({ faults, styleNeeds, lidNeeds, limitsOf, boxFrom, SE
       ok(ids({ lid: true, lidThickness: 2, lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 1.4 }, words).includes('lidTextDepth'));
       const depth = patternSize => ids({ height: 12, walls: every('dots'), patternSize }).includes('patternDepth');
       same([depth(12), depth(30)], [true, false]); // a repeat that big is cut off however flat it is
+    },
+    'text on a faceplate that just fits is allowed, and what is offered makes it fit': () => {
+      const say = (set, faces) => faults(set, null, faces);
+      same(say(plated(), worded(W, H)), []); same(say(plated(), worded(0, 0, { letters: null, plateInk: 'f2' })), []); // nothing typed yet
+      for (const [width, height, size] of [[150, 15, 15], [30, 120, 15], [200, 100, 40]]) {
+        const [{ ids, text, face }] = say(plated(), worded(width, height, { plateTextSize: size })), less = Number(/letters ([\d.]+) mm/.exec(text)[1]), box = Object.fromEntries([...text.matchAll(/a (width|height) of ([\d.]+) mm/g)].map(([, k, v]) => [k, Number(v)]));
+        same(face, 'front'); same(ids, ['plateText', 'plateTextSize', ...width > W ? ['width'] : [], ...height > H ? ['height'] : []]);
+        same(say(plated(), worded(width * less / size, height * less / size, { plateTextSize: less })), []); same(say(plated(box), worded(width, height, { plateTextSize: size })), []);
+        ok(say(plated(), worded(width * (less + 1) / size, height * (less + 1) / size, { plateTextSize: less + 1 })).length);
+      }
+      const side = { left: worded(80, 15).front }; same(say(plain({ walls: { ...every('plain'), left: 'plate' } }), side)[0].ids, ['plateText', 'plateTextSize', 'depth']);
+    },
+    'text is checked only where it is on show, and never refuses the style itself': () => {
+      const long = worded(150, 15); same(faults(plated(), null, { front: { ...long.front, plateFrom: 'picture' } }), []); same(faults(plain(), null, long), []);
+      same(faults(plain({ height: 30, walls: { ...every('plain'), front: 'plate' } }), null, long).length, 1); // the opening comes first
+      ok(!('needs' in faults(plated(), null, long)[0]) && !('wall' in faults(plated(), null, long)[0]));
     },
     'the most basic reason comes first': () => {
       same(faults(plain({ height: 12, floor: 25, walls: every('plate') })).map(f => f.ids[0]), ['floor', 'floor', 'gallery', 'gallery', 'gallery', 'gallery']);

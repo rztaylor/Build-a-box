@@ -11,7 +11,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 
 - It opens on a start screen of ready-made boxes, with "Carry on with your last box" when there is one. Picking a box opens the editor on Box dimensions.
 - The editor has three parts, left to right: the list of sections, the settings of the chosen section, and the 3D preview.
-- The sections are Box dimensions, Inside, Lid, Outer walls, Faceplate pictures (only when a wall has a faceplate) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
+- The sections are Box dimensions, Inside, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
 - Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
 - The preview turns to face what the open section changes. The lid is left off while Inside is open.
@@ -24,6 +24,18 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - The chosen part stays chosen while settings change. If it no longer exists, everything is shown together.
 - Each part names the sections in which it stays on show alone (`sections` in `maker/parts.js`). They are not every section that changes it: the width changes the lid, but is better seen on the whole box. Opening another section that designs the box shows everything together. Filaments, Print and download, Load design and Save design leave the view as it is.
 - A faceplate shown alone is always the one being edited. Choosing it in the list picks its wall, and picking another wall shows that wall's faceplate, or everything together if it has none. The exception is while the design cannot be made: the preview is then faded and out of date, and may still show the faceplate of a wall that no longer has one.
+
+## Faceplates
+
+- Each faceplate is made from a picture or from text, chosen under Made from. It starts as a picture. The settings of the other one are out of sight but kept, also in a saved design.
+- Another way to get a picture belongs in the box with Choose an image, which only a faceplate made from a picture shows.
+- Without any text it is a plain plate in the background colour, and only that colour can be chosen.
+- The colours are those of the ticked filaments. The style is the print order: embossed text is printed last and inset text first, so the arrows under Print order change the style.
+- Text keeps 1 mm clear of the frame. If it does not fit, the reason gives its size, the room there is, the largest letters that fit and the size of box that would do. A size that no box can have is not offered.
+- A picture that is pasted or dropped on a faceplate made from text is shown in place of the text, which is kept. If text is chosen while a picture is on its way, the text stays on show.
+- The colours and print order are those of what was last made, so `current` in `maker/app.js` gives them only if that was from the picture or the text that the faceplate has now. Until then they are out of sight. Otherwise a choice made there would be stored for the wrong one.
+- Pasting in a field for words puts in the words, even if a picture was copied with them.
+- A rule about what each faceplate has for itself gives its wall as `face`. If another faceplate is being worked on, the reason goes beside the choice of wall, as the controls in sight are not the ones it is about.
 
 ## The printer's bed
 
@@ -39,6 +51,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
 2. If it needs a new place, add an element with that `data-slot` to `maker/index.html`. If it needs a new rule, add it to `RULES`.
 3. If it changes the box, pass it on in `boxFrom` in the same file, and add a sample to `scripts/check.mjs`.
+   A setting that each faceplate has for itself has `each: true`. `conversionOf` passes on what its picture needs. If it is about its text, begin its name with `plate`.
 4. If it can clash with another setting, add the rule to `faults()` in `maker/checks.js`, with its reason and the controls concerned, and a case for it to `scripts/check-rules.mjs`. A control of one wall style is hidden while another wall is worked on, so name one that is in sight too, such as `gallery`. Each control named, and each way out the reason offers, must help on its own. Mark a fault that the lid causes with `lid`, so that the lid is refused for it.
 5. Think of both ways of measuring. Measured on the inside, the box grows by its walls, floor and lid, so making those thinner leaves no more room, and a lid takes none.
 
@@ -62,6 +75,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 
 - Ready-made boxes are in `maker/presets.js`, as what differs from the starting settings. After changing one, run `scripts/presets.mjs` to redraw its picture.
 - A saved design has its settings, pictures, crops, colour matches and print order. It has no filaments, which belong to the printer, only the names and colours of those it uses. A filament that is missing here is matched automatically, and never added to the list.
+- Text has a font and two filaments of its own. A font that is not on this computer becomes the standard one. A filament of text that is missing or not ticked becomes the closest one that is ticked and is not the other of the two. Both are said, also for text behind a picture.
 - What was left out of a design, or could not be found here, is said in words above the settings, in every section, until it is closed or another design is opened.
 - A box has unsaved changes if anything in the design differs from what was last saved or opened, pictures and name included. Saving to a file counts. The filaments and the printer's bed do not.
 - Before another design replaces unsaved changes, a dialog offers to save and open, to open without saving, or to cancel. Opened without saving, the box becomes “The box before this one”. So does one saved only to a file, without a question, as the page cannot tell whether the file was ever written. That box always counts as unsaved when it is opened, as it is kept nowhere else. If it cannot be kept, nothing is changed, and the dialog asks again and says that the changes would be lost.
@@ -75,7 +89,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 ## Styling
 
 - Colours are CSS custom properties on `:root`, using `light-dark()` for light and dark themes.
-- System fonts only. Fonts offered for lid text are those already on the computer.
+- System fonts only. Fonts offered for text are those already on the computer.
 
 ## Accessibility
 

@@ -2,6 +2,18 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Text on a faceplate is kept as words, and drawn in black and white
+
+A design keeps the words and their settings, and the page draws them again, as it does for the lid. On the same computer that gives exactly the same parts.
+A picture of the text is not kept beside them. It could disagree with the words, and the page would have to choose between the two at every change. The cost is that a font which differs on another computer gives slightly different letters there, or the standard font, which is said.
+
+The page draws the text in black on white and tells the engine which filament each of the two has. Drawn in the colours of the filaments, two that look alike would become one and the text would be gone, and so would a small word on a large plate. A single letter of the smallest size can still be lost on a very big plate, and the page then says so.
+Text is not smoothed, and small spots stay in it: those settings clean up photos, and would take away a full stop, so that M1.5 could read M15.
+
+The choice between embossed and inset is the print order of the text. Its two filaments need no other order, so nothing else is stored for it.
+
+Each line runs the way that its first letter does, so that Hebrew or Arabic has its punctuation on the right side, and spaces that end a line do not count. Text on the lid has neither, as that would change lids that were designed before.
+
 ## 2026-12-27: The lid has a choice of pulls, and all but the ridge leave its top flat
 
 The square ridge caught on things and got in the way of stacking. A rounded one takes its place, in the same spot and as high, and is what a lid starts with. Designs saved before get it too. That is a deliberate exception to the rule that an old design makes exactly the same parts: no one is likely to want the square one, and keeping it would have meant a fifth choice.

@@ -10,8 +10,9 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
-| `maker/settings.js` | Every setting described once, its limits, when each applies, and `boxFrom`, which turns settings into the box `makeBoxParts` takes | Touch the page |
+| `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
 | `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
+| `maker/letters.js` | `makeLetters`: which fonts this computer has, and drawing and measuring text with them, for the lid and for faceplates | Know where the text goes, or whether it fits |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
 | `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
@@ -46,6 +47,8 @@ Each source file opens with a comment that states its purpose. That comment is i
 - Lid text is `art`: a bitmap stamped onto a top face, raised or sunk.
 - `pullArea` in `maker/box.js` gives the area of the lid that its pull takes up. `lidRoom` works out the room for text from it. Anything else that goes on the lid must keep clear of it too.
 - The thumb scoop and the front notch are hollows that leave 0.8 mm of lid beneath them, as inset text does, so the box stays closed. They must be 1.6 mm deep to be of use, so they need a lid 2.4 mm thick (`leastLid`).
+- A faceplate made from text is a picture that the page draws: black on white, without blurred edges, whatever its filaments. `conversionOf` gives each of the two colours its filament, and the order that the style asks for. The engine is the same as for any picture.
+- Such text is not smoothed and its small spots stay, as a full stop would go with them. Thin strokes are widened as in a picture. A tiny letter by itself on a very big plate can be lost, and the page says so.
 - Round pockets in the underside exist in the mesh builder. Only the converter uses them, for magnets.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
 
@@ -83,6 +86,8 @@ Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 - A new setting in `SETTINGS`, or a new choice for one, needs no new version if its starting value leaves existing designs as they were. An older design gets that value. An older page names the setting, leaves it out, and asks before it replaces the saved design without it. A box that was saved and not changed since does not count as changed because it gets one: `restore` in `maker/library.js` sees to that.
 - Anything else needs a new version: a setting that is renamed, removed, or means something else than before, one whose starting value would change existing designs, and anything new in a design outside `set` and the settings of a face, which an older page would drop without a word. So does a setting without which a design should not be opened at all.
 - For a new version, add a step to `UPDATES` and one to `DESIGN_VERSION`. Every older design goes through all the steps after its own, and so does the box last worked on, which may date from before there were versions (0). Add a case to `scripts/check-designs.mjs`.
+- A face has the settings of its picture and those of its text, whichever is in use. The latter have names that begin with `plate`. If its picture is lost, replaced or cannot be read for now, its text stays.
+- Text is kept as words, and drawn again. No picture of it is kept.
 - `read` is the only way in, for a file and for what this browser kept. It checks every value by itself, gives words for what it left out, and says with `less` that there was something. Check anything new there too. Nothing may be left out or changed without both. The page keeps to the same rule for what it must drop itself, with `library.forced` and a note.
 - The sample picture is always the same, so a design loses nothing if it is missing or damaged. Its crop, colour matches and print order stay, and the page draws it again.
 - A newer version is refused whole.

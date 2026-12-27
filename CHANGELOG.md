@@ -15,6 +15,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - If the browser cannot read your pictures for a while, the page says so and shows a sample instead. You can carry on with the box, and the pictures are back once they can be read. If you choose another picture meanwhile, the box as it was appears under Load design.
 - A list of parts under the preview, in every section. Choose everything together, taken apart, or one part lying as it prints, with its size, weight and download.
 - Enter the size of your printer's bed under Print and download, and any part too big for it is marked in the list of parts, with how much it is over. A part that fits only when turned, even at an angle, says how far to turn it. The size is remembered for every box.
+- Make a faceplate from typed text instead of a picture, with its own font, size, style and two of your filaments. Each faceplate can be switched between its picture and its text without losing either.
 - Shallow boxes and trays, down to 12 mm high, with or without a sliding lid. A wall style or lid that the box is too small for is greyed out and says what size it needs.
 - Four ways to pull the sliding lid open: a rounded ridge, a thumb scoop, a notch in the front edge, or nothing. The scoop and the notch do not stand above the top, so they are not in the way when boxes are stacked. Text on the lid keeps clear of the one you choose, and the lid in the fit test has it too, so you can try it first.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
@@ -22,6 +23,7 @@ No version has been released yet, so everything is listed under Unreleased.
 ### Changed
 
 - The box maker's page is rebuilt around a list of sections, the settings of the one you choose, and a preview that is always in view. Settings show only when they apply.
+- The section Faceplate pictures is now called Faceplates.
 - When a box can't be made, the reason appears beside the setting that caused it.
 - "Reset all settings" is replaced by picking a ready-made box. Filaments are kept, and have their own button to go back to the original ones.
 - Filaments chosen by hand, the print order and the number of colours stay when you change the size, the crop or your filaments, and the first two when you change the number of colours. A choice goes only when its filament is unticked or its colour is no longer in the picture, and the page says so. A filament that is not in your print order goes where it would without one, so the background stays at the bottom.

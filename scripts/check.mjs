@@ -33,7 +33,7 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION } = new Function(`${text('shared/engine.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
@@ -44,7 +44,7 @@ ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -54,11 +54,12 @@ function bitmap(width, height, mm, at) {
 }
 // Stands in for lid text, which the page draws with the computer's fonts. It has
 // what letters have: a hole, a slanted stroke, a dot, and corners that only touch.
-const letters = bitmap(42, 12, 0.1, (x, y) => {
+const WORDS = [42, 12], drawn = (x, y) => {
   const ring = Math.abs(Math.hypot(x - 6, y - 6) - 4) < 1, slash = Math.abs(x - 16 - (y - 6) / 2) < 1 && y > 1 && y < 11;
   const dot = Math.hypot(x - 24, y - 3) < 1.2, steps = x > 30 && x < 40 && y > 1 && y < 11 && (Math.floor((x - 30) / 2.5) + Math.floor((y - 1) / 2.5)) % 2 === 0;
   return ring || slash || dot || steps ? 1 : 0;
-});
+};
+const letters = bitmap(...WORDS, 0.1, drawn);
 // Stands in for a faceplate's picture: a disc with a hole, a hill and a stripe.
 function picture(width, height) {
   const perMm = Math.min(10, 1800 / Math.max(width, height)), W = Math.round(width * perMm), H = Math.round(height * perMm), img = new Uint8ClampedArray(W * H * 4);
@@ -66,6 +67,16 @@ function picture(width, height) {
     const u = x / W, v = y / H, r = Math.hypot(x - W * 0.5, y - H * 0.4) / Math.min(W, H);
     const colour = r < 0.1 ? INKS[2] : r < 0.25 ? INKS[1] : v > 0.8 + 0.1 * Math.sin(u * 9) ? INKS[3] : Math.abs(u - v) < 0.04 ? INKS[1] : INKS[0];
     img.set([...[1, 3, 5].map(i => parseInt(colour.hex.slice(i, i + 2), 16)), 255], (y * W + x) * 4);
+  }
+  return { img, W, H };
+}
+// The same for text on a faceplate, as the page draws it: in two colours, in the middle.
+// `size` is how big it is, 1 being as on the lid. Without any there is only the background.
+function wording(width, height, size) {
+  const perMm = Math.min(10, 1800 / Math.max(width, height)), W = Math.round(width * perMm), H = Math.round(height * perMm), img = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const [u, v] = [(x - W / 2) / perMm / size + WORDS[0] / 2, (H / 2 - y) / perMm / size + WORDS[1] / 2], hex = size && drawn(u, v) ? LETTER : BEHIND;
+    img.set([...[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), 255], (y * W + x) * 4);
   }
   return { img, W, H };
 }
@@ -147,9 +158,19 @@ const samples = [
   }),
   ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
   ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
+  // Text on faceplates, of which `size` says how big it is.
+  ...['raised', 'inset'].flatMap(plateTextStyle => [
+    [`${plateTextStyle} text on faceplates, lid`, { lid: 3, words: { size: 1.4, plateTextStyle }, walls: every('plate') }],
+    [`${plateTextStyle} text on faceplates, tiny`, { words: { size: 0.25, plateTextStyle }, walls: SIDED }],
+    [`${plateTextStyle} text on the lowest faceplates, from edge to edge`, { height: 34.6, depth: 58, width: 58, words: { size: 1.02, plateTextStyle }, walls: every('plate') }],
+  ]),
+  ['inset text on the largest faceplate, thin', { width: 400, depth: 400, height: 400, plate: 0.8, step: 0.1, words: { size: 0.3, plateTextStyle: 'inset' }, walls: SIDED }],
+  ['faceplates made from text, without any', { words: { size: 0 }, walls: SIDED }],
 ];
 
 // ---------- checking them ----------
+// How the page has a faceplate converted that is made from text.
+const textOptions = ({ size, ...changes }) => conversionOf(defaults, { ...defaults, plateFrom: 'text', plateInk: 'f3', plateGround: 'f2', ...changes });
 // What is wrong with a part, if anything. A solid cannot be empty, inside out or
 // bigger than the space it fits in.
 function wrongWith({ positions, open, forced = 0, volume }) {
@@ -163,10 +184,10 @@ const plates = new Map(); // walls of the same size have the same faceplate, so 
 function faceplate(b, side) { // as the page asks for it
   const z = boxParts.sizes(b, side), { pictureWidth: width, pictureHeight: height, reach } = z;
   const options = {
-    colours: 0, filaments: INKS, overrides: {}, order: [], keepDrawn: true, smoothing: 0.3, minimum: 0.8, speck: 0.6,
+    ...b.words ? textOptions(b.words) : { colours: 0, overrides: {}, order: [], smoothing: 0.3, minimum: 0.8, speck: 0.6 }, filaments: INKS, keepDrawn: true, placeNew: true,
     width, height, thickness: b.plate, step: b.step, side: reach, below: reach + b.gap,
-  }, key = JSON.stringify(options);
-  if (!plates.has(key)) plates.set(key, engine.convert({ ...picture(width, height), imageKey: key, options }));
+  }, key = JSON.stringify([options, b.words]);
+  if (!plates.has(key)) plates.set(key, engine.convert({ ...b.words ? wording(width, height, b.words.size) : picture(width, height), imageKey: key, options }));
   return plates.get(key);
 }
 // The parts of a sample, listed as the page lists them.
@@ -214,6 +235,27 @@ function checkMatches() {
   return faults;
 }
 report('filaments chosen by hand', [], checkMatches());
+// Text on a faceplate has the two filaments chosen for it, in the order of its style,
+// whatever they are and however little text there is. Not a full stop of it goes.
+function checkWording() {
+  const faults = [], [white, blue, , black] = INKS, twin = { id: 'twin', hex: '#f3f2ed' };
+  const convert = (size, changes, [width, height] = [50, 20]) => engine.convert({ ...wording(width, height, size), imageKey: `words ${size} ${width}`, options: { ...textOptions(changes), filaments: [...INKS, twin], keepDrawn: true, placeNew: true, width, height, thickness: 2, step: 1 } });
+  const all = [white, twin, blue]; // two of them alike
+  for (const ink of all) for (const ground of all) for (const plateTextStyle of ['raised', 'inset']) {
+    if (ink === ground) continue;
+    const { levels, open, forced } = convert(1, { plateInk: ink.id, plateGround: ground.id, plateTextStyle }), wanted = [ground.id, ink.id];
+    if (levels.map(l => l.filament).join() !== (plateTextStyle === 'raised' ? wanted : wanted.reverse()).join() || open || forced) faults.push(`${plateTextStyle} text in ${ink.id} on ${ground.id} has ${levels.map(l => l.filament)}, with ${open} open edges`);
+  }
+  const bare = convert(0, { plateInk: blue.id, plateGround: black.id }); if (bare.levels.map(l => l.filament).join() !== black.id) faults.push('a faceplate without text is not in its background colour');
+  const chosen = { plateInk: blue.id, plateGround: white.id }, pieces = ({ map, W, H }) => { // how many there are of the text
+    const seen = new Uint8Array(map.length); let n = 0;
+    map.forEach((v, i) => { if (!v || seen[i]) return; n++; for (const todo = [i]; todo.length;) { const j = todo.pop(), x = j % W; if (seen[j] || !map[j]) continue; seen[j] = 1; if (x) todo.push(j - 1); if (x < W - 1) todo.push(j + 1); if (j >= W) todo.push(j - W); if (j < W * (H - 1)) todo.push(j + W); } });
+    return n;
+  };
+  for (const [size, room] of [[0.25, [145, 85]], [0.25, [386, 386]], [1, [50, 20]]]) { const n = pieces(convert(size, chosen, room)); if (n < 4) faults.push(`text of size ${size} has ${n} pieces, and not all 4`); }
+  return faults;
+}
+report('text on faceplates', [], checkWording());
 let parts = 0;
 for (const [name, changes] of samples) {
   const passed = [], faults = [];

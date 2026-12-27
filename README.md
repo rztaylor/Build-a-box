@@ -2,7 +2,7 @@
 
 Design a box in your browser and download it as STL files, ready to 3D print.
 Set the size, divide the inside into sections, add a sliding lid, pattern the walls,
-and turn any picture into a multicolour faceplate that prints on a single-filament printer.
+and turn any picture or typed text into a multicolour faceplate that prints on a single-filament printer.
 
 Everything runs in the browser. Your images and designs never leave your computer, and there is nothing to install.
 
@@ -35,7 +35,7 @@ The 3D preview needs a browser with WebGL 2. Without it, the STL files can still
 ## Designing a box
 
 1. Pick the ready-made box closest to what you want.
-2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplate pictures. The preview changes as you do. A box can be as low as 12 mm; a wall style or lid it is too small for says what size it needs.
+2. Work through the sections you care about: dimensions, inside, lid, outer walls and faceplates, each made from a picture or from text. The preview changes as you do. A box can be as low as 12 mm; a wall style or lid it is too small for says what size it needs.
 3. Pick a part in the list under the preview to see it on its own, the way it prints, with its size and weight. Download each part from the same list. On a narrow screen, the Parts button opens it.
 4. Read Print and download before you print: it has the fit test and the gap setting. Enter the size of your printer's bed there once, and the list says which parts are too big for it, and which fit only when turned.
 
