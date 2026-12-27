@@ -125,13 +125,15 @@ function drawBox() {
   $('recrop').onclick = () => { Object.assign(set, { zoom: 1, panX: 0.5, panY: 0.5 }); fillIn(); later(); };
 }
 
+const magnetPocket = () => pocketFor(set.magnetWidth, set.magnetDepth);
 function problem() {
   for (const id of ['width', 'height', 'layer', 'thickness', 'step', 'magnetWidth', 'magnetDepth', 'magnetInset', 'smoothing', 'minimum', 'speck']) {
     if (!$(id).checkValidity() && !$(id).validity.stepMismatch || !Number.isFinite(set[id])) return `Check “${$(id).closest('label').firstChild.textContent.trim()}”.`;
   }
   if (!set.inks.some(f => f.on)) return 'Tick at least one filament.';
   if (set.magnets) {
-    if (set.magnetDepth + 0.1 > onLayer(set.thickness) - 0.8) return 'The magnet pockets are too deep for this plate. Make the plate thicker.';
+    if (magnetPocket().depth > onLayer(set.thickness) - 0.8) return 'The magnet pockets are too deep for this plate. Make the plate thicker.';
+    // Both count in the 0.3 mm that pocketFor adds, so a change there is one here too.
     if (set.magnetInset <= set.magnetWidth / 2 + 0.95) return 'The magnet pockets run off the edge. Move them further in.';
     if (2 * set.magnetInset + set.magnetWidth + 1 > Math.min(set.width, set.height)) return 'The magnet pockets overlap. Move them closer to the edges or make the plate bigger.';
   }
@@ -144,13 +146,13 @@ function run() {
   if (wrong) { say(wrong, true); return; }
   if (busy) { again = true; return; }
   busy = true; say('Working…');
-  const { img, W, H } = frame(), i = set.magnetInset, r = (set.magnetWidth + 0.3) / 2;
+  const { img, W, H } = frame(), i = set.magnetInset, { radius, depth } = magnetPocket();
   const options = {
     colours: set.colours, filaments: set.inks.filter(f => f.on).map(({ id, hex }) => ({ id, hex })), overrides, order,
     smoothing: set.smoothing, minimum: set.minimum, speck: set.speck, width: set.width, height: set.height,
     thickness: onLayer(set.thickness, 2), step: onLayer(set.step),
-    pockets: set.magnets ? [[i, i], [set.width - i, i], [i, set.height - i], [set.width - i, set.height - i]].map(p => [...p, r]) : [],
-    pocketDepth: set.magnets ? set.magnetDepth + 0.1 : 0,
+    pockets: set.magnets ? [[i, i], [set.width - i, i], [i, set.height - i], [set.width - i, set.height - i]].map(p => [...p, radius]) : [],
+    pocketDepth: set.magnets ? depth : 0,
     keepDrawn: true,
   };
   const imageKey = [pictureId, set.fit, set.zoom, set.panX, set.panY, set.behind, set.width, set.height].join();

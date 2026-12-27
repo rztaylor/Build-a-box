@@ -463,7 +463,7 @@ function makeEngine() {
   // ---------- mesh ----------
   // `up` holds a level for every cell, bottom row first, or -1 where there is
   // nothing. `place` turns cell corners into millimetres. A pocket is a round hole
-  // [x, y, radius] in the underside, used for magnets. `pin` picks corners to keep
+  // [x, y, radius] in the underside, for a magnet or a foot. `pin` picks corners to keep
   // on straight edges, `bend` moves finished corners to make slopes and dents, and
   // a relief replaces one flat outside wall with a patterned one. `art` is a finer
   // map of ones and zeros, laid with its corner `at` a point on the largest face of
@@ -599,8 +599,9 @@ function makeEngine() {
   // replacing earlier ones. A height of 0 cuts right through. `levels` and `pins`
   // are extra heights and points to have corners at, ready for `bend` to move.
   // `art` goes on the largest top at height `from` and takes it to height `to`.
+  // `pockets` are cut into the underside, `pocketDepth` deep.
   const tidy = v => Math.round(v * 1e4) / 1e4;
-  function solid(rects, { levels = [], pins = [], bend, reliefs, art } = {}) {
+  function solid(rects, { levels = [], pins = [], bend, reliefs, art, pockets, pocketDepth } = {}) {
     const sorted = list => [...new Set(list.map(tidy))].sort((a, b) => a - b);
     const xs = sorted([...rects.flatMap(r => [r[0], r[2]]), ...pins.map(p => p[0])]), ys = sorted([...rects.flatMap(r => [r[1], r[3]]), ...pins.map(p => p[1])]);
     const tops = sorted([...rects.map(r => r[4]), ...levels, ...art ? [art.to] : []]).filter(h => h > 0);
@@ -610,7 +611,7 @@ function makeEngine() {
       for (let y = c; y < d; y++) up.fill(l, y * W + a, y * W + b);
     }
     const kept = new Set(pins.map(p => xs.indexOf(tidy(p[0])) + ',' + ys.indexOf(tidy(p[1]))));
-    const options = { tops, square: true, bend, reliefs, pin: pins.length ? p => kept.has(p.join()) : null, place: ([x, y]) => [xs[x], ys[y]] };
+    const options = { tops, square: true, bend, reliefs, pockets, pocketDepth, pin: pins.length ? p => kept.has(p.join()) : null, place: ([x, y]) => [xs[x], ys[y]] };
     if (!art) return buildMesh(up, W, H, options, 0);
     options.art = { ...art, map: joinCorners(art.map, art.W, art.H), on: tops.indexOf(tidy(art.from)), off: tops.indexOf(tidy(art.to)) };
     let mesh;
@@ -701,3 +702,8 @@ function makeEngine() {
   }
   return { convert, solid };
 }
+
+// The round pocket for something of this width and thickness, such as a magnet or a
+// stick-on foot. It is a little bigger, so that what it is for goes in, and sits no higher
+// than the face round it. It is for the pages, not the worker, so that both make it alike.
+const pocketFor = (width, thickness) => ({ radius: (width + 0.3) / 2, depth: thickness + 0.1 });

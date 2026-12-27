@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 
 | Path | Owns | Must not |
 |---|---|---|
-| `shared/engine.js` | `makeEngine`: image to filament levels, outlines, triangles, the mesh builder, and `solid`, which turns rectangles into a part | Touch the page or the network |
+| `shared/engine.js` | `makeEngine`: image to filament levels, outlines, triangles, the mesh builder, and `solid`, which turns rectangles into a part. `pocketFor`: how big the round pocket for a magnet or a foot is, for both pages | Touch the page or the network |
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
 | `shared/picturegallery.js` | `makePictureGallery`: the dialog to choose a picture from, given the shape that is wanted, which gives back a picture and its name. `GALLERY_SHAPES`, `GALLERY_THEMES` and `galleryShape`: the shapes and themes there are, and which shape suits a space. How it looks is in `shared/picturegallery.css` | Know what the picture is for, or turn it into a canvas |
@@ -68,7 +68,10 @@ Each source file opens with a comment that states its purpose. That comment is i
 - The thumb scoop and the front notch are hollows that leave 0.8 mm of lid beneath them, as inset text does, so the box stays closed. They must be 1.6 mm deep to be of use, so they need a lid 2.4 mm thick (`leastLid`).
 - A faceplate made from text is a picture that the page draws: black on white, without blurred edges, whatever its filaments. `conversionOf` gives each of the two colours its filament, and the order that the style asks for. The engine is the same as for any picture.
 - Such text is not smoothed and its small spots stay, as a full stop would go with them. Thin strokes are widened as in a picture. A tiny letter by itself on a very big plate can be lost, and the page says so.
-- Round pockets in the underside exist in the mesh builder. Only the converter uses them, for magnets.
+- Round pockets in the underside are the one thing that a printer has to bridge. The mesh builder cuts them. The converter has them for magnets, and the box for magnets or stick-on feet. `pocketFor` makes both 0.3 mm wider and 0.1 mm deeper than what goes in them.
+- `recessesOf` in `maker/box.js` gives the circles of those under a box, as `[x, y, radius]` each. They are placed from the edges of the box itself, without the frames, ribs and patterns that stand out from its walls.
+- Those under a box are for something at most 25 mm wide, which a printer can bridge without supports. 0.8 mm of floor stays above them (`SOLID` in `maker/checks.js`), whatever stands on it, and 0.8 mm of base beside them: to the edge, to the next one and to a hole in the floor. Slots for dividers and the ledge for trays go down to the floor, and lifting floors and trays stand on it, so none of them takes anything from that. The fit test has none.
+- Whatever else goes through the floor, cuts into it or into the edge of the base must keep clear of them. Add such a rule to `recessLacks` in `maker/checks.js`. `recessesFit` says whether they are right, for a rule whose ways out could move something too near them.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid.
 
 ## How an inside is divided

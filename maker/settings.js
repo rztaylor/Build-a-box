@@ -1,7 +1,8 @@
 // Every setting of the box maker, described once: what it is called, its limits,
 // what it starts as, where it goes on the page and when it applies. The page
 // builds its controls from this list, and reads, checks and saves by it. The box
-// itself is worked out from the settings at the end. No page code here.
+// itself is worked out from the settings at the end, with pocketFor from the engine's
+// file for the recesses under it. No page code here.
 //
 //   name     also the id of its control, and the key it is saved under
 //   type     'number', 'switch', 'choice', 'text', 'range' or 'colour'
@@ -33,6 +34,10 @@ const SETTINGS = (() => {
     number('wall', 'Outer walls (mm)', 4, 0.8, 20, 0.2, 'boxFine'),
     number('floor', 'Floor (mm)', 4, 0.6, 20, 0.2, 'boxFine'),
     choice('boxInk', 'Colour', 'f5', 'boxInk'),
+    toggle('recesses', 'Recesses underneath, for feet or magnets', false, 'base'),
+    number('recessWidth', 'Recess diameter (mm)', 10, 3, 25, 0.1, 'base', on('recesses')), // a printer can bridge a gap this wide without supports
+    number('recessDepth', 'Recess depth (mm)', 1, 0.2, 10, 0.1, 'base', on('recesses')),
+    number('recessInset', 'Centre to edge (mm)', 8, 3, 100, 0.5, 'base', on('recesses')),
 
     toggle('dividers', 'Divide into sections', true, 'divide'),
     number('columns', 'Sections across', 4, 1, MOST_LINES, 1, 'sections', on('dividers')),
@@ -113,6 +118,7 @@ const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w), loose = set => set.dividers && set.looseDividers.length > 0;
   const inUse = set => loose(set) && set.looseDividers.some(id => dividerThere(layoutFrom(set), id));
   return {
+    recesses: set => set.recesses,
     asWhole: set => set.sizeBy !== 'section',
     bySection: set => set.sizeBy === 'section',
     dividers: set => set.dividers,
@@ -236,6 +242,7 @@ function boxFrom(set) {
   const typed = measured(set), size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((typed[k] + (set.sizeBy === 'outside' ? 0 : v)) * 1000) / 1000]));
   return { ...size, ease: EASE, trays: set.tray ? traysFrom(set, size) : null, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
+    recess: set.recesses ? { ...pocketFor(set.recessWidth, set.recessDepth), inset: set.recessInset } : null,
     layout: layoutFrom(set), raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
     cutouts: set.cutouts.length ? { at: set.cutouts, width: set.cutoutWidth, depth: set.cutoutDepth } : null,
     holes: set.floorHoles.length ? { at: set.floorHoles, width: set.floorHoleWidth } : null,

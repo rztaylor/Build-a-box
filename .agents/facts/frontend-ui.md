@@ -14,7 +14,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The sections are Box dimensions, Inside, Lift-out trays, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
 - Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
-- The preview turns to face what the open section changes. The trays and the lid are left off while Inside is open. While Lift-out trays is, the lid and the trays above the one being worked on are, so that each plan is of what is on show.
+- The preview turns to face what the open section changes. The trays and the lid are left off while Inside is open. While Lift-out trays is, the lid and the trays above the one being worked on are, so that each plan is of what is on show. When the recesses under the base are switched on, or one of their fields is entered, it turns to look from below, unless it does so already.
 
 ## The list of parts
 
