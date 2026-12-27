@@ -17,8 +17,9 @@ function makeUnsaved({ LAST, BEFORE, designs, shelf, able }) {
   const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
   // `seen` has the keys of pictures that this page has had, and `missed` of those that it
   // tried to read and could not.
+  // `copied` has those of boxes that were put aside.
   let held = new Set(), mine = null, owed = null;
-  const seen = new Set(), missed = new Set(), refersTo = (...boxes) => new Set(boxes.flat().flatMap(designs.picturesOf));
+  const seen = new Set(), missed = new Set(), copied = new Set(), refersTo = (...boxes) => new Set(boxes.flat().flatMap(designs.picturesOf));
   const withHeld = box => ({ ...box, held: designs.picturesOf({ faces: box.faces }).filter(key => held.has(key)) });
   const aside = (box, why) => ({ ...box, name: `${String(box.name || 'My box').slice(0, 40)} (${why})` });
 
@@ -28,7 +29,7 @@ function makeUnsaved({ LAST, BEFORE, designs, shelf, able }) {
   function replace(key, box) {
     const old = stored(key), left = refersTo(box, stored(key === LAST ? BEFORE : LAST), shelf.old());
     const lost = Array.isArray(old?.held) && old.held.some(key => !designs.isSample(key) && !left.has(key) && !seen.has(key) && (!able() || missed.has(key)));
-    if (key === LAST && owed) { if (!shelf.putAside(owed)) return false; owed = null; } else if (lost && !shelf.putAside(aside(old, 'put aside'))) return false;
+    if (key === LAST && owed) { if (!shelf.putAside(owed)) return false; owed = null; } else if (lost) { if (!shelf.putAside(aside(old, 'put aside'))) return false; for (const key of refersTo(old)) copied.add(key); }
     return store(key, withHeld(box));
   }
 
@@ -51,8 +52,8 @@ function makeUnsaved({ LAST, BEFORE, designs, shelf, able }) {
       held = new Set(await shelf.keepPictures(bytes, () => refersTo(stored(LAST), stored(BEFORE), shelf.old())));
       if (mine && localStorage.getItem(LAST) === mine) { store(LAST, withHeld(JSON.parse(mine))); mine = localStorage.getItem(LAST); }
     },
-    // Whether any of these pictures is not known to be on the shelf. The sample need not be.
-    lacks: canvases => Object.keys(canvases).some(key => !designs.isSample(key) && !held.has(key)),
+    // Whether a box with this picture was put aside on this visit.
+    isAside: key => copied.has(key),
     // Puts the last box aside as it is, now or, if there is no room, before it is replaced.
     // Gives whether it was done.
     putLastAside(why) { owed = aside(stored(LAST), why); if (shelf.putAside(owed)) owed = null; return !owed; },

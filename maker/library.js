@@ -47,27 +47,46 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
 
   // ---------- the box being worked on ----------
   // Its settings are stored at every change, and its pictures only when they change.
-  let shelved = '', turn = Promise.resolve(), warned = '';
+  let shelved = '', turn = Promise.resolve(), warned = '', left = {};
+  // The walls that had a sample in place of a picture that could not be read, with the key of
+  // that picture and what was last said of it. `retry` was said with them. `unsure` are those
+  // of these walls whose picture the saved design may have: all of them, until it is replaced.
+  let standing = [], unsure = [], retry = '';
   const sum = canvases => Object.keys(canvases).sort().join();
   const bytesOf = async canvases => Object.fromEntries(await Promise.all(Object.entries(canvases).map(async ([key, canvas]) => [key, await pictures.bytesOf(canvas)])));
   // A warning about the box on the page. It is given once for each box, as it is no use
   // to have it back at every change after it has been closed.
   const warn = text => { if (text === warned) return; if (warned) note(warned, false); warned = text; if (text) note(text); };
-  const introduce = notes => { warned = ''; tell(notes); };
+  const introduce = notes => { warned = ''; tell(notes); const { design, away } = now(); standing = away.map(side => ({ side, key: design.faces[side].picture, said: designs.standsIn(side) })); unsure = away; };
+  // Whether the saved design has more than this one. A sample that is changed is no longer
+  // there only for now, but it is again if it is put back as it was.
+  const hasLess = away => !!known && (!!known.less || unsure.some(side => !away.includes(side)));
   function keep() {
-    const { design, canvases } = now();
-    if (!boxes.keepLast({ ...design, filaments: inks(), signature, known, filed }, canvases)) { warn('This browser has no room left, so this box is forgotten when you close the page. Save it to a file, under Save design.'); return; }
-    if (unsaved() || known?.less) at.savedNote.textContent = ''; // which no longer says how it is
+    const { design, canvases, away } = now(), less = hasLess(away);
+    if (!boxes.keepLast({ ...design, filaments: inks(), signature, known: known && { ...known, less }, filed }, canvases)) { warn('This browser has no room left, so this box is forgotten when you close the page. Save it to a file, under Save design.'); return; }
+    for (const wall of standing) {
+      const { side, key, said } = wall, face = design.faces[side], instead = !face ? 'no longer has' : `now has ${own(face.picture) ? 'the picture you chose' : 'the sample picture'} instead of`;
+      wall.said = away.includes(side) ? designs.standsIn(side) : `The ${side} wall ${instead} the picture that could not be read.${boxes.isAside(key) ? ' The box as it was is under Load design, with “(put aside)” after its name.' : ''}`;
+      if (wall.said !== said) { note(said, false); note(wall.said); if (!away.length) note(retry, false); }
+    }
+    if (unsaved() || less) at.savedNote.textContent = ''; // which no longer says how it is
     if (sum(canvases) === shelved) return;
-    shelved = sum(canvases);
-    turn = turn.then(() => sum(now().canvases) === shelved && shelve());
+    const these = shelved = sum(canvases);
+    turn = turn.then(() => sum(now().canvases) === these && shelve());
   }
   // Puts the pictures of the box on the page on the shelf. Gives why it could not, or ''.
+  // Those of the box that was just left go with them, in case another window took them off
+  // before there was a record that refers to them. Another box may be left meanwhile.
   async function shelve() {
-    const { canvases, own } = now(), here = () => sum(canvases) === sum(now().canvases);
-    try { await boxes.keepPictures(await bytesOf(canvases)); if (here()) warn(''); return ''; } catch (error) {
-      const why = await trouble(error);
-      if (own && here()) { shelved = null; warn(`${why}, so the pictures of this box are lost when you close the page. Save it to a file, under Save design.`); } // the next change tries again
+    const { canvases, own: mine } = now(), given = left, here = () => sum(canvases) === sum(now().canvases);
+    try { await boxes.keepPictures(await bytesOf({ ...given, ...canvases })); if (left === given) left = {}; if (here()) warn(''); return ''; } catch (error) {
+      const why = await trouble(error), before = Object.keys(left).some(key => own(key) && !Object.hasOwn(canvases, key));
+      if (here() && (mine || before)) {
+        shelved = null; // the next change tries again
+        const [lost, way] = !before ? ['this box are', 'Save it to a file, under Save design.'] : !mine ? ['the box before this one may be', 'Open that box again, under Load design, and save it to a file.']
+          : ['this box and the one before it may be', 'Save this one to a file, under Save design. Then open the other, under Load design, and save it to a file too.'];
+        warn(`${why}, so the pictures of ${lost} lost when you close the page. ${way}`);
+      }
       return why;
     }
   }
@@ -117,7 +136,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     }
     const { design, canvases, notes, less } = await draw(found);
     if (aside) notes.push(`As it was, this box ${where}`);
-    if (unread.some(own)) notes.push(`${unreadable(why)}, but nothing was deleted. To try again, close this page and open it again. You can change the rest of the box meanwhile.`);
+    if (unread.some(own)) notes.push(retry = `${unreadable(why)}, but nothing was deleted. To try again, close this page and open it again. You can change the rest of the box meanwhile.`);
     place(design, canvases); introduce(notes);
     // What was left out is a change to it, as is whatever was changed on the last visit.
     signature = typeof last.signature === 'string' ? last.signature : null; known = last.known ? { ...last.known, less: !!(less || last.known.less) } : null; filed = last.filed === true;
@@ -135,17 +154,20 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     return new Promise(done => { at.question.onclose = () => done(at.question.returnValue); });
   }
   // Keeps the box on the page as the one before, for another to take its place. Gives why
-  // it cannot be done, or ''. Its pictures are made sure of first, and whoever calls this
-  // puts the other box on the page and calls keep at once, so that each box is stored
-  // whole at every moment.
+  // it cannot be done, or ''. Its pictures are made sure of first, on the shelf itself, as
+  // another window may have taken them off since. Whoever calls this puts the other box on
+  // the page and calls keep at once, so that each box is stored whole at every moment.
   async function setAside() {
+    if (able) await refresh(); // early in a visit it is not known yet whether the browser answers, and the box before may go
     await turn;
-    while (boxes.lacks(now().canvases)) { // again if a picture has arrived meanwhile
+    for (let was = null; now().own && was !== sum(now().canvases);) { // again if a picture has arrived meanwhile
+      was = sum(now().canvases);
       const why = await shelve();
       if (why) return why;
     }
     if (!boxes.keepBefore(now().design)) return 'This browser has no room left';
-    shelved = null; // so that what only the box before that one had goes
+    const { canvases, own } = now();
+    left = own ? canvases : {}; shelved = null; // so that what only the box before that one had goes
     return '';
   }
   // Makes sure that nothing is lost by putting another design on the page. Gives false
@@ -197,8 +219,8 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   const openRow = row => open(async () => {
     const refused = why => ({ error: `${unreadable(why)}, so nothing was opened. Nothing was deleted either. Close this page and open it again.` });
     if (row.old || row.before) {
-      const box = row.old || boxes.before(), { found, unread, why } = await boxes.picturesOf(box);
-      return unread.some(own) ? refused(why) : { given: { ...box, pictures: found }, loose: row.before };
+      const box = row.old || boxes.before(), { found, unread, why } = await boxes.picturesOf(box), still = row.before ? await bytesOf(left) : {}; // those just left may not be on the shelf, or not be readable there
+      return unread.some(key => own(key) && !Object.hasOwn(still, key)) ? refused(why) : { given: { ...box, pictures: { ...still, ...found } }, loose: row.before };
     }
     const found = await shelf.get(row.id).catch(refused);
     if (found?.error) return found;
@@ -217,13 +239,13 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     return saving;
   };
   // A picture that could not be read cannot be copied, so nothing is saved without it.
-  const lacks = away => away.length ? [`The ${away.join(' and ')} picture could not be read, so the box was not saved. It would lose it. Close this page and open it again, or choose another picture.`] : null;
+  const lacks = away => away.length ? [`The ${away.join(' and ')} picture could not be read, so the box was not saved. The saved design would be without it. Close this page and open it again, or choose another picture.`] : null;
   const save = alone(async say => {
     const without = lacks(now().away);
     if (without) { say(without); return false; }
     at.name.value = at.name.value.trim() || 'My box';
     const { design, canvases } = now();
-    for (let mine = known?.less ? null : known; ;) {
+    for (let mine = hasLess([]) ? null : known; ;) {
       let done;
       try { done = await shelf.save(design, await bytesOf(canvases), mine); } catch (error) {
         const why = await trouble(error);
@@ -231,7 +253,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
         return false;
       }
       const { clash } = done;
-      if (!clash) { known = done; signature = designs.signature(design); filed = false; keep(); refresh(); say([`Saved as “${design.name}”.`]); return true; }
+      if (!clash) { known = done; unsure = []; signature = designs.signature(design); filed = false; keep(); refresh(); say([`Saved as “${design.name}”.`]); return true; }
       const why = clash.id !== known?.id ? 'Another design has that name. It would be lost.' : clash.stamp !== known.stamp ? 'It was changed in another window since you opened it here. Those changes would be lost.' : 'Some of what is saved in it could not be used here, and was left out. That would be lost.';
       if (!await ask(`Replace “${clash.name}”?`, `${why} To keep both, cancel and save this one under another name.`, [['yes', 'Replace it']])) { say([]); return false; }
       mine = clash;

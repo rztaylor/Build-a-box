@@ -35,7 +35,7 @@ function makeDesigns({ sides, styles, fonts }) {
   const faceStart = { ...Object.fromEntries(each.map(s => [s.name, s.initial])), panX: 0.5, panY: 0.5 };
 
   const isSample = key => key.startsWith('sample');
-  // The keys of the pictures of a design, and of those that library.js notes in `held`.
+  // The keys of the pictures of a design, and of those that unsaved.js notes in `held`.
   const picturesOf = design => [...new Set([...(Array.isArray(design?.held) ? design.held : []), ...Object.values(design?.faces || {}).map(face => face?.picture)].filter(key => typeof key === 'string'))];
 
   // ---------- the page as a design ----------
@@ -47,6 +47,7 @@ function makeDesigns({ sides, styles, fonts }) {
   // the design has the former, so that nothing is lost.
   const faceOf = f => ({ picture: f.id, name: f.name, label: f.label, ...Object.fromEntries(Object.keys(faceStart).map(k => [k, f[k]])), matches: { ...f.overrides }, order: [...f.order] });
   const standIn = (f, face) => { f.away = { face, shown: JSON.stringify(faceOf(f)) }; }, isAway = f => !!f.away && JSON.stringify(faceOf(f)) === f.away.shown;
+  const standsIn = side => `The ${side} picture could not be read, so a sample picture is shown for now.`;
   function describe(name, set, faces) {
     const held = Object.fromEntries(sides.filter(s => set.walls[s] === 'plate').map(s => [s, { ...faceOf(faces[s]), ...isAway(faces[s]) && faces[s].away.face }])); // always in the same order, for signature
     const used = [set.boxInk, set.lidInk, ...Object.values(held).flatMap(f => [...Object.values(f.matches), ...f.order])];
@@ -230,7 +231,7 @@ function makeDesigns({ sides, styles, fonts }) {
       if (!checked.has(key)) checked.set(key, soundPicture(given));
       const { why, ...good } = checked.get(key), wait = unread.includes(key);
       if (why && !wait && !isSample(key)) { lose(dropPicture({ faces }, s, why)); continue; }
-      if (wait && !isSample(key)) notes.push(`The ${s} picture could not be read, so a sample picture is shown for now.`);
+      if (wait && !isSample(key)) notes.push(standsIn(s));
       face.picture = key; if (!why) pictures[key] = good;
       // The filaments chosen for its colours.
       const lost = new Set(), usable = id => {
@@ -275,5 +276,5 @@ function makeDesigns({ sides, styles, fonts }) {
   const fromFile = text => { try { return JSON.parse(text); } catch { return null; } }; // read says that it is not a design
   const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-') + '.json';
 
-  return { MOST_SIDE, faceStart, isSample, picturesOf, faceOf, standIn, isAway, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
+  return { MOST_SIDE, faceStart, isSample, picturesOf, standIn, isAway, standsIn, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
 }
