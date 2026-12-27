@@ -37,6 +37,7 @@ No version has been released yet, so everything is listed under Unreleased.
 
 - The box maker's page is rebuilt around a list of sections, the settings of the one you choose, and a preview that is always in view. Settings show only when they apply.
 - The section Faceplate pictures is now called Faceplates.
+- Two windows of the box maker no longer overwrite each other's box. The one changed last is your last box. If you did not save the other, it is under Load design, as “A box from another window”, and the start screen says so.
 - When a box can't be made, the reason appears beside the setting that caused it.
 - "Reset all settings" is replaced by picking a ready-made box. Filaments are kept, and have their own button to go back to the original ones.
 - Filaments chosen by hand, the print order and the number of colours stay when you change the size, the crop or your filaments, and the first two when you change the number of colours. A choice goes only when its filament is unticked or its colour is no longer in the picture, and the page says so. A filament that is not in your print order goes where it would without one, so the background stays at the bottom.

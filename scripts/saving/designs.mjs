@@ -50,6 +50,38 @@ export const designTests = {
     a.once('dialog', d => d.accept()); await row(a, 'Cards').getByText('Delete').click(); await a.waitForFunction(() => document.querySelectorAll('#designs b').length === 1);
     await row(a, 'Crate').getByText('Open').click(); await answer(a, 'Open without saving'); await ready(a); same(await a.inputValue('#width'), '111'); same(await a.inputValue('#designName'), 'Crate');
   },
+  'two windows with a box each lose neither': async ({ visit }) => {
+    const FROM = name => `A box from another window (${name})`, note = page => page.locator('#lastNote').textContent(), closeAll = async (...pages) => { for (const p of pages) await p.close(); };
+    const width = async page => { await tab(page, 'box'); return page.inputValue('#width'); }, lists = async (page, ...wanted) => { await tab(page, 'load'); await page.waitForFunction(text => JSON.stringify([...document.querySelectorAll('#designs b')].map(b => b.textContent)) === text, JSON.stringify(wanted)); };
+    let a = await visit(), b = await visit();
+    await preset(a, 'pens'); await choose(a, 'koi'); await tab(a, 'box'); await set(a, 'width', 171); const files = await parts(a); await stored(a);
+    await preset(b, 'plain'); await isNamed(b, 'Plain box'); await tab(b, 'box'); await set(b, 'width', 151); await ready(b); await closeAll(a, b);
+    a = await visit(); await a.waitForSelector('#resume:not([hidden])'); match(await note(a), /mm\. Another box, from another window, is under Load design\.$/);
+    await a.click('#carryOn'); same([await a.inputValue('#designName'), await width(a)], ['Plain box', '151']); await lists(a, FROM('Pen holder'));
+    await openRow(a, FROM('Pen holder')); await answer(a, 'Open without saving'); await isNamed(a, 'Pen holder'); same([await said(a), await width(a)], ['', '171']); same(await parts(a), files);
+    // It stays until it is deleted, and then its picture is still that of the box on the page.
+    await tab(a, 'load'); a.once('dialog', d => d.accept()); await row(a, FROM('Pen holder')).getByText('Delete').click(); await a.waitForFunction(() => document.querySelectorAll('#designs b').length === 1); await a.reload(); await a.waitForSelector('#resume:not([hidden])'); match(await note(a), /mm$/); await a.click('#carryOn'); same(await parts(a), files);
+    // However often they take turns, there is one of each, and none of a window that has its box in the usual place.
+    b = await visit(); await b.click('#carryOn'); for (const n of [1, 2, 3]) { await tab(b, 'box'); await set(b, 'width', 180 + n); await tab(a, 'box'); await set(a, 'width', 190 + n); }
+    await lists(a, 'The box before this one (Plain box)', FROM('Pen holder')); await lists(b, 'The box before this one (Plain box)');
+    await closeAll(b, a); a = await visit(); await a.click('#carryOn'); same(await width(a), '193'); await openRow(a, FROM('Pen holder')); await answer(a, 'Open without saving'); await a.waitForFunction(() => document.querySelector('#width').value === '183'); same(await parts(a).then(Object.keys), Object.keys(files));
+    // Both show the same box, and only one changes it. The other is as it was, with its picture.
+    await a.evaluate(() => localStorage.clear()); await a.reload(); await preset(a, 'pens'); await choose(a, 'koi'); await tab(a, 'box'); await set(a, 'width', 171); await stored(a);
+    b = await visit(); await b.click('#carryOn'); await choose(b, 'heron'); await stored(b); await a.waitForTimeout(500); await closeAll(a, b);
+    a = await visit(); await a.click('#carryOn'); same((await last(a)).faces.front.label, 'heron.png'); await openRow(a, FROM('Pen holder')); await answer(a, 'Open without saving'); await a.waitForFunction(() => document.querySelector('#name').textContent === 'koi.png'); same(await parts(a), files);
+    // A box is not kept twice if it is saved by name, or never changed. Nor is one that was only offered.
+    await a.evaluate(() => localStorage.clear()); await a.reload(); await preset(a, 'pens'); await set(a, 'width', 171); await save(a, 'Mine'); await saved(a, 'Mine'); b = await visit(); const c = await visit(); await preset(b, 'cards'); await isNamed(b, 'Card box'); await tab(b, 'box'); await set(b, 'height', 60);
+    await tab(a, 'box'); await set(a, 'width', 172); await save(a); await saved(a, 'Mine'); await closeAll(c); await lists(a, 'Mine', FROM('Card box')); await closeAll(a, b);
+    a = await visit(); await a.click('#startLoad'); await openRow(a, 'Mine'); await isNamed(a, 'Mine'); same(await width(a), '172');
+  },
+  'a box from another window can be deleted, and has to fit': async ({ visit }) => {
+    const FROM = 'A box from another window (Plain box)', a = await visit(), b = await visit();
+    await preset(b, 'plain'); await tab(b, 'box'); await set(b, 'width', 151); await preset(a, 'pens'); await isNamed(a, 'Pen holder'); await tab(a, 'load'); await row(a, FROM).waitFor();
+    a.once('dialog', d => d.accept()); await row(a, FROM).getByText('Delete').click(); await a.waitForFunction(() => !document.querySelectorAll('#designs b').length); await b.waitForTimeout(300);
+    await tab(a, 'box'); await set(a, 'width', 141); await b.waitForTimeout(300); await tab(a, 'load'); await a.waitForTimeout(300); same(await names(a), []); // it was not wanted, though it is still open there
+    await set(b, 'width', 152); await tab(a, 'box'); await a.evaluate(() => { const { setItem } = Storage.prototype; Storage.prototype.setItem = function (name, text) { if (name.startsWith('box-maker-window-')) throw new DOMException('full', 'QuotaExceededError'); return setItem.call(this, name, text); }; });
+    await set(a, 'width', 142); match(await said(a), /no room left, so this box is forgotten/); same([(await last(a)).name, (await last(a)).set.width], ['Plain box', 152]);
+  },
   'only changes to the design are asked about': async ({ visit }) => {
     const page = await visit(), leaves = async () => { await page.click('#again'); await preset(page, 'pens'); await page.waitForTimeout(400); return !await page.isVisible('#question'); };
     await preset(page, 'pens'); await ready(page); ok(await leaves(), 'nothing changed');

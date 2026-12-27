@@ -11,6 +11,7 @@
 //   designs, shelf, pictures   from makeDesigns, makeShelf and makePictures
 //   LAST, BEFORE   the localStorage keys of the box being worked on, and of the one
 //             that was worked on before it and replaced without being saved
+//   WINDOW    what the keys of the boxes that are open in other windows begin with
 //   now       gives the box on the page: its design, its pictures by their keys, whether
 //             any of them is the person's `own`, and `away`, the walls whose picture could
 //             not be read and that show a sample for now
@@ -27,6 +28,8 @@
 //   filaments   the filaments of this printer as they were stored. Before anything else
 //   restore     puts the last box back on the page. Nothing may be opened or changed until
 //               its promise is kept
+//   carryOn     to be called when the box that was brought back is shown, to be worked on
+//   elsewhere   gives how many boxes of other windows there are
 //   keep        to be called after every change to the box or the filaments
 //   forced      makes a change, given as a function, that nobody asked for: one that the
 //               page must make to a design because of the filaments or the size of the box.
@@ -35,7 +38,7 @@
 //   refresh     reads the list of designs again
 //   openPreset  opens a ready-made box, or one that starts from an item, given its name and
 //               all its settings, with `notes`, a list of things to know about it, if any
-function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, place, placed, listed, tell, note, newKey, download }) {
+function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, WINDOW, now, inks, place, placed, listed, tell, note, newKey, download }) {
   // What was last saved or opened: its signature, and which design on the shelf it is.
   // No signature means that the box on the page is kept nowhere. `known.less` means that
   // something in the saved design is not in this one, though nobody took it out. `filed`
@@ -43,7 +46,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   // page cannot know.
   let signature = null, known = null, filed = false;
   let able = true, fault = null;
-  const boxes = makeUnsaved({ LAST, BEFORE, designs, shelf, able: () => able });
+  const boxes = makeUnsaved({ LAST, BEFORE, WINDOW, designs, shelf, able: () => able });
   const unsaved = () => designs.signature(now().design) !== signature;
 
   // ---------- the box being worked on ----------
@@ -62,9 +65,14 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   // Whether the saved design has more than this one. A sample that is changed is no longer
   // there only for now, but it is again if it is put back as it was.
   const hasLess = away => !!known && (!!known.less || unsure.some(side => !away.includes(side)));
+  // `working` says that this window has a box of its own, and not just one to carry on with.
+  let working = false;
+  const carryOn = () => { working = true; }, FORGOTTEN = 'This browser has no room left, so this box is forgotten when you close the page. Save it to a file, under Save design.';
+  const record = (design, less) => ({ ...design, filaments: inks(), signature, known: known && { ...known, less }, filed });
   function keep() {
     const { design, canvases, away } = now(), less = hasLess(away);
-    if (!boxes.keepLast({ ...design, filaments: inks(), signature, known: known && { ...known, less }, filed }, canvases)) { warn('This browser has no room left, so this box is forgotten when you close the page. Save it to a file, under Save design.'); return; }
+    working = true;
+    if (!boxes.keepLast(record(design, less), canvases)) { warn(FORGOTTEN); return; }
     for (const wall of standing) {
       const { side, key, said } = wall, face = design.faces[side], instead = !face ? 'no longer has' : `now has ${own(face.picture) ? 'the picture you chose' : 'the sample picture'} instead of`;
       wall.said = away.includes(side) ? designs.standsIn(side, face) : `The ${designs.placeOf(side)} ${instead} the picture that could not be read.${boxes.isAside(key) ? ' The box as it was is under Load design, with “(put aside)” after its name.' : ''}`;
@@ -92,8 +100,16 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     }
   }
   // Another window has stored the box it is working on, and may have taken the pictures of
-  // this one off the shelf.
-  addEventListener('storage', e => { if (e.key === LAST) shelved = null; });
+  // this one off the shelf. If the box here is saved nowhere else, it is kept beside that one.
+  addEventListener('storage', e => {
+    if (boxes.ownDeleted(e)) working = false; // it is not wanted, until it is changed again
+    if (boxes.isOther(e)) refresh();
+    if (e.key !== LAST) return;
+    shelved = null;
+    if (!working || !unsaved() && !filed) return;
+    const { design, away } = now(), done = boxes.keepOwn(record(design, hasLess(away)));
+    if (done) turn = turn.then(shelve); else if (done === false) warn(FORGOTTEN);
+  });
 
   const own = key => !designs.isSample(key), unreadable = why => isSilent(why) ? 'The browser’s storage does not answer' : 'This browser could not read its storage';
 
@@ -201,8 +217,8 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
 
   // ---------- opening ----------
   // `find` gives a design from anywhere, with its `id` and `stamp` if it is on the shelf,
-  // and `loose` if it is the box before this one, which is kept nowhere for long and whose
-  // pictures are on the shelf by their keys. Or it gives an error.
+  // and `loose` if it is the box before this one or from another window, which is not saved
+  // and whose pictures are on the shelf by their keys. Or it gives an error.
   const MOST_FILE = 4e8; // more than four of the biggest pictures take
   let opening = false;
   async function open(find, told) { // told: what to say of it instead of what came up in reading it
@@ -222,9 +238,11 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   const openPreset = ({ name, set, notes = [] }) => open(async () => ({ given: { version: 1, name, set } }), notes);
   const openRow = row => open(async () => {
     const refused = why => ({ error: `${unreadable(why)}, so nothing was opened. Nothing was deleted either. Close this page and open it again.` });
-    if (row.old || row.before) {
-      const box = row.old || boxes.before(), { found, unread, why } = await boxes.picturesOf(box), still = row.before ? await bytesOf(left) : {}; // those just left may not be on the shelf, or not be readable there
-      return unread.some(key => own(key) && !Object.hasOwn(still, key)) ? refused(why) : { given: { ...box, pictures: { ...still, ...found } }, loose: row.before };
+    if (row.old || row.before || row.other) {
+      const box = row.old || (row.before ? boxes.before() : boxes.other(row.other));
+      if (!box) { refresh(); return { error: 'That box is no longer there. It was changed or deleted in another window.' }; }
+      const { found, unread, why } = await boxes.picturesOf(box), still = row.before ? await bytesOf(left) : {}; // those just left may not be on the shelf, or not be readable there
+      return unread.some(key => own(key) && !Object.hasOwn(still, key)) ? refused(why) : { given: { ...box, pictures: { ...still, ...found } }, loose: !row.old };
     }
     const found = await shelf.get(row.id).catch(refused);
     if (found?.error) return found;
@@ -290,6 +308,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     at.none.hidden = !able || rows.length > 0; listed(able ? rows.length : null);
     for (const line of at.where) line.hidden = able;
     if (before) rows.push({ name: `The box before this one${before.name ? ` (${before.name})` : ''}`, before: true });
+    for (const { key, box } of boxes.others()) rows.push({ name: `A box from another window${box.name ? ` (${box.name})` : ''}`, other: key });
     list.draw(rows, changed);
   }
   // Why something could not be kept, to begin a sentence with. Not every browser says
@@ -302,8 +321,8 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   const failed = async error => { at.loadNote.textContent = `${await trouble(error)}, so nothing was changed.`; };
   async function forget(row) {
     if (!confirm(`Delete “${row.name}”? This cannot be undone.`)) return;
-    try { await shelf.remove(row.id); } catch (error) { failed(error); return; }
-    if (row.id === known?.id) { known = null; signature = null; keep(); } // the box on the page is now the only copy
+    if (row.other) boxes.dropOther(row.other); else try { await shelf.remove(row.id); } catch (error) { failed(error); return; }
+    if (row.id && row.id === known?.id) { known = null; signature = null; keep(); } // the box on the page is now the only copy
     await refresh(true); (at.list.querySelector('button') || at.fromFile).focus();
   }
   async function rename(row, name) {
@@ -324,5 +343,5 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   at.toFile.onclick = () => toFile(answer);
   at.fromFile.onchange = () => { const file = at.fromFile.files[0]; if (file) openFile(file); at.fromFile.value = ''; };
 
-  return { filaments, restore, keep, forced, refresh, openPreset };
+  return { filaments, restore, carryOn, elsewhere: () => boxes.others().length, keep, forced, refresh, openPreset };
 }
