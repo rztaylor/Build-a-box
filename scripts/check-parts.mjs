@@ -133,6 +133,13 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
     'the box and its lid are drawn in their own colours': () => {
       same(['box', 'lid', 'cap'].map(key => joined.find(p => p.key === key).look.levels[0].hex), [colours.box, colours.lid, colours.box]);
     },
+    'a lid with a picture is drawn in the filaments of its picture, lies with its section open, and is picked like a wall': () => {
+      const list = partsOf({ lid: 3, width: 60, depth: 45, height: 40, walls: { ...every('plain'), front: 'plate' }, lidPicture: { step: 0.6 } }), lid = list.find(p => p.key === 'lid');
+      same(lid.look.levels.map(l => Math.round(l.to * 10) / 10), [3, 3.6, 4.2, 4.8]); same([lid.look.mark, lid.wall, lid.note, lid.file], [undefined, 'lid', '3 filament changes', 'box-lid']);
+      same(['lid', 'picture', 'walls'].map(section => viewFor(list, 'lid', { section })), ['lid', 'lid', 'together']);
+      same([viewFor(list, 'front', { wall: 'lid' }), viewFor(list, 'lid', { wall: 'front' }), viewFor(list, 'box', { wall: 'lid' })], ['lid', 'front', 'box']);
+      same([joined.find(p => p.key === 'lid').wall, viewFor(joined, 'front', { wall: 'lid' })], [null, 'together']); // without one
+    },
     'only a part that is there can be shown, and otherwise the whole box is': () => {
       same([viewsOf(open), viewsOf([])], [['together', 'box'], ['together']]);
       same(viewsOf(one), ['together', 'apart', 'box', 'front', 'cap', 'fitTest']);

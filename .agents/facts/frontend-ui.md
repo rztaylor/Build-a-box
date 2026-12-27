@@ -11,7 +11,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 - It opens on a start screen with "Carry on with your last box" when there is one, then the items to start from, then the ready-made boxes. Either way the editor opens on Box dimensions.
 - The editor has three parts, left to right: the list of sections, the settings of the chosen section, and the 3D preview.
-- The sections are Box dimensions, Inside, Lift-out trays, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
+- The sections are Box dimensions, Inside, Lift-out trays, Lid, Outer walls, Faceplates (only when a wall has one or the lid has a picture) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
 - Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
 - The preview turns to face what the open section changes. The trays and the lid are left off while Inside is open. While Lift-out trays is, the lid and the trays above the one being worked on are, so that each plan is of what is on show. When the recesses under the base are switched on, or one of their fields is entered, it turns to look from below, unless it does so already.
@@ -24,14 +24,20 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The chosen part stays chosen while settings change. If it no longer exists, everything is shown together.
 - Each part names the sections in which it stays on show alone (`sections` in `maker/parts.js`). They are not every section that changes it: the width changes the lid, but is better seen on the whole box. Opening another section that designs the box shows everything together. Filaments, Print and download, Load design and Save design leave the view as it is.
 - A faceplate shown alone is always the one being edited. Choosing it in the list picks its wall, and picking another wall shows that wall's faceplate, or everything together if it has none. The exception is while the design cannot be made: the preview is then faded and out of date, and may still show the faceplate of a wall that no longer has one.
+- The lid is edited in the same way once it has a picture: choosing it in the list, or opening Lid, makes its picture the one being edited.
 
 ## The lid
 
-- Decoration says what is on the lid besides its text: nothing or a pattern. Another kind of decoration is another choice there. The settings of the pattern are not those of the walls, and are kept while it is off.
+- Decoration says what is on the lid besides its text: nothing, a pattern, or a picture in place of the text. Another kind of decoration is another choice there. The settings of the pattern are not those of the walls, and are kept while it is off.
 - With a pattern there is one height, of the pattern and the text, so Letter depth is out of sight. The note about the text says so.
 - A pattern must have room for one whole repeat behind the pull or beside it, though 24 mm is enough of any. The text is not counted: how much of the pattern it leaves is a matter of taste. In a box measured by section, the reason asks for deeper rows, never for a deeper box.
 - Dots have no lines, so they have no line width.
-- A lid with gaps in it cannot be downloaded. The status line names it and suggests a slightly different size for its pattern, as half a millimetre more or less cured the lid it was tried on. The other parts can still be downloaded.
+- A lid with gaps in it cannot be downloaded. The status line names it and suggests a slightly different size for its pattern, as half a millimetre more or less cured the lid it was tried on. For a picture it suggests more smoothing or another crop. The other parts can still be downloaded.
+- With a picture, the settings of the text and the lid's own Colour are out of sight and kept. The page says which of the two is built, and which text is kept.
+- The picture is chosen, cropped, matched and ordered in the section for faceplates, where the lid is one more choice beside the walls. The section is called Faceplates, Faceplates and lid, or Lid picture, by what is in it. The settings there that are for the whole box, such as Height per colour, hold for the lid too. Base layer does not, so it is out of sight while the lid is edited. If it is wrong then, the reason goes beside the choice of wall.
+- A picture that is pasted or dropped while the section Lid is open goes to the lid, once it has a picture. In Outer walls it goes to a faceplate and never to the lid. If no wall has a faceplate, the page says to make one first.
+- The lid's picture cannot be made from typed text. The lid has text of its own.
+- A picture needs 20 mm from front to back. The reason gives the depth that would do, or by section the row or rows to make deeper, and the pulls that leave enough room. It follows the same rules as that of a pattern, in `lidDecorFaults`. Taking the picture off is offered too. If the lid has text, that would come back and may not fit, so then it is offered only if nothing else helps.
 
 ## Faceplates
 

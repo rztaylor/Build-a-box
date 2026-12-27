@@ -33,7 +33,7 @@
       <button role="tab" id="tab-tray" data-tab="tray" aria-controls="panel-tray"><b>Lift-out trays</b><i id="sum-tray"></i></button>
       <button role="tab" id="tab-lid" data-tab="lid" aria-controls="panel-lid"><b>Lid</b><i id="sum-lid"></i></button>
       <button role="tab" id="tab-walls" data-tab="walls" aria-controls="panel-walls"><b>Outer walls</b><i id="sum-walls"></i></button>
-      <button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture" data-when="plates"><b>Faceplates</b><i id="sum-picture"></i></button>
+      <button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture" data-when="pictures"><b data-title="picture">Faceplates</b><i id="sum-picture"></i></button>
       <button role="tab" id="tab-print" data-tab="print" aria-controls="panel-print"><b>Print and download</b><i id="sum-print"></i></button>
       <span class="group" role="presentation">Settings</span>
       <button role="tab" id="tab-filaments" data-tab="filaments" aria-controls="panel-filaments"><b>Filaments</b><i id="sum-filaments"></i></button>
@@ -127,6 +127,8 @@
       <p class="small" data-when="lid">It slides in from the front and clicks shut. <span id="pullNote"></span> <span data-when="frontPlate">It also holds in the front frame’s cap, so slide it off to change that faceplate.</span></p>
       <div data-slot="lidLook"></div>
       <p class="small" id="textNote" data-when="lidText"></p>
+      <button class="main" data-go="picture" data-face="lid" data-when="lidPicture">Choose its picture</button>
+      <p class="small" id="lidPictureNote" data-when="lidPicture"></p>
     </section>
     <details data-when="lid"><summary>Fine-tune</summary><div data-slot="lidFine"></div></details>
   </div>
@@ -154,17 +156,17 @@
     <p class="small" id="everyNeeds" hidden></p>
   </div>
   <div class="panel" role="tabpanel" id="panel-picture" aria-labelledby="tab-picture" hidden>
-    <h2>Faceplates</h2>
-    <div class="seg wide" id="whichPlate" data-when="manyPlates" role="group" aria-label="Which faceplate"><button data-plate="front">Front</button><button data-plate="right">Right</button><button data-plate="back">Back</button><button data-plate="left">Left</button></div>
+    <h2 data-title="picture">Faceplates</h2>
+    <div class="seg wide" id="whichPlate" data-when="manyPictures" role="group" aria-label="Which faceplate, or the lid"><button data-plate="front">Front</button><button data-plate="right">Right</button><button data-plate="back">Back</button><button data-plate="left">Left</button><button data-plate="lid">Lid</button></div>
     <section>
       <div data-slot="plateFrom"></div>
-      <div class="drop" data-when="platePicture"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg"></label><button id="fromGallery" aria-haspopup="dialog">Choose from the gallery</button><p class="small" id="name"></p></div>
+      <div class="drop" data-when="fromPicture"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg"></label><button id="fromGallery" aria-haspopup="dialog">Choose from the gallery</button><p class="small" id="name"></p></div>
     </section>
     <section data-when="plateText">
       <div data-slot="plateText"></div>
       <p class="small" id="plateNote" data-when="plateWords"></p>
     </section>
-    <section data-when="platePicture">
+    <section data-when="fromPicture">
       <h3>Crop</h3>
       <p class="small" id="opening"></p>
       <div id="crop"><canvas id="whole"></canvas><div id="box" tabindex="0" role="group" aria-label="Part of the image to print. Arrow keys move it, plus and minus resize it."><i data-corner="0,0"></i><i data-corner="1,0"></i><i data-corner="0,1"></i><i data-corner="1,1"></i></div></div>
@@ -174,12 +176,12 @@
     </section>
     <details><summary>Colours and print order</summary><div>
       <div data-slot="colours"></div>
-      <section data-when="platePicture"><section id="matched">
+      <section data-when="fromPicture"><section id="matched">
         <ul id="matches"></ul>
         <button id="rematch" hidden>Match automatically again</button>
       </section></section>
       <h3>Print order <span class="small">Lowest first. Every printed layer is a single colour.</span></h3>
-      <p class="small" id="unmade">This is shown once the faceplate has been made.</p>
+      <p class="small" id="unmade">This is shown once the part has been made.</p>
       <section id="made">
         <ol id="levels"></ol>
         <button id="reorder" hidden>Use the automatic order</button>
@@ -198,7 +200,8 @@
     <section>
       <p>Each part in the list with the preview has its own download: an STL file, already the right way up to print without supports.</p>
       <button class="main" id="toParts">Show the parts</button>
-      <p class="small" data-when="plates">A faceplate changes filament as it prints. Its changes are under Faceplates, in Colours and print order.</p>
+      <p class="small" data-when="plates">A faceplate changes filament as it prints. Its changes are under <span data-title="picture">Faceplates</span>, in Colours and print order.</p>
+      <p class="small" data-when="lidPicture">The lid changes filament as it prints, for its picture. Its changes are under <span data-title="picture">Lid picture</span>, in Colours and print order.</p>
     </section>
     <section data-when="joins">
       <h3>Fit</h3>
@@ -236,7 +239,7 @@
     <button class="main" id="saveDesign">Save on this computer</button>
     <button id="exportDesign">Save to a file</button>
     <p class="small" id="savedNote" role="status"></p>
-    <p class="small">A file holds the whole design<span data-when="plates">, pictures and their file names included</span>. Keep it as a copy, or open it on another computer. Filaments belong to your printer, so they are not part of a design.</p>
+    <p class="small">A file holds the whole design<span data-when="pictures">, pictures and their file names included</span>. Keep it as a copy, or open it on another computer. Filaments belong to your printer, so they are not part of a design.</p>
   </div>
   </div>
   <div class="stage">

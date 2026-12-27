@@ -1,11 +1,12 @@
 // The check of the sliding lid, run by check.mjs: that each pull prints without
 // supports, gives a finger something to pull on, leaves enough lid beneath it and stays
 // within the area it is said to take up, and that text and patterns keep clear of it, of
-// each other and of all that slides and clicks. It is given the maker's own functions and
-// says what is wrong, if anything.
+// each other and of all that slides and clicks. The same goes for a picture on the lid, whose
+// levels must also be at their heights. It is given the maker's own functions and says what
+// is wrong, if anything.
 import { deepStrictEqual as same, ok } from 'node:assert';
 
-export function checkLids({ make, lidRoom, pullArea, leastLid, boxOf, RAISED, INSET, styles }) {
+export function checkLids({ make, makeLid, drawnLid, lidRoom, pictureRoom, pullArea, leastLid, boxOf, withPicture, RAISED, INSET, styles }) {
   const PULLS = ['ridge', 'scoop', 'notch', 'none'], HOLLOW = ['scoop', 'notch'], THICK = [2, 2.4, 3, 5, 8];
   const near = (a, b) => Math.abs(a - b) < 1e-3;
   // The triangles of a mesh, each with its corners, its area and which way it faces.
@@ -157,6 +158,47 @@ export function checkLids({ make, lidRoom, pullArea, leastLid, boxOf, RAISED, IN
     },
     'the fit test has the same lid, whether the real one has a pattern or not': () => {
       for (const pull of PULLS) same(make(patterned({ pull })).fitTest.positions, make(boxOf({ lid: 3, pull })).fitTest.positions, pull);
+    },
+  });
+  // ---------- a picture on the lid ----------
+  const PICTURED = boxes.flatMap(changes => PULLS.map((pull, i) => withPicture(boxOf({ lid: 3, width: 60, depth: 55, ...changes, ...changes.depth && { depth: 57 }, pull, colours: 2 + i, lidPicture: { step: 0.6 } })))).map(b => [b, makeLid(b)]);
+  const pictured = b => `a picture of ${b.colours} colours on a lid of ${b.width} × ${b.depth} mm with ${b.pull}`;
+  Object.assign(tests, {
+    'a picture adds nothing to the edges, the underside, the springs or the pull of the lid': () => {
+      for (const [b, mesh] of PICTURED) {
+        const before = cornersOf(makeLid({ ...b, lidPicture: null })), added = [...cornersOf(mesh)].filter(([key]) => !before.delete(key)).map(([, c]) => c), { x, y, width, height } = pictureRoom(b), room = [x, y, x + width, y + height], area = pullArea(b), size = [b.width - 2 * 1.8 - 2 * b.gap, furthest(mesh, 1)];
+        same([mesh.open, mesh.forced, before.size], [0, 0, 0], pictured(b)); ok(added.length > 20 && added.every(c => within(room)(c) && c[2] > b.lid - 1e-3 || area && within(area)(c)), `${pictured(b)} goes outside its room`); // a ridge has corners at the heights of the picture too
+        ok(x > 4.9 && y > 4.9 && size[0] - room[2] > 4.9 && size[1] - room[3] > 4.9 && (area ? near(y - area[3], 10) : near(y, 5)), `${pictured(b)} has room up to ${room}, too near something`); // room for a finger behind any pull
+      }
+    },
+    'each filament of a picture on the lid is a step above the last, from the top of the lid, and the right way round': () => {
+      for (const [b, mesh] of PICTURED) {
+        const { map, W, H, levels } = b.picture, { x, y, width, height } = pictureRoom(b), all = facesOf(mesh).filter(f => f.facing[2] > 0.99), up = n => b.lid + n * 0.6;
+        same(levels.length, b.colours); levels.forEach((l, n) => ok(near(l.to, up(n)) && near(l.from, n ? up(n - 1) : 0) && near(l.from / 0.2, Math.round(l.from / 0.2)), `${pictured(b)} changes at ${l.from}`));
+        // A coarse grid over the picture, whose first row is at the back.
+        let off = 0, seen = 0;
+        for (let j = 3; j < H; j += 31) for (let i = 5; i < W; i += 43) {
+          const [u, v] = [x + (i + 0.5) / W * width, y + height - (j + 0.5) / H * height], top = all.find(({ corners: [p, q, r] }) => [[p, q], [q, r], [r, p]].every(([s, t]) => (t[0] - s[0]) * (v - s[1]) - (t[1] - s[1]) * (u - s[0]) >= 0));
+          seen++; if (!top || !near(top.corners[0][2], up(map[j * W + i]))) off++;
+        }
+        ok(off < seen * 0.02, `${pictured(b)} has ${off} of ${seen} points at the wrong height`); // those on an outline
+      }
+    },
+    // One face with thousands of holes takes the engine a minute to cut into triangles, or
+    // goes wrong. So whatever is the ground here, the lid itself or a filament on it, must be
+    // cut up. This looks at the map that the engine is given, at how far one number goes on.
+    'a picture with many small dots is divided into tiles, on the bare lid as on every level': () => {
+      const [W, H] = [700, 500];
+      const longest = (lines, dots, at) => { let most = 0; for (let k = 0; k < lines; k++) for (let i = 0, run = 0; i < dots; i++) { run = i && at(k, i) === at(k, i - 1) ? run + 1 : 1; most = Math.max(most, run); } return most; };
+      for (const ground of [0, 1, 2]) {
+        const map = Uint8Array.from({ length: W * H }, (_, i) => i % W % 10 > 6 && Math.floor(i / W) % 10 > 6 ? (ground + 1) % 3 : ground), b = boxOf({ lid: 3, width: 90, depth: 70, pull: 'none', lidPicture: { step: 0.6 }, picture: { map, W, H, levels: [0, 1, 2] } });
+        const { art } = drawnLid(b), runs = [longest(H, W, (y, x) => art.map[y * W + x]), longest(W, H, (x, y) => art.map[y * W + x])], numbers = [...new Set(art.map)];
+        ok(runs.every(run => run <= 64), `one number goes on for ${runs} dots where the ground is level ${ground}`);
+        same([...new Set(numbers.map(n => art.heights[n].toFixed(1)))].sort(), [ground, (ground + 1) % 3].map(n => (3 + n * 0.6).toFixed(1)).sort());
+      }
+    },
+    'a lid made by itself is the one made with the other parts, and the fit test has no picture': () => {
+      for (const [b, mesh] of PICTURED.slice(0, 2)) { const parts = make(b); same(mesh, parts.lid); same(parts.fitTest.positions, make({ ...b, lidPicture: null }).fitTest.positions); }
     },
   });
   return Object.entries(tests).flatMap(([name, test]) => { try { test(); return []; } catch (e) { return [`${name}: ${e.message}`]; } });

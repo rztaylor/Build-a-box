@@ -129,6 +129,9 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
     [{ lid: true, lidDecor: 'pattern', depth: 30, width: 50 }, 'lidPatternSize', /^The lid has no room for one whole repeat of its pattern\. Make the size of one repeat 10\.5 mm or less, give the box a depth of 31\.1 mm, or choose no pull\.$/],
     [{ lid: true, lidDecor: 'pattern', depth: 30, lidPull: 'none', lidPatternSize: 80 }, 'lidPatternSize', /repeat 17\.5 mm or less, or give the box a depth of 36\.1 mm\.$/], // 24 mm is enough of any
     [{ lid: true, lidDecor: 'pattern', sizeBy: 'inside', depth: 24, wall: 3, width: 50, lidPull: 'scoop' }, 'lidPatternSize', /repeat 5\.5 mm or less, give the box a depth of 31\.1 mm inside, or choose no pull\.$/],
+    [{ lid: true, lidDecor: 'picture', depth: 30 }, 'lidDecor', /^From front to back, the lid has 2\.9 mm for a picture, which needs 20 mm\. Give the box a depth of 47\.1 mm, or take the picture off\.$/],
+    [{ lid: true, lidDecor: 'picture', sizeBy: 'inside', depth: 40, lidPull: 'scoop' }, 'lidDecor', /has 14\.9 mm .* a depth of 45\.1 mm inside, choose the rounded ridge or no pull, or take the picture off\.$/],
+    [{ lid: true, lidDecor: 'picture', step: 0 }, 'step', /number from 0\.1 to 5/], // though no wall has a faceplate
     // A panel round inset text takes 3 mm of the room on each side.
     [{ lid: true, lidDecor: 'pattern', lidText: 'HI', lidTextStyle: 'inset' }, 'lidText', /room for 139.8 × 47.9 mm/, { width: 145, height: 8 }],
     ...[['scoop', /^The thumb scoop needs a lid at least 2.4 mm thick/], ['notch', /^The front notch needs a lid at least 2.4 mm/]].map(([lidPull, reason]) => [{ lid: true, lidThickness: 2.2, lidPull }, 'lidPull', reason]),
@@ -640,14 +643,71 @@ export function checkRules({ faults, styleNeeds, lidNeeds, cutoutBars, holeBars,
       const recesses = { height: 60, recesses: true, recessWidth: 3, recessDepth: 1, recessInset: 15 }, near = { ...recesses, floorHoles: ['s0,0'], floorHoleWidth: 5 }, set = { height: 12, wall: 4, columns: 1, rowDepths: [15, 15] };
       for (const [changes, deeper] of [[recesses, true], [near, false], [{ ...set, rowDepths: [15, null] }, true], [set, false]]) { const { text, ids } = swapped(changes); same([/ 6\.5 mm or less/.test(text), /a depth of 49\.1 mm/.test(text), ids.includes('depth')], [true, deeper, deeper], text); }
     },
-    'senseless numbers with a pattern on the lid are refused, and nothing goes on without end': () => {
+    'senseless numbers with a pattern or a picture on the lid are refused, and nothing goes on without end': () => {
       const from = Date.now(), ODD = [NaN, -1e9, -5, 0, 1e-9, 1e9, Infinity];
-      for (const name of ['lidPatternSize', 'lidPatternLine', 'depth', 'gap', 'wall', 'layer']) for (const v of ODD) for (const more of [{}, { sizeBy: 'section', columnWidths: [40], rowDepths: [12] }, { sizeBy: 'section', columnWidths: [40], rowDepths: [v] }]) for (const lidPatternSize of [12, 80]) ok(Array.isArray(faults(plain({ width: 50, depth: 30, lid: true, lidDecor: 'pattern', lidPatternSize, ...more, [name]: v }))));
+      for (const name of ['lidPatternSize', 'lidPatternLine', 'depth', 'gap', 'wall', 'layer']) for (const v of ODD) for (const more of [{}, { sizeBy: 'section', columnWidths: [40], rowDepths: [12] }, { sizeBy: 'section', columnWidths: [40], rowDepths: [v] }]) for (const [lidDecor, lidPatternSize] of [['pattern', 12], ['pattern', 80], ['picture', 12]]) ok(Array.isArray(faults(plain({ width: 50, depth: 30, lid: true, lidDecor, lidPatternSize, ...more, [name]: v }))));
       ok(Date.now() - from < 5000, `it took ${Date.now() - from} ms`);
     },
-    'what a wall style or a lid needs is the same with a pattern on the lid that does not fit': () => {
-      const small = plain({ height: 14, width: 60, depth: 28, lid: true }), bad = { lidDecor: 'pattern', lidPatternSize: 80, lidPatternLine: 80 };
-      ok(lidNeeds(small)); same(lidNeeds({ ...small, ...bad }), lidNeeds(small)); for (const style of styles) same(styleNeeds({ ...small, ...bad }, sides, style), styleNeeds(small, sides, style), style);
+    'what a wall style or a lid needs is the same with a pattern or a picture on the lid that does not fit': () => {
+      const small = plain({ height: 14, width: 60, depth: 28, lid: true }), all = [{ lidDecor: 'pattern', lidPatternSize: 80, lidPatternLine: 80 }, { lidDecor: 'picture', lidText: 'HI', lidTextStyle: 'inset', lidTextDepth: 2.8 }];
+      ok(lidNeeds(small)); for (const bad of all) same(lidNeeds({ ...small, ...bad }), lidNeeds(small)); for (const bad of all) for (const style of styles) same(styleNeeds({ ...small, ...bad }, sides, style), styleNeeds(small, sides, style), style);
+    },
+    'what is offered for a lid too small for its picture helps on its own, and no less will do': () => {
+      const names = { ridge: /the rounded ridge/, none: /no pull/ }, clears = set => !faults(set).length;
+      for (const sizeBy of ['outside', 'inside']) for (const lidPull of ['ridge', 'scoop', 'notch', 'none']) for (const gap of [0.1, 1]) for (const front of ['plain', 'plate']) for (const depth of [30, 33, 49, 68]) {
+        const set = plain({ lid: true, lidDecor: 'picture', wall: 3, sizeBy, lidPull, gap, width: 50, frame: 9, walls: { ...every('plain'), front }, depth: depth - (sizeBy === 'inside' ? 6 : 0) }), [fault] = faults(set);
+        if (!fault) continue;
+        const { ids, text, lid } = fault, deep = Number(/depth of ([\d.]+) mm/.exec(text)[1]), pulls = Object.keys(names).filter(pull => pull !== lidPull && clears({ ...set, lidPull: pull }));
+        ok(clears({ ...set, depth: deep }) && !clears({ ...set, depth: deep - 0.02 }) && clears({ ...set, lidDecor: 'none' }) && lid, text);
+        same(Object.keys(names).filter(pull => names[pull].test(text)), pulls, text); same(ids, ['lidDecor', 'depth', ...pulls.length ? ['lidPull'] : []]);
+      }
+      same(lidNeeds(plain({ depth: 30, lidDecor: 'picture' })), ''); // the lid's own settings put it right
+    },
+    'by section, a lid too small for its picture asks for deeper rows, never for a deeper box, and no less will do': () => {
+      const what = { 1: 'the section', 2: 'the rows' }, clears = set => !faults(set).length; let tried = 0;
+      for (const rowDepths of [[24], [40], [12, 12], [20, 21]]) for (const lidPull of ['ridge', 'scoop', 'none']) {
+        const set = plain(by({ lid: true, lidDecor: 'picture', lidPull, wall: 3, columns: 1, columnWidths: [60], rows: rowDepths.length, rowDepths })), [fault] = faults(set); if (!fault) continue;
+        const { ids, text, line } = fault, said = /at least ([\d.]+) mm deep/.exec(text), pull = lidPull !== 'none' && clears({ ...set, lidPull: 'none' }), about = `${rowDepths} ${lidPull}: ${text}`; tried++;
+        match(text, new RegExp(`20 mm\\. Make ${what[rowDepths.length]} .*under Box dimensions, .*or take the picture off\\.$`)); same([line, ids.slice(0, 2), ids.includes('depth'), /no pull/.test(text)], [{ of: 'rows' }, ['lidDecor', 'sectionSizes'], false, pull], about);
+        if (said) ok(clears({ ...set, rowDepths: [Number(said[1])] }) && !clears({ ...set, rowDepths: [said[1] - 0.02] }), about);
+        else ok(clears({ ...set, rowDepths: rowDepths.map(v => v + 30) }), about);
+      }
+      ok(tried > 6, `only ${tried} were too shallow`);
+    },
+    'to take the picture off the lid is not offered while text would come back, unless nothing else helps': () => {
+      const small = { lid: true, lidDecor: 'picture', depth: 30, wall: 3, width: 50 }, [kept] = faults(plain({ ...small, lidText: 'HI' })); match(kept.text, /Give the box a depth of 47\.1 mm\.$/); same(kept.ids, ['depth']);
+      const nowhere = faults(plain({ ...small, lidText: 'HI', gap: 1e9 })).find(f => /for a picture/.test(f.text)); same([nowhere.text.split('mm. ')[1], nowhere.ids], ['Take the picture off.', ['lidDecor']]);
+    },
+    'no way out of a lid too small for its picture brings another reason': () => {
+      // A recess that is 5 mm from a hole in the floor would come too near it in a deeper box, or the box is as deep as it can be measured.
+      const tries = [{ recesses: true, floorHoles: ['s0,0'] }, { recesses: true, rows: 2, dividers: true, columns: 2, floorHoles: ['s0,0', 's1,1'] }, { dividers: true, columns: 2, rows: 1, looseDividers: ['x1,0'] }, { dividers: true, rows: 2, columns: 1, rowDepths: [12, null] }, { dividers: true, columns: 1, rows: 2, rowDepths: [12, 10] }, { liftingFloors: ['s0,0'], cutouts: ['front0'] }];
+      let offered = 0;
+      for (const more of tries) for (const depth of [30, 32, 36, 44]) for (const lidPull of ['ridge', 'notch', 'none']) for (const wall of [3, 4]) {
+        const set = plain({ lid: true, lidDecor: 'picture', width: 60, height: 60, wall, lidPull, depth, ...more }), before = faults(set).map(f => f.text.split('. ')[0].replace(/[\d.]+/g, '')), fault = faults(set).find(f => /for a picture/.test(f.text)); if (!fault) continue;
+        const deep = /depth of ([\d.]+) mm/.exec(fault.text), ways = [deep && { depth: Number(deep[1]) }, /no pull/.test(fault.text) && { lidPull: 'none' }, /rounded ridge/.test(fault.text) && { lidPull: 'ridge' }, { lidDecor: 'none' }].filter(Boolean);
+        for (const way of ways) { offered++; const after = faults({ ...set, ...way }).map(f => f.text.split('. ')[0].replace(/[\d.]+/g, '')); same(after.filter(why => !before.includes(why) || /for a picture/.test(why)), [], `${JSON.stringify([more, depth, lidPull, wall, way])}`); }
+      }
+      ok(offered > 60, `only ${offered} ways out`);
+      // Recesses that are too near each other now, and in a deeper box one that is too near a hole.
+      const swapped = changes => faults(plain({ width: 50, depth: 32, height: 60, wall: 3, dividers: true, columns: 2, rows: 2, lid: true, lidDecor: 'picture', recesses: true, recessWidth: 3, recessDepth: 1, recessInset: 15, ...changes })), pictured = list => list.find(f => /for a picture/.test(f.text));
+      for (const [changes, deeper] of [[{}, true], [{ floorHoles: ['s0,0'], floorHoleWidth: 5 }, false]]) { const all = swapped(changes), { text, ids } = pictured(all); same([all.some(f => /of each other/.test(f.text)), /a depth of 47\.1 mm/.test(text), ids.includes('depth')], [true, deeper, deeper], text); }
+    },
+    'a deeper box for the picture on the lid is only offered if the trays still fit, or did not before': () => {
+      const set = { lid: true, lidDecor: 'picture', lidPull: 'scoop', wall: 3, tray: true }, rows = trayRowDepths => ({ stack: [{}, { trayColumns: 1, trayRows: 2, trayRowDepths }] }), found = changes => first(plain({ ...set, ...changes }));
+      const say = way => `From front to back, the lid has 4.9 mm for a picture, which needs 20 mm. ${way ? `${way}, choose` : 'Choose'} no pull, or take the picture off.`, deeper = 'Give the box a depth of 53.1 mm';
+      for (const [sizes, way] of [[[13.3, null], deeper], [[13.3, 13.3], ''], [[13, 13], deeper]]) { const { text, ids } = found({ width: 70, depth: 38, height: 60, ...rows(sizes) }); same([text, ids], [say(way), ['lidDecor', way && 'depth', 'lidPull'].filter(Boolean)]); } // the last do not fill the tray now, and have a reason of their own
+      for (const [sizes, way] of [[[13.3, null], 'Make the section at least 47.1 mm deep under Box dimensions'], [[13.3, 13.3], '']]) { const { text, ids } = found(by({ columns: 1, columnWidths: [64], rowDepths: [32], ...rows(sizes) })); same([text, ids], [say(way), ['lidDecor', way && 'sectionSizes', 'lidPull'].filter(Boolean)]); }
+    },
+    'no way out for a tray leaves too little room for the picture on the lid': () => {
+      const short = changes => first(plain({ width: 90, depth: 55, height: 60, wall: 3, lid: true, lidPull: 'scoop', tray: true, stack: [{ trayColumns: 1, trayRows: 2, trayRowDepths: [15, 15] }], ...changes }));
+      const [bare, pictured, open] = [{}, { lidDecor: 'picture' }, { lidDecor: 'picture', lidPull: 'none' }].map(short); for (const { text } of [bare, pictured, open]) match(text, /^The rows of the tray /);
+      same([bare, pictured, open].map(({ text, ids }) => [/a depth of 41\.4 mm/.test(text), ids.includes('depth')]), [[true, true], [false, false], [true, true]]); // the scoop leaves too little of a lid that deep
+    },
+    'a lid with a picture has no text or colour of its own, and those do not count': () => {
+      const text = { lidText: 'FAR TOO LONG', lidTextStyle: 'inset', lidTextDepth: 2.8, lidTextSize: 1 }, lid = { lid: true, lidDecor: 'picture' }, long = { width: 300, height: 90 }, box = changes => boxFrom(plain({ ...text, ...lid, ...changes }));
+      same(faults(plain({ ...text, ...lid }), long), []); ok(first(plain({ ...text, lid: true }), long));
+      same([box().text, box().lidPattern, box({ step: 0.5 }).lidPicture, box({ layer: 0.3 }).lidPicture], [null, null, { step: 0.6 }, { step: 0.9 }]); same([box({ lidDecor: 'none' }).lidPicture, box({ lid: false }).lidPicture], [null, null]);
+      fine(plain({ ...lid, thickness: 0 })); // which is only for faceplates
     },
     'the settings of the pattern on the lid are its own, and count only when it has one': () => {
       const odd = { lidPatternLine: 8.5, lidPatternSize: 4 }, lid = { lid: true, lidDecor: 'pattern' };

@@ -17,7 +17,7 @@
 //             sections may change it too, but are better seen on the whole box
 //   stands    true if it prints standing as it is used, so that a view of the whole
 //             box suits it too
-//   wall      for a faceplate, the wall it goes on
+//   wall      for a faceplate, the wall it goes on, and 'lid' for a lid with a picture
 //   look      how the viewer should draw it: its colours by height, and so on
 //   at        where each copy sits in the finished box, and how far it lifts when
 //             the box is taken apart. Empty if it is not part of the box. It may have
@@ -62,17 +62,19 @@ function wordsForFit({ turn, over }) {
 // which one, if it is the lid, and what may help. Nothing if there are none.
 function wordsForGaps(list, box) {
   const part = list.find(p => p.mesh.open);
+  if (part?.key === 'lid' && box.lidPicture) return 'The sliding lid has gaps in it. Try more smoothing for its picture, or a slightly different crop.';
   if (part?.key === 'lid') return `The sliding lid has gaps in it. Try a slightly different size for its ${box.lidPattern ? 'pattern' : 'text'}.`;
   return part ? 'One of the parts has gaps in it. Try more smoothing.' : '';
 }
 const grams = volume => Math.round(volume / 1000 * 1.24);
 
 // `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
-// the faceplate of each wall that has one, `colours` those of the box and the lid,
-// and `sizes` is the one from makeBoxParts.
-function describeParts({ box, meshes, plates, colours, layer, sizes }) {
+// the faceplate of each wall that has one, `picture` the levels of the picture on the lid,
+// if it has one, `colours` those of the box and the lid, and `sizes` is the one from
+// makeBoxParts.
+function describeParts({ box, meshes, plates, picture, colours, layer, sizes }) {
   const sides = Object.keys(plates), list = [], high = box.height * 0.75;
-  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1);
+  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1), changing = levels => `${levels.length - 1} filament change${levels.length === 2 ? '' : 's'}`;
   const add = (key, name, file, mesh, { at = [], look = plain(colours.box), sections = [], stands = false, wall = null, note = '' } = {}) => list.push({
     key, name, file, mesh, at, look, sections, stands, wall, size: printedSize(mesh.positions), weight: Math.max(1, grams(mesh.volume)),
     note: [at.length > 1 && `Print ${at.length}`, note].filter(Boolean).join('. '),
@@ -112,14 +114,15 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
   if (meshes.lid) {
     const [x, y, z] = meshes.lid.at, raised = (box.lidPattern || box.text)?.depth;
     add('lid', 'Sliding lid', 'box-lid', meshes.lid, {
-      sections: ['lid'], look: { ...plain(colours.lid), mark: raised && [box.lid + raised, raised > 0 ? 1.35 : 0.75] },
+      ...picture ? { sections: ['lid', 'picture'], wall: 'lid', note: changing(picture), look: { levels: picture, layer } }
+        : { sections: ['lid'], look: { ...plain(colours.lid), mark: raised && [box.lid + raised, raised > 0 ? 1.35 : 0.75] } },
       at: [{ upright: true, shift: [x, z, -y], lift: high * ((meshes.frontCap ? 1.6 : 1.35) + (stacked ? trayUp - 0.9 : 0)) + Math.max(0, stacked - 1) * apart }],
     });
   }
   for (const side of sides) {
-    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side), changes = levels.length - 1;
+    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side);
     add(side, sides.length > 1 ? `${capital(side)} faceplate` : 'Faceplate', `${name}${sides.length > 1 ? '-' + side : ''}-faceplate`, mesh, {
-      sections: ['walls', 'picture'], wall: side, note: `${changes} filament change${changes === 1 ? '' : 's'}`,
+      sections: ['walls', 'picture'], wall: side, note: changing(levels),
       look: { levels, layer, map, W, H, size: [z.tongueWidth, z.tongueHeight] }, at: [inFrame(side, z.bottom, high)],
     });
   }

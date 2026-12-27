@@ -63,19 +63,21 @@ function tests() {
 
   // ---------- the solids ----------
   // Turns every picture into the faceplate that the maker would make for the front of a box
-  // of this size, with the filaments and settings it starts with, several at a time.
-  const solids = async (visit, width, height) => {
-    const page = await visit(), { made, faults } = await page.evaluate(async ([shapes, width, height]) => {
+  // of this size, with the filaments and settings it starts with, several at a time. `more`
+  // has other settings. If those give the lid a picture, the lid is made instead.
+  const solids = async (visit, width, height, more = {}) => {
+    const page = await visit(), { made, faults } = await page.evaluate(async ([shapes, width, height, more]) => {
       for (const shape of shapes) await new Promise((done, fail) => { document.head.append(Object.assign(document.createElement('script'), { src: `../images/gallery/${shape}.js`, onload: done, onerror: fail })); });
-      const set = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER, width, height }, box = boxFrom(set), z = makeBoxParts().sizes(box, 'front'), perMm = Math.min(10, 1800 / Math.max(z.pictureWidth, z.pictureHeight));
+      const set = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER, width, height, ...more }, box = boxFrom(set), onLid = !!box.lidPicture, front = makeBoxParts().sizes(box, 'front'), room = onLid && makeBoxParts().pictureRoom(box);
+      const z = onLid ? { pictureWidth: room.width, pictureHeight: room.height, tongueWidth: box.width, tongueHeight: box.depth } : front, perMm = Math.min(10, 1800 / Math.max(z.pictureWidth, z.pictureHeight));
       const [W, H] = [z.pictureWidth, z.pictureHeight].map(v => Math.round(v * perMm)), files = makePictureFiles(), all = Object.values(GALLERY).flat(), faults = [];
       const options = {
         ...conversionOf(set, { ...set, overrides: {}, order: [] }), filaments: set.inks.map(({ id, hex }) => ({ id, hex })), keepDrawn: true, placeNew: true,
-        width: z.pictureWidth, height: z.pictureHeight, thickness: box.plate, step: box.step, side: z.reach, below: z.reach + box.gap,
+        width: z.pictureWidth, height: z.pictureHeight, ...onLid ? { thickness: box.lid, step: box.lidPicture.step, levelsOnly: true } : { thickness: box.plate, step: box.step, side: z.reach, below: z.reach + box.gap },
       };
-      const worker = URL.createObjectURL(new Blob([`${makeEngine}
-        const engine = makeEngine();
-        onmessage = ({ data }) => { try { const { open, forced, volume, levels } = engine.convert(data); postMessage({ open, forced, volume, high: levels.at(-1).to }); } catch (e) { postMessage({ error: String(e) }); } };`], { type: 'text/javascript' }));
+      const worker = URL.createObjectURL(new Blob([`${makeEngine}\n${makePatterns}\n${makeBoxParts}
+        const engine = makeEngine(), parts = makeBoxParts(engine.solid, makePatterns()), box = ${JSON.stringify(onLid && box)};
+        onmessage = ({ data }) => { try { const picture = engine.convert(data), { levels } = picture, { open, forced, volume } = box ? parts.makeLid({ ...box, picture }) : picture; postMessage({ open, forced, volume, high: levels.at(-1).to }); } catch (e) { postMessage({ error: String(e) }); } };`], { type: 'text/javascript' }));
       let made = 0;
       await Promise.all(Array.from({ length: Math.max(1, navigator.hardwareConcurrency - 2) }, async () => {
         const engine = new Worker(worker);
@@ -89,7 +91,7 @@ function tests() {
         }
       }));
       return { made, faults };
-    }, [SHAPES, width, height]);
+    }, [SHAPES, width, height, more]);
     same([made, faults], [PICTURES.length, []]);
   };
 
@@ -163,6 +165,29 @@ function tests() {
       // One that is dropped on text shows, and is said where it is read out in every section.
       await page.selectOption('#plateFrom', 'text'); await page.evaluate(svg => dispatchEvent(Object.assign(new Event('drop', { cancelable: true }), { dataTransfer: { files: [new File([svg], 'own.svg', { type: 'image/svg+xml' })] } })), named(third).svg); await tab(page, 'box');
       await arrives(page, 'own.svg'); same([await from(), await placed()], ['picture', 'The front wall now has own.svg.']); ok(await page.evaluate(() => !document.querySelector('#placed').closest('[hidden]')));
+    },
+    'a picture goes to the lid only when the lid is worked on': async ({ visit }) => {
+      const page = await visit(), placed = () => page.locator('#placed').textContent(), names = async () => Object.fromEntries(Object.entries(await faces(page)).map(([s, f]) => [s, f.label])), status = () => page.locator('#status').textContent();
+      const drop = (label, name = 'Octopus') => page.evaluate(([label, svg]) => dispatchEvent(Object.assign(new Event('drop', { cancelable: true }), { dataTransfer: { files: [new File([svg], label, { type: 'image/svg+xml' })] } })), [label, named(name).svg]);
+      const lands = async (side, label) => { await page.waitForFunction(words => document.querySelector('#placed').textContent === words, `The ${side} now has ${label}.`); await ready(page); };
+      await start(page, 'plain'); await tab(page, 'lid'); await page.check('#lid'); await page.selectOption('#lidDecor', 'picture'); await ready(page); await drop('lid.svg'); await lands('lid', 'lid.svg');
+      await tab(page, 'picture'); await open(page, 'wide'); await page.keyboard.press('Escape'); same(await page.locator('#fit option').allTextContents(), ['Crop to fill', 'Show the whole image']);
+      // With only plain walls, one that is dropped in Outer walls is for nothing, and that is said.
+      await tab(page, 'walls'); await drop('wall.svg'); same([await status(), await names()], ['Give a wall a faceplate first, under Outer walls. To change the picture on the lid, open Lid.', { lid: 'lid.svg' }]);
+      // With a faceplate it goes there, also from a plain wall, and also if the lid was picked in the list.
+      await page.click('[data-wall=right]'); if (!await page.isVisible('[data-style=plate]')) await page.click('#styles summary'); await page.click('[data-style=plate]'); await ready(page); await page.click('[data-wall=front]'); await page.click('[data-view=lid]');
+      await drop('wall.svg'); await lands('right wall', 'wall.svg'); same(await names(), { right: 'wall.svg', lid: 'lid.svg' }); same(await page.locator('[data-plate][aria-pressed=true]').getAttribute('data-plate'), 'right');
+      await tab(page, 'lid'); await drop('new.svg'); await lands('lid', 'new.svg'); same(await names(), { right: 'wall.svg', lid: 'new.svg' });
+      // The base layer is that of a faceplate, so it is out of sight for the lid. If it is wrong, the way to it is shown.
+      await tab(page, 'picture'); await page.click('#panel-picture summary:text("Fine-tune")'); same([await page.isVisible('#thickness'), await page.isVisible('#step')], [false, true]);
+      // A height that is left empty, or layers of none, are not told as a number.
+      const fresh = await page.inputValue('#step'), layer = await page.inputValue('#layer'), told = async () => { await page.waitForSelector('#why'); await tab(page, 'lid'); const text = await page.textContent('#lidPictureNote'); await tab(page, 'picture'); return text.split('. ')[0]; };
+      const higher = by => `The lid itself is the lowest filament of the picture, and each of the others stands ${by}higher`;
+      await page.fill('#step', ''); same(await told(), higher('')); await page.fill('#step', fresh); await page.fill('#layer', '0'); same(await told(), higher('')); await page.fill('#layer', layer); await ready(page);
+      await tab(page, 'lid'); same((await page.textContent('#lidPictureNote')).split('. ')[0], higher(`${fresh} mm `)); await tab(page, 'picture');
+      await page.click('[data-plate=right]'); await page.fill('#thickness', '99'); await page.waitForSelector('#why'); same(await page.locator('#thickness').getAttribute('aria-invalid'), 'true');
+      await page.click('[data-plate=lid]'); ok(await page.isHidden('#thickness') && await page.isVisible('#why')); same(await page.locator('#whichPlate').getAttribute('aria-describedby'), 'why');
+      await tab(page, 'box'); await page.click('#status button'); same(await page.locator('[data-plate][aria-pressed=true]').getAttribute('data-plate'), 'right'); await page.fill('#thickness', '2'); await ready(page); same(await page.locator('#why').count(), 0);
     },
     'the image converter offers the same gallery': async ({ visit }) => {
       const page = await visit(CONVERTER); await ready(page); await open(page, 'wide'); match(await page.locator('#pictureGalleryAdvice').textContent(), /^Wide pictures suit this plate best/);
@@ -252,5 +277,7 @@ function tests() {
     'every picture is a closed solid on a small wall': async ({ visit }) => solids(visit, 50, 34.6),
     'every picture is a closed solid on a usual wall': async ({ visit }) => solids(visit, 160, 100),
     'every picture is a closed solid on a large wall': async ({ visit }) => solids(visit, 400, 400),
+    // This one takes the longest and the most of the processor, so it stays the last.
+    'every picture is a closed solid on the largest lid': async ({ visit }) => solids(visit, 400, 60, { depth: 400, lid: true, lidDecor: 'picture' }),
   };
 }
