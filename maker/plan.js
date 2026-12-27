@@ -12,7 +12,9 @@
 //   number   writes a size in mm
 //   changed  called with the new lists, { widths, depths, merged }, as in sections.js
 //
-//   show     draws an inside, as layOut gives it, with the lists it was made from
+//   show     draws an inside, as layOut gives it, with the lists it was made from. `sized`
+//            is false if sizes are not set here but with those of the box, to which a
+//            button then leads
 //   mark     shows which sizes are at fault, as `line` of a fault in checks.js, or none.
 //            The reason is in the element with the id `why`
 //   forget   lets go of the section picked, for another design
@@ -21,14 +23,13 @@ function makePlan({ at, more, layOut, number, changed }) {
   const LEAST = 24, HIGHEST = 260; // the least width and height of something to press, and how high to draw the plan unless that needs more, in pixels
   at.innerHTML = `<div class="plan"><div role="group" aria-label="Plan of the inside, seen from above with the front at the bottom. Arrow keys move, Enter picks."></div></div>
     <p class="small">The inside from above, front at the bottom. Pick a section to change its size or merge it.</p>
-    <div class="picked"><h3></h3><div class="sizes"></div><p class="small">Leave a size empty to share what is left.</p></div>`;
+    <div class="picked"><h3></h3><div class="sizes"></div><p class="small">Leave a size empty to share what is left.</p><button data-go="box">Change its size under Box dimensions</button></div>`;
   more.innerHTML = `<div class="merges" role="group" aria-label="Merge this section with the one"><span>Merge with</span>${Object.entries(SIDES).map(([side, text]) => `<button data-side="${side}">${text}</button>`).join('')}</div>
     <div class="bar"><button data-split></button><button data-equal>Make all equal</button></div><p class="unseen" role="status"></p>`;
-  const [drawing, hint, panel, title, fields] = ['[role=group]', '.small', '.picked', 'h3', '.sizes'].map(what => at.querySelector(what)), [merges, split, equal, spoken] = ['.merges', '[data-split]', '[data-equal]', '[role=status]'].map(what => more.querySelector(what));
-  let inside = null, lists = null, picked = null, here = '', fault = {}; // here: the id of the one that the keyboard is on
+  const [drawing, hint, panel, title, fields, rest, elsewhere] = ['[role=group]', '.small', '.picked', 'h3', '.sizes', '.sizes + p', '[data-go]'].map(what => at.querySelector(what)), [merges, split, equal, spoken] = ['.merges', '[data-split]', '[data-equal]', '[role=status]'].map(what => more.querySelector(what));
+  let inside = null, lists = null, sizing = true, picked = null, here = '', fault = {}; // here: the id of the one that the keyboard is on
 
   // ---------- in words ----------
-  const rowName = i => i ? `row ${i + 1}` : 'the front row';
   const nameOf = ({ column, row, across, down }) => `${across > 1 ? `Columns ${column + 1} to ${column + across}` : `Column ${column + 1}`}, ${down > 1 ? `rows ${row + 1} to ${row + down}` : row ? rowName(row) : 'front row'}`;
   const sizeOf = s => [s.x1 - s.x0, s.y1 - s.y0], fits = s => sizeOf(s).every(v => v > 0);
   const sizeText = s => fits(s) ? `${sizeOf(s).map(number).join(' × ')} mm` : 'no room';
@@ -103,7 +104,7 @@ function makePlan({ at, more, layOut, number, changed }) {
   ];
   let filled = '';
   function controls() {
-    hint.hidden = !!picked; panel.hidden = merges.hidden = !picked; equal.hidden = !(inside.sections.length < inside.columns.length * inside.rows.length || [...inside.columns, ...inside.rows].some(line => !line.auto));
+    hint.hidden = !!picked; panel.hidden = merges.hidden = !picked; fields.hidden = rest.hidden = !sizing; elsewhere.hidden = sizing; equal.hidden = !sizing || !(inside.sections.length < inside.columns.length * inside.rows.length || [...inside.columns, ...inside.rows].some(line => !line.auto));
     if (!picked) { filled = ''; split.hidden = true; return; }
     title.replaceChildren(nameOf(picked), Object.assign(document.createElement('span'), { className: 'small', textContent: sizeText(picked) }));
     const lines = linesOf(picked), key = lines.map(l => l.label).join();
@@ -116,7 +117,7 @@ function makePlan({ at, more, layOut, number, changed }) {
       const put = v => change({ [list]: withSize(lists[list], i, v) });
       if (document.activeElement !== field) field.value = size ?? '';
       field.oninput = () => put(field.value === '' && !field.validity.badInput ? null : field.valueAsNumber);
-      if (fault.of === of && (fault.at ?? i) === i && !line.auto) { field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', 'why'); } else { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
+      markField(field, fault.of === of && (fault.at ?? i) === i && !line.auto);
       back.hidden = line.auto; back.onclick = () => { field.focus(); field.value = ''; put(null); };
     });
     for (const b of merges.querySelectorAll('[data-side]')) b.setAttribute('aria-disabled', !grown(inside.sections, picked, b.dataset.side));
@@ -136,8 +137,8 @@ function makePlan({ at, more, layOut, number, changed }) {
   equal.onclick = () => { change({ widths: [], depths: [], merged: [] }, 'All sections are equal.'); button(here).focus(); };
 
   return {
-    show(now, from) {
-      inside = now; lists = from;
+    show(now, from, sized) {
+      inside = now; lists = from; sizing = sized;
       if (picked) { // the section that has its first cell now
         const { column, row } = picked; picked = inside.sections.find(s => column >= s.column && column < s.column + s.across && row >= s.row && row < s.row + s.down) || null;
         if (picked) here = picked.id;

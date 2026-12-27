@@ -2,6 +2,17 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Measured by section, the sizes of the columns and rows are the size of the box
+
+A box measured on the outside or the inside has a width and depth, and its columns and rows share them. By section it is the other way round: every column and row has a size, and the width and depth are what those come to. They are never kept as well, so nothing can disagree, and a set of settings needs no page to make it consistent. The height is the usable one, which is the same as that of the inside.
+
+- Switching fills in the sizes the sections have, to a millionth of a millimetre, as thirds must add up again. The fields show them to a hundredth.
+- Switching back gives the design that was there, automatic columns and rows included. The page remembers which those were, and makes them automatic again if that gives the same box. A thicker wall, a merge or another number of sections does not stand in the way. Once the width of a column is typed, what was remembered of the columns is forgotten, and likewise for the rows, so that a size someone chose never makes way for an older one, even if its column is out of use by then. After that, or if the page was reloaded, columns that are all equal become automatic, and rows likewise, as that is the same box. Any others stay set. What the page remembers is not part of the design.
+- A box may be no bigger or smaller by section than on the outside, to the hundredth of a millimetre. On the inside its limits are rounded to whole ones, as before, so a box can be up to a millimetre past them there. Measured another way it is then refused, with what would help.
+- A new column gets the size of its neighbour, so the box grows. A size that was there before comes back instead, as it does when a box is measured otherwise.
+- Dividing a box or not leaves its size as it is. One section as wide as the first column would mostly be too small for a box, and as many sections as large as the whole too big. If the sections come out too small, that is refused. Making them just big enough would leave a bigger box behind after changing one's mind.
+- The sizes are entered under Box dimensions, where the height is too and the outside is shown, and not in the plan. The plan leads there. It still merges and splits.
+
 ## 2026-12-27: The inside is divided by columns and rows, with a size or none for each
 
 A size is a number, or automatic. The automatic ones share what the others leave, so most boxes need only one or two sizes, and they keep fitting when the box changes. Sections can be merged into a larger rectangle. Any other shape would need a list of dividers, which is harder to set up and to refer to.

@@ -12,8 +12,8 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/picturegallery.js` | `makePictureGallery`: the dialog to choose a picture from, given the shape that is wanted, which gives back a picture and its name. `GALLERY_SHAPES`, `GALLERY_THEMES` and `galleryShape`: the shapes and themes there are, and which shape suits a space. How it looks is in `shared/picturegallery.css` | Know what the picture is for, or turn it into a canvas |
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
-| `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
-| `maker/sections.js` | What setting a size, merging and splitting do to the three lists that say how an inside is divided, and checking those lists when they come from a file | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
+| `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, `remeasured`, which measures the same box another way, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
+| `maker/sections.js` | What setting a size, merging, splitting and another number of columns or rows do to the three lists that say how an inside is divided, checking those lists when they come from a file, and what a column or row is called | Touch the page, know the settings, or work out where a section lies, which is `layOut` in `maker/box.js` |
 | `maker/checks.js` | `makeChecks`: every rule for whether a box can be made, with its reason and the controls concerned, and what a wall style or a lid would need | Touch the page, or work out the sizes of the box, which are `sizes` in `maker/box.js` |
 | `maker/letters.js` | `makeLetters`: which fonts this computer has, and drawing and measuring text with them, for the lid and for faceplates | Know where the text goes, or whether it fits |
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
@@ -21,6 +21,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
 | `maker/plan.js` | `makePlan`: the plan of an inside, picking a section from it, and the controls for its size, merging and splitting | Know the settings, or decide which sizes will do |
+| `maker/sectionsizes.js` | `makeSectionSizes`: the fields for the size of each column and row of a box measured by section | Know the settings, or decide which sizes will do |
 | `maker/designs.js` | `makeDesigns`: the format of a design, bringing older ones up to date, checking one that came from anywhere else, finding its filaments again, and design files | Touch the page, or know where designs are kept |
 | `maker/shelf.js` | `makeShelf`: designs and pictures in IndexedDB, and moving in the designs that are still in `localStorage` | Touch the page, or read a design |
 | `maker/pictures.js` | `makePictures`: canvases to bytes and back without loss | Open a picture file itself, or decide which pictures may be used |
@@ -37,6 +38,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-layout.mjs` | The check of how an inside is divided, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-sizes.mjs` | The check of the three ways to measure a box, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
@@ -68,6 +70,16 @@ Each source file opens with a comment that states its purpose. That comment is i
 - The box is a slab as high as the dividers with each section cut out of it as one rectangle. `insideOf` gives the layout of a box, and `floorOf` how high the floor of a section is. Only a section wholly in the front row is raised.
 - The settings keep the layout as `columnWidths`, `rowDepths` and `mergedSections`, described at the top of `maker/sections.js`. All three are empty when every section is equal. There is one way to write each layout, so that the same one never counts as a change.
 - Whatever these lists have beyond the last column or row is kept and not used, as typing 12 passes through 1.
+
+## How a box is measured
+
+- `sizeBy` is `outside`, `inside` or `section`. `boxFrom` always gives the outside. `allowance` is what the walls, floor and lid add to the inside, and `measured` gives the size of the box the way it is measured.
+- By section, every column and row has a size in `columnWidths` and `rowDepths`, and the width and depth of the box follow from those. The settings `width` and `depth` do not apply and have their starting values. `height` is the usable height: from the floor of a section that is not raised to the underside of the lid, or to the rim.
+- `limitsOf` gives the limits of the outside whichever way it is measured: on the inside to the whole mm, and by section exactly.
+- A box without dividers is one section, with the first size in each list, whatever `columns` and `rows` say.
+- So such settings are complete in themselves: `sizeBy`, `dividers`, `columns`, `rows`, the two lists and `height`. A size that is missing is refused, not guessed.
+- The page changes other settings along with one only through `remeasured`, for `sizeBy`, and `relined`, for `columns`, `rows` and `dividers`. Both are plain functions of the settings. `remeasured` is also given the lists as they were before the box was measured by section, to leave the same columns and rows automatic. The page remembers those, each until a size in it is typed, and the design does not have them.
+- `check-sizes.mjs` measures boxes one way after another, ten times over. They must stay the same.
 
 ## Adding a printed part
 

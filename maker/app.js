@@ -1,8 +1,9 @@
 // The page: reads the controls, sends the framed images to the engine in a
 // worker, and saves the result. Whether a box can be made is decided in checks.js.
 // What the parts are is in parts.js, showing and listing them in preview.js, the
-// size of the printer's bed in bed.js, the plan of the inside in plan.js, drawing text
-// in letters.js, and keeping designs in library.js. Nothing leaves this computer.
+// size of the printer's bed in bed.js, the plan of the inside in plan.js, the sizes
+// of a box measured by section in sectionsizes.js, drawing text in letters.js, and
+// keeping designs in library.js. Nothing leaves this computer.
 {
 const $ = id => document.getElementById(id);
 const BEDSIZE = 'box-maker-bed';
@@ -51,6 +52,13 @@ const preview = makePreview({
 const plan = makePlan({
   at: $('plan'), more: $('planMore'), layOut: boxParts.layOut, number: v => number(v),
   changed: ({ widths, depths, merged }) => { Object.assign(set, { columnWidths: widths, rowDepths: depths, mergedSections: merged }); changed = 'plan'; notes(); library.keep(); later(); },
+});
+const sectionSizes = makeSectionSizes({
+  at: $('sectionSizes'), number: v => number(v),
+  changed: ({ widths, depths }) => {
+    if (widths !== set.columnWidths) delete shared?.columnWidths; if (depths !== set.rowDepths) delete shared?.rowDepths; // or a size that is typed could make way for the one from before
+    Object.assign(set, { columnWidths: widths, rowDepths: depths }); changed = 'sectionSizes'; notes(); offers(); drawBox(); library.keep(); later();
+  },
 });
 if (!viewer) say('This browser cannot show the 3D preview, but the STL still works.', true);
 
@@ -198,20 +206,21 @@ let wrong = null, changed = '';
 function explain() {
   document.querySelectorAll('.tabs .warn').forEach(e => e.classList.remove('warn'));
   document.querySelectorAll('[aria-describedby=why]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
-  document.body.classList.toggle('stale', !!wrong); plan.mark(wrong?.line);
+  document.body.classList.toggle('stale', !!wrong); plan.mark(wrong?.line); sectionSizes.mark();
   if (!wrong) { $('why')?.remove(); return; }
   const panelOf = id => $(id).closest('.panel'), away = id => $(id).closest('[hidden]:not(.panel)'); // away: not for the wall being worked on
   // If it is about another faceplate than the one being worked on, that has to be picked first.
   const elsewhere = wrong.face && wrong.face !== side, ids = elsewhere ? wrong.ids.map(id => id in PER_FACE ? 'whichPlate' : id) : wrong.ids;
   const id = [changed, ...ids].find(id => ids.includes(id) && !away(id)) || ids[0], name = panelOf(id).id.slice(6), t = $('tab-' + name);
-  const place = $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
+  const place = id === 'sectionSizes' && sectionSizes.groupOf(wrong.line) || $(id).closest('.size') || $(id).closest('label') || $(id).closest('details') || $(id), folded = $(id).closest('details');
   if (folded) folded.open = true;
   if ($('why')?.textContent !== wrong.text || place.nextElementSibling !== $('why')) { // once, so it is read out once
     $('why')?.remove();
     const p = Object.assign(document.createElement('p'), { className: 'wrong', id: 'why', textContent: wrong.text });
     p.setAttribute('role', 'alert'); place.after(p);
   }
-  if (id !== 'plan') { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why'); } // it marks its own fields
+  if ([id, wrong.ids[0]].includes('sectionSizes')) sectionSizes.mark(wrong.line); // even if the reason is beside the number of columns
+  if (!['plan', 'sectionSizes'].includes(id)) { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'why'); } // those mark their own fields
   t.classList.add('warn'); $('sum-' + name).textContent = 'Needs a change';
   $('sum-print').textContent = 'Waiting for a change';
   say(name === tab ? 'This can’t be made yet. The reason is beside the setting.' : wrong.text + ' ', true);
@@ -424,16 +433,19 @@ function fillIn() {
 }
 function notes() {
   const t = onLayer(set.thickness, 2), s = onLayer(set.step);
-  const b = boxOf(), z = measures(b), inside = boxParts.insideOf(b), sections = inside.sections, fits = [...inside.columns, ...inside.rows].every(line => line.size > 0);
+  const b = boxOf(), z = measures(b), inside = boxParts.insideOf(b), sections = inside.sections, fits = [...inside.columns, ...inside.rows].every(line => line.size > 0) && [b.width, b.depth, b.height].every(v => v > 0);
   for (const e of document.querySelectorAll('[data-when]')) e.hidden = !RULES[e.dataset.when](set, wall, face());
   const out = s => ({ plate: z.slot + b.lip, ribs: b.ribDepth, plain: 0 })[set.walls[s]] ?? b.pattern.depth;
   const more = around(), by = k => `${number(k('width'))} × ${number(k('depth'))} × ${number(k('height'))} mm`;
-  for (const s of SETTINGS.filter(s => s.name in more)) [$(s.name).min, $(s.name).max] = limitsOf(set, s);
-  $('boxNote').textContent = fits ? `${set.sizeBy === 'inside' ? `The outside of its walls is ${by(k => b[k])}` : `Inside, it is ${by(k => b[k] - more[k])}`}. With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
+  for (const s of SETTINGS.filter(s => s.name in more)) { const [least, most] = limitsOf(set, s); $(s.name).min = Math.ceil(least); $(s.name).max = Math.floor(most); } // whole, as the arrows of the field count from there
+  $('sizeNote').textContent = fits ? set.sizeBy === 'outside' ? `Inside, it is ${by(k => b[k] - more[k])}.` : `The outside of its walls is ${by(k => b[k])}.` : `The ${set.sizeBy === 'outside' ? 'inside' : 'outside'} follows once every size makes sense.`; // never empty, or the fields below would move
+  $('boxNote').textContent = fits ? `With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
   const high = `${number(z.sectionHeight)} mm high${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
   const spaces = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], low = b.raise > 0 && sections.some(s => !s.row && s.down > 1);
   $('insideNote').textContent = !fits ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]} and` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
-  plan.show(inside, { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections });
+  const lists = { widths: set.columnWidths, depths: set.rowDepths, merged: set.mergedSections };
+  plan.show(inside, lists, RULES.asWhole(set)); sectionSizes.show({ columns: inside.columns.length, rows: inside.rows.length }, lists);
+  $('heightNote').textContent = `The height is the usable one, from the floor to ${b.lid ? 'the underside of the lid' : 'the rim'}.${z.raisedHeight > 0 && z.raised ? ` In the raised front row it is ${number(z.raisedHeight)} mm.` : ''}`;
   for (const o of document.querySelectorAll('[data-plate]')) { o.hidden = set.walls[o.dataset.plate] !== 'plate'; o.setAttribute('aria-pressed', o.dataset.plate === side); }
   const o = opening();
   const words = wording(side);
@@ -537,17 +549,18 @@ function relist(inks) {
     fillIn();
   });
 }
+let shared = null; // the sizes of the columns and rows as they were before the box was measured by section, some of them automatic
 document.querySelector('.side').addEventListener('input', e => {
   const t = e.target;
   if (BED.some(s => s.name === t.id)) return; // it changes no part
   if (t.id) changed = t.id;
-  if (t.id === 'sizeBy') { // the same box, measured the other way
-    const more = around(), way = t.value === 'inside' ? -1 : 1;
-    if (t.value !== set.sizeBy) for (const k in more) set[k] = Math.round((set[k] + way * more[k]) * 1000) / 1000 || set[k];
-    set.sizeBy = t.value; fillIn();
+  if (t.id === 'sizeBy') { // the same box, measured another way
+    const { columnWidths, rowDepths } = set; if (RULES.asWhole(set)) shared = { columnWidths, rowDepths };
+    Object.assign(set, remeasured(set, t.value, boxParts.insideOf, shared)); fillIn();
   } else if (FIELDS.includes(t.id)) {
     home(t.id)[t.id] = t.type === 'checkbox' ? t.checked : t.type === 'number' || t.type === 'range' ? t.valueAsNumber : t.value;
     if (t.id === 'colours') face().colours = Number(t.value);
+    if (['columns', 'rows', 'dividers'].includes(t.id)) Object.assign(set, relined(set, t.id));
     notes(); offers(); drawBox();
     if (t.id === 'plateFrom') { if (!face().plateText) startInks(face()); steady(); showFace(); }
     if (t.id === 'patternSwap' || t.id === 'boxInk' || t.id.startsWith('plate')) drawGallery();
@@ -670,7 +683,7 @@ function place(design, canvases) {
   side = wall = plated()[0] || 'front';
   lend(side); // which is shown even if it has no faceplate
   made = null; PARTS = []; preview.use(PARTS); preview.choose('together');
-  plan.forget(); edit(side);
+  plan.forget(); shared = null; edit(side);
 }
 $('designName').oninput = () => { library.keep(); summaries(); };
 addEventListener('focus', () => library.refresh()); // another window may have changed them

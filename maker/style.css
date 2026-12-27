@@ -61,7 +61,7 @@ button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}butt
 button.plain{min-width:44px;justify-content:center;padding:6px 10px;border-color:var(--rule)}
 .file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within,:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 label.row{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:center}
-label.row:has(#fit,#lidPull){grid-template-columns:auto minmax(0,1fr)}
+label.row:has(#fit,#lidPull,#sizeBy){grid-template-columns:auto minmax(0,1fr)}
 input[type=number],input[type=text],select,textarea{font:inherit;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--soft);border-radius:5px;background:var(--bg);color:inherit}
 textarea{display:block;text-align:center;resize:vertical}
 input[type=range]{width:100%;min-height:32px;accent-color:var(--blue)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue)}
@@ -78,6 +78,8 @@ details{border-top:1px solid var(--rule);padding-top:12px}summary{cursor:pointer
 .three{grid-template-columns:1fr 1fr 1fr!important}
 .seg{display:flex}.wide button{flex:1}.seg button{border-radius:0;margin-left:-2px}.seg button:first-child{border-radius:5px 0 0 5px;margin:0}.seg button:last-child{border-radius:0 5px 5px 0}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .size{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* The size of each column and row, in the same grid as the height. As many go side by side as fit */
+#sectionSizes{display:contents}.lines,#sectionSizes .wrong{grid-column:1/-1}.lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px 12px}.lines p{grid-column:1/-1}#sectionSizes [aria-invalid]{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 #crop{position:relative;overflow:hidden;justify-self:center;line-height:0;border-radius:3px;background:var(--wall)}
 #whole{display:block;max-width:100%;max-height:340px}
 #box{position:absolute;box-shadow:0 0 0 2px #fff,0 0 0 3px #000,0 0 0 2000px #000a;cursor:move;touch-action:none}

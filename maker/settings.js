@@ -24,9 +24,9 @@ const SETTINGS = (() => {
   const [toggle, choice, text, colour] = ['switch', 'choice', 'text', 'colour'].map(other);
   const on = when => ({ when }), each = { each: true };
   return [
-    choice('sizeBy', 'Measured on the', 'outside', 'measure', { options: [['outside', 'Outside'], ['inside', 'Inside']] }),
-    number('width', 'Width (mm)', 160, 50, MOST_SIZE, 1, 'size'),
-    number('depth', 'Depth (mm)', 80, 20, MOST_SIZE, 1, 'size'),
+    choice('sizeBy', 'Measured', 'outside', 'measure', { options: [['outside', 'On the outside'], ['inside', 'On the inside'], ['section', 'By section']] }),
+    number('width', 'Width (mm)', 160, 50, MOST_SIZE, 1, 'size', on('asWhole')),
+    number('depth', 'Depth (mm)', 80, 20, MOST_SIZE, 1, 'size', on('asWhole')),
     number('height', 'Height (mm)', 100, 12, MOST_SIZE, 1, 'size'),
     number('wall', 'Outer walls (mm)', 4, 0.8, 20, 0.2, 'boxFine'),
     number('floor', 'Floor (mm)', 4, 0.6, 20, 0.2, 'boxFine'),
@@ -95,6 +95,8 @@ const OTHER = {
 const RULES = (() => {
   const walls = (set, test) => Object.values(set.walls).filter(test).length, plates = set => walls(set, w => w === 'plate'), patterned = w => !['plate', 'ribs', 'plain'].includes(w);
   return {
+    asWhole: set => set.sizeBy !== 'section',
+    bySection: set => set.sizeBy === 'section',
     dividers: set => set.dividers,
     divided: set => set.dividers && set.columns * set.rows > 1,
     shortDividers: set => set.dividers && !set.fullDividers,
@@ -121,11 +123,24 @@ const wholeLayers = (set, v, least = 1) => Math.round(Math.max(least, Math.round
 const lidThickness = set => set.lid ? wholeLayers(set, set.lidThickness) : 0;
 // How much bigger the outside is than the inside.
 const allowance = set => ({ width: 2 * set.wall, depth: 2 * set.wall, height: set.floor + lidThickness(set) });
-// The least and the most a setting may be. The size of the box has the same limits,
-// to the whole mm, whether it is typed in as the outside or the inside.
+// How many columns or rows a number of them stands for. It is kept within its limits, as
+// it may be anything while it is typed.
+const linesIn = count => Math.min(MOST_LINES, Math.max(1, Math.floor(count) || 1));
+// The size of the box the way it is measured, without what `allowance` adds if that is not
+// the outside. By section, the width and depth are what the columns and rows come to with
+// the dividers between them, and NaN if one has no size. A box without dividers is one
+// section with the size of the first column and row.
+function measured(set) {
+  const { width, depth, height, dividers, divider } = set;
+  const span = (count, sizes) => Math.round(Array.from({ length: dividers ? linesIn(count) : 1 }, (_, i) => sizes[i] ?? NaN).reduce((sum, v) => sum + divider + v) * 1000) / 1000;
+  return RULES.bySection(set) ? { width: span(set.columns, set.columnWidths), depth: span(set.rows, set.rowDepths), height } : { width, depth, height };
+}
+// The least and the most a setting may be. The size of the box has the same limits
+// whichever way it is measured: on the inside to the whole mm, and by section exactly.
 function limitsOf(set, { name, min, max }) {
-  const less = set.sizeBy === 'inside' ? allowance(set)[name] : undefined;
-  return less === undefined ? [min, max] : [Math.max(1, Math.floor(min - less)), Math.ceil(max - less)];
+  const less = set.sizeBy === 'outside' ? undefined : allowance(set)[name];
+  if (less === undefined) return [min, max];
+  return RULES.bySection(set) ? [Math.max(1, min - less), max - less] : [Math.max(1, Math.floor(min - less)), Math.ceil(max - less)];
 }
 // How the engine is to clean a faceplate, which filaments its colours have, and in what
 // order to print them, as `convert` takes it. Text is drawn in LETTER on BEHIND, whatever
@@ -141,19 +156,46 @@ function conversionOf(set, face) {
   return { colours: 2, overrides: { [LETTER]: ink, [BEHIND]: ground }, order: face.plateTextStyle === 'raised' ? [ground, ink] : [ink, ground], smoothing: 0, minimum, speck: 0 };
 }
 // How the inside is divided, as layOut takes it: one entry for each column and row.
-// The only column or row there is has all the space, whatever its size was before. The
-// number of them is kept within its limits, as it may be anything while it is typed.
+// The only column or row there is has all the space, whatever its size was before.
 function layoutFrom({ dividers, columns, rows, columnWidths, rowDepths, mergedSections }) {
-  const lines = (count, sizes) => Array.from({ length: Math.min(MOST_LINES, Math.max(1, Math.floor(count) || 1)) }, (_, i) => count >= 2 ? sizes[i] ?? null : null);
+  const lines = (count, sizes) => Array.from({ length: linesIn(count) }, (_, i) => count >= 2 ? sizes[i] ?? null : null);
   return dividers ? { columns: lines(columns, columnWidths), rows: lines(rows, rowDepths), merged: mergedSections } : { columns: [null], rows: [null], merged: [] };
 }
 // Everything about the box in one object, as makeBoxParts takes it. Its size is
-// always the outside of its walls, whichever way it was typed in.
+// always the outside of its walls, whichever way it is measured.
 function boxFrom(set) {
-  const size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((set[k] + (set.sizeBy === 'inside' ? v : 0)) * 1000) / 1000]));
+  const typed = measured(set), size = Object.fromEntries(Object.entries(allowance(set)).map(([k, v]) => [k, Math.round((typed[k] + (set.sizeBy === 'outside' ? 0 : v)) * 1000) / 1000]));
   return { ...size, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
     layout: layoutFrom(set), raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
+}
+// ---------- measuring it another way ----------
+// A number that is half typed, such as the thickness of the walls, counts as what it
+// starts as, or every size would be lost with it.
+const settled = set => ({ ...set, ...Object.fromEntries(SETTINGS.filter(s => s.type === 'number' && !s.each && !Number.isFinite(set[s.name])).map(s => [s.name, s.initial])) });
+// What to change so that the same box is measured another way. `insideOf` is the one from
+// makeBoxParts. By section, every column and row gets the size it has, and the width and
+// depth of the whole go back to their starting values, as they then say nothing. The
+// other way round, those that `shared` left automatic are so again, if that still gives
+// the same box. It has the two lists as they were before the box was measured by section,
+// each only if that is known and no size was typed since. Otherwise sizes that are all equal become automatic, which also gives
+// the same box, and any others stay as they are.
+function remeasured(given, sizeBy, insideOf, shared) {
+  if (sizeBy === given.sizeBy) return {};
+  const set = settled(given), b = boxFrom(set), inside = insideOf(b), bySection = sizeBy === 'section', changes = { sizeBy };
+  for (const [k, v] of Object.entries(allowance(set))) changes[k] = bySection && k !== 'height' ? SETTINGS.find(s => s.name === k).initial : Math.round((b[k] - (sizeBy === 'outside' ? 0 : v)) * 1000) / 1000 || set[k];
+  for (const [list, of] of [['columnWidths', 'columns'], ['rowDepths', 'rows']]) {
+    const lines = inside[of], asBefore = sizes => insideOf(boxFrom({ ...set, ...changes, [list]: sizes }))[of].every(({ size }, i) => Math.abs(size - lines[i].size) < 1e-5);
+    if (bySection) changes[list] = allSet(set[list], lines); else if (RULES.bySection(set)) changes[list] = shared?.[list] && asBefore(shared[list]) ? shared[list] : equalFreed(set[list], lines.length);
+  }
+  return changes;
+}
+// What else to change in a box measured by section once `columns`, `rows` or `dividers` has:
+// with another number of sections it grows or shrinks, and divided or not it stays as it is.
+function relined(set, changed) {
+  if (!RULES.bySection(set)) return {};
+  const lined = (sizes, count) => trimmed(changed !== 'dividers' ? resized(sizes, linesIn(count)) : (set.dividers ? parted : joined)(sizes, linesIn(count), settled(set).divider));
+  return { columnWidths: lined(set.columnWidths, set.columns), rowDepths: lined(set.rowDepths, set.rows) };
 }

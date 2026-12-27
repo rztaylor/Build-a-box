@@ -37,8 +37,11 @@
   <div class="panel" role="tabpanel" id="panel-box" aria-labelledby="tab-box" hidden>
     <h2>Box dimensions</h2>
     <section>
-      <div class="size three" data-slot="size"></div>
       <div data-slot="measure"></div>
+      <p class="small" id="sizeNote"></p>
+      <div class="size three" data-slot="size"><div id="sectionSizes" data-when="bySection"></div></div>
+      <p class="small" id="heightNote" data-when="bySection"></p>
+      <button data-go="inside" data-when="bySection">Change the number of sections</button>
       <p class="small" id="boxNote"></p>
       <div data-slot="boxInk"></div>
     </section>
@@ -204,6 +207,7 @@
 <script src="preview.js"></script>
 <script src="letters.js"></script>
 <script src="plan.js"></script>
+<script src="sectionsizes.js"></script>
 <script src="designs.js"></script>
 <script src="shelf.js"></script>
 <script src="pictures.js"></script>

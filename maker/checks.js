@@ -3,7 +3,9 @@
 // what a wall style or a lid would need before it can be chosen. No page code here,
 // and no geometry: the sizes of the box come from makeBoxParts. The settings, their
 // limits, when each applies and the box they describe come from settings.js, by its
-// SETTINGS, limitsOf, RULES, allowance and boxFrom.
+// SETTINGS, limitsOf, RULES, allowance, measured, linesIn, relined and boxFrom. What a
+// column or row is called, and what another number of them does to their sizes, comes
+// from sections.js, by its columnName, rowName and resized.
 //
 //   sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSide, sides   those of makeBoxParts
 function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSide, sides }) {
@@ -14,30 +16,43 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
   // wall is enough for any size of repeat, though: how much of a big one shows is a
   // matter of taste, and every wall 40 mm high has it, even under the thickest lid.
   const ENOUGH = 24;
+  // The thinnest walls that can carry a sliding lid.
+  const LID_WALL = 3;
   // Text on a faceplate keeps this much clear of the frame on every side, in mm.
   const CLEAR = 1;
   const number = v => String(Math.round(v * 100) / 100);
+  // The same for a size that must just do: rounded up if `way` is 1, and down if it is -1.
+  const rounded = (v, way) => number(way * Math.ceil(way * v * 100 - 1e-4) / 100);
+  const capital = text => text[0].toUpperCase() + text.slice(1);
   // How much too small something is, if at all. Less than can be measured is not.
   const lack = (has, least) => least - has > 1e-6 ? least - has : 0;
 
   const SPOKEN = ['height', 'width', 'depth']; // the order sizes are given in
   // What the box needs, as sizes to type in. `needs` has them for the outside, and
   // `why` may have what a size is for, to go straight after it. If it needs thicker
-  // walls, those add to the outside of a box measured inside, and may even be enough.
+  // walls, those add to the outside of a box measured inside, and may even be enough. By
+  // section, several columns or rows have no one size to type in, so what they must come
+  // to is given for the outside, as the page shows it.
   function inWords(set, needs, why = {}) {
-    const less = set.sizeBy === 'inside' ? allowance({ ...set, ...needs.wall && { wall: needs.wall } }) : {}, typed = k => needs[k] - (less[k] || 0);
-    const each = SPOKEN.filter(k => k in needs && lack(set[k], typed(k))).map(k => `a ${k} of ${number(Math.ceil(typed(k) * 100 - 1e-4) / 100)} mm${k in less ? ' inside' : ''}${why[k] || ''}`);
+    const less = set.sizeBy === 'outside' ? {} : allowance({ ...set, ...needs.wall && { wall: needs.wall } }), typed = k => needs[k] - (less[k] || 0), now = measured(set);
+    const several = k => RULES.bySection(set) && WAYS.some(way => way.size === k && linesOf(set, way) > 1), size = v => `${rounded(v, 1)} mm`;
+    const each = SPOKEN.filter(k => k in needs && lack(now[k], typed(k))).map(k => (several(k) ? `a ${k} of ${size(needs[k])} on the outside` : `a ${k} of ${size(typed(k))}${k in less ? ' inside' : ''}`) + (why[k] || ''));
     if (needs.wall) each.push(`outer walls ${needs.wall} mm thick (under Box dimensions, Fine-tune)`);
     const last = each.pop();
     return each.length ? `${each.join(', ')} and ${last}` : last;
   }
 
   // ---------- the sizes of columns and rows ----------
-  // A row is spoken of as people see it, with the front one by name.
   const WAYS = [
-    { count: 'columns', list: 'columnWidths', size: 'width', one: 'column', wide: 'wide', called: i => `Column ${i + 1}` },
-    { count: 'rows', list: 'rowDepths', size: 'depth', one: 'row', wide: 'deep', called: i => i ? `Row ${i + 1}` : 'The front row' },
+    { count: 'columns', list: 'columnWidths', size: 'width', one: 'column', wide: 'wide', named: columnName },
+    { count: 'rows', list: 'rowDepths', size: 'depth', one: 'row', wide: 'deep', named: rowName },
   ];
+  const linesOf = (set, { count }) => set.dividers ? linesIn(set[count]) : 1; // how many there are
+  const settingOf = name => SETTINGS.find(s => s.name === name);
+  // The number to use instead, as an offer in words. "Fewer columns" is the next one down.
+  const useText = (n, now, one) => `use ${n === now + 1 ? `more ${one}s` : n === now - 1 ? `fewer ${one}s` : `${n} ${one}${n > 1 ? 's' : ''}`}`;
+  const asOffer = ways => { const last = ways.at(-1), text = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${last}` : last; return `${capital(text)}.`; };
+  const COUNTS = Array.from({ length: MOST_LINES }, (_, i) => i + 1);
   // What is wrong with the sizes set for columns, or for rows, or null if nothing is.
   //   small   the place of one that is too small
   //   each    what is left for each automatic one, if that is too little
@@ -56,24 +71,50 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
   // one does it, and otherwise name one that does. The plan always has a way out, as the
   // sections would all fit if they were equal.
   function sizesFault(set, way) {
-    const { count, list, size, one, wide, called } = way, wrong = misfit(set, way);
+    const { count, list, size, one, wide, named } = way, wrong = misfit(set, way);
     if (!wrong) return null;
-    const { small, each, spare, room, taken, autos } = wrong, clears = changes => !misfit({ ...set, ...changes }, way), setting = name => SETTINGS.find(s => s.name === name);
-    const emptied = i => clears({ [list]: set[list].map((v, k) => k === i ? null : v) }), within = i => called(i)[0].toLowerCase() + called(i).slice(1), counts = Array.from({ length: MOST_LINES }, (_, i) => i + 1).filter(n => clears({ [count]: n }));
-    if (small >= 0) return { ids: ['plan', ...counts.length ? [count] : []], line: { of: count, at: small }, text: `${called(small)} needs a ${size} of at least ${LEAST_LINE} mm${emptied(small) ? ', or none at all to be automatic' : ''}.` };
+    const { small, each, spare, room, taken, autos } = wrong, clears = changes => !misfit({ ...set, ...changes }, way);
+    const emptied = i => clears({ [list]: set[list].map((v, k) => k === i ? null : v) }), counts = COUNTS.filter(n => clears({ [count]: n }));
+    if (small >= 0) return { ids: ['plan', ...counts.length ? [count] : []], line: { of: count, at: small }, text: `${capital(named(small))} needs a ${size} of at least ${LEAST_LINE} mm${emptied(small) ? ', or none at all to be automatic' : ''}.` };
     // The size of the box that would just do, as it is typed in.
-    const fit = Math.ceil((set[size] + taken + autos * LEAST_LINE - room) * 100 - 1e-4) / 100, [least, most] = limitsOf(set, setting(size)), resized = fit >= least && fit <= most && clears({ [size]: fit });
+    const fit = Math.ceil((set[size] + taken + autos * LEAST_LINE - room) * 100 - 1e-4) / 100, [least, most] = limitsOf(set, settingOf(size)), resizing = fit >= least && fit <= most && clears({ [size]: fit });
     const many = autos > 1 ? 's' : '', short = !autos && spare > 0;
     const reason = !autos ? `The ${one}s and the dividers between them take ${number(taken)} mm, but the inside is ${number(room)} mm ${wide}`
       : each > 0 ? `The sizes you set leave ${number(each)} mm for ${many ? 'each' : 'the'} automatic ${one}, which needs ${LEAST_LINE} mm` : `The sizes you set leave no room for the automatic ${one}${many}`;
     const all = Array.from({ length: Math.min(set[count], MOST_LINES) }, (_, i) => i), empty = autos ? [] : all.filter(emptied), next = short ? counts.find(n => n > set[count]) : counts.findLast(n => n < set[count]);
     const ways = [
       !short && (autos ? 'set smaller sizes' : `make the ${one}s smaller`),
-      empty.length && `leave ${empty.length === all.length ? 'one' : within(empty[0])} empty to ${short ? 'take the rest' : 'be automatic'}`,
-      next && `use ${next === set[count] + 1 ? `more ${one}s` : next === set[count] - 1 ? `fewer ${one}s` : `${next} ${one}${next > 1 ? 's' : ''}`}`,
-      resized && `give the box a ${size} of ${number(fit)} mm${set.sizeBy === 'inside' ? ' inside' : ''}`,
-    ].filter(Boolean), last = ways.pop(), offer = ways.length ? `${ways.join(', ')} or ${last}` : last;
-    return { line: { of: count }, ids: ['plan', counts.length && count, resized && size, clears({ divider: setting('divider').min }) && 'divider'].filter(Boolean), text: `${reason}. ${offer[0].toUpperCase()}${offer.slice(1)}.` };
+      empty.length && `leave ${empty.length === all.length ? 'one' : named(empty[0])} empty to ${short ? 'take the rest' : 'be automatic'}`,
+      next && useText(next, set[count], one),
+      resizing && `give the box a ${size} of ${number(fit)} mm${set.sizeBy === 'inside' ? ' inside' : ''}`,
+    ].filter(Boolean);
+    return { line: { of: count }, ids: ['plan', counts.length && count, resizing && size, clears({ divider: settingOf('divider').min }) && 'divider'].filter(Boolean), text: `${reason}. ${asOffer(ways)}` };
+  }
+  // The same for a box measured by section, where the sizes always fit, as the box follows
+  // from them. But each must be given, and the box must not come out too big or too small.
+  function sectionFault(set, way) {
+    const { count, list, size, one, wide, named } = way, ids = ['sectionSizes'], lines = linesOf(set, way), { min, max } = settingOf(size), sizes = Array.from({ length: lines }, (_, i) => set[list][i]);
+    const tooSmall = v => !Number.isFinite(v) || lack(v, LEAST_LINE), small = sizes.findIndex(tooSmall);
+    if (small >= 0) {
+      // They are all too small if a small box was just divided into this many.
+      const undivided = { ...set, dividers: false }, undone = lines > 1 && sizes.every(tooSmall) && !sectionFault({ ...undivided, ...relined(undivided, 'dividers') }, way);
+      if (undone) return { ids: [...ids, 'dividers'], line: { of: count }, text: `The ${one}s need a ${size} of at least ${LEAST_LINE} mm each. Make them bigger under Box dimensions, which makes the box bigger too, or do not divide it.` };
+      return { ids, line: { of: count, at: small }, text: `${lines > 1 ? capital(named(small)) : 'The section'} needs a ${size} of at least ${LEAST_LINE} mm.` };
+    }
+    const outer = boxFrom(set)[size], big = outer > max, clears = changes => { const v = boxFrom({ ...set, ...changes })[size]; return !lack(v, min) && !lack(max, v); };
+    if (clears({}) || !Number.isFinite(outer)) return null; // or a wall or divider is half typed, which has a reason of its own
+    const next = set.dividers && COUNTS[big ? 'findLast' : 'find'](n => (big ? n < lines : n > lines) && clears({ [count]: n, [list]: resized(set[list], n) }));
+    const wall = clears({ wall: big ? set.lid ? LID_WALL : settingOf('wall').min : settingOf('wall').max }), sized = !big || !lack(max, boxFrom({ ...set, [list]: sizes.map(() => LEAST_LINE) })[size]);
+    const [least, most] = limitsOf(set, settingOf(size));
+    const ways = [
+      sized && (lines > 1 ? `make the ${one}s ${big ? 'smaller' : 'bigger'}` : `choose a ${size} from ${rounded(Math.max(least, LEAST_LINE), 1)} to ${rounded(most, -1)} mm`),
+      next && useText(next, lines, one),
+      wall && `make the walls ${big ? 'thinner' : 'thicker'}`,
+    ].filter(Boolean);
+    return {
+      ids: [...ids, next && count, wall && 'wall', lines > 1 && clears({ divider: settingOf('divider')[big ? 'min' : 'max'] }) && 'divider'].filter(Boolean), line: { of: count },
+      text: `${lines > 1 ? `The ${one}s, the dividers between them` : 'The section'} and the walls come to ${number(outer)} mm, but the box ${big ? `can be at most ${max}` : `must be at least ${min}`} mm ${wide}. ${ways.length ? asOffer(ways) : `Make the ${one}s smaller and use fewer of them.`}`,
+    };
   }
 
   // Everything wrong with the settings, the most basic first, as only the first is
@@ -92,20 +133,27 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
   //   line    whose sizes are at fault: `of` is 'columns' or 'rows', and `at` the place
   //           of the one, or nothing if it is all those that are set
   function faults(set, letters, faces = {}) {
-    const found = [], check = (bad, ids, text, more) => { if (bad) found.push({ ids: ids.split(' '), text, ...more }); };
+    const bySection = RULES.bySection(set), found = [];
+    // By section, the width and depth come from the sizes of the columns and rows.
+    function check(bad, ids, text, more) {
+      if (!bad) return;
+      const list = ids.split(' '), way = bySection && WAYS.find(way => list.includes(way.size));
+      found.push(way ? { ids: [...new Set(list.map(id => WAYS.some(way => way.size === id) ? 'sectionSizes' : id))], text, line: { of: way.count }, ...more } : { ids: list, text, ...more });
+    }
     for (const s of SETTINGS.filter(s => s.type === 'number' && !s.each && (!s.when || RULES[s.when](set)))) {
       const [least, most] = limitsOf(set, s), v = set[s.name];
-      check(!Number.isFinite(v) || v < least || v > most, s.name, `Choose a number from ${least} to ${most}.`);
+      check(!Number.isFinite(v) || lack(v, least) || lack(most, v), s.name, `Choose a number from ${rounded(least, 1)} to ${rounded(most, -1)}${bySection && s.name === 'height' ? `, as the box with its floor${set.lid ? ' and lid' : ''} can be ${s.min} to ${s.max} mm high` : ''}.`);
     }
     check(!set.inks.some(f => f.on), 'inks', 'Tick at least one filament.');
     const b = boxFrom(set), z = sizes(b), run = s => onSide(b, s).run, along = s => ['front', 'back'].includes(s) ? 'width' : 'depth';
     check(set.dividers && (set.columns % 1 || set.rows % 1), 'columns', 'The number of sections must be whole.');
-    // Measured inside, the box grows by its walls, floor and lid, so making those
-    // thinner leaves no more room. `taking` is what does take room from the height.
-    const outside = set.sizeBy !== 'inside', lid = b.lid > 0;
+    // Measured inside or by section, the box grows by its walls, floor and lid, so making
+    // those thinner leaves no more room. `taking` is what does take room from the height.
+    const outside = set.sizeBy === 'outside', lid = b.lid > 0;
     const { raised } = z, taking = [raised && 'raise', ...outside ? [lid && 'lid', 'floor', lid && 'lidThickness'] : []].filter(Boolean), underLid = taking.includes('lid');
     const space = spaceIn(b);
     for (const way of WAYS) {
+      if (bySection) { const own = sectionFault(set, way); if (own) found.push(own); continue; }
       const { size, count } = way, cramped = lack(space[size], LEAST_LINE); // however few the sections
       check(cramped, size + (outside ? ' wall' : ''), `There would be less than ${LEAST_LINE} mm of room inside. Make the box bigger${outside ? ' or its walls thinner' : ''}.`);
       const equal = lineUp(0, space[size], b.layout[count].map(() => null), b.divider).lines[0].size, crowded = !cramped && lack(equal, LEAST_LINE); // whatever their sizes
@@ -121,7 +169,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
     };
     check(shallow, [...taking, 'height'].join(' '), shallowText[taking[0]] || `The box needs ${enough}.`, { needs: deeper, lid: underLid });
     check(b.dividerHeight !== null && raised && b.dividerHeight <= raised && insideOf(b).sections.length > 1, 'dividerHeight raise', 'The dividers would not reach above the raised front row. Make them taller or raise it less.');
-    check(b.lid && b.wall < 3, 'lid wall', 'A sliding lid needs outer walls at least 3 mm thick. Those are under Box dimensions, Fine-tune.', { needs: { wall: 3 }, lid });
+    check(b.lid && b.wall < LID_WALL, 'lid wall', `A sliding lid needs outer walls at least ${LID_WALL} mm thick. Those are under Box dimensions, Fine-tune.`, { needs: { wall: LID_WALL }, lid });
     check(b.lid && b.depth < 30, 'lid depth', 'A sliding lid needs a box at least 30 mm deep on the outside.', { needs: { depth: 30 }, lid });
     check(b.lid && b.walls.front === 'plate' && lack(b.frame - b.lid, 2), 'lid lidThickness frame', 'The frame must be at least 2 mm wider than the lid is thick, to leave room for the front cap. Make the lid thinner or the frame wider.', { lid });
     // The lid is a whole number of layers thick, so what it needs is too.

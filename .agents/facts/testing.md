@@ -15,6 +15,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
    - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text (`scripts/check-lids.mjs`).
    - It checks how an inside is divided: where sections, dividers and stretches of wall lie, that their ids stay, and what merging and splitting do (`scripts/check-layout.mjs`).
+   - It checks the three ways to measure a box: that switching between them keeps it the same, and that by section its outside follows from the sections (`scripts/check-sizes.mjs`).
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
    - It checks text on faceplates: that it has the filaments and the order chosen for it, even if they look alike, and that no small piece of it is lost.
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).

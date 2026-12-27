@@ -12,6 +12,12 @@
 // inside of the box for now, but nothing here depends on that. No page code here. Where
 // each section comes to lie is worked out by layOut in box.js, whose sections `grown`
 // takes.
+//
+// In a box measured by section, every column and row has a size, and its outside follows
+// from them. The functions for that are under “sizes for all”.
+
+// What a column or row is called in a sentence. The front row is spoken of by name.
+const columnName = i => `column ${i + 1}`, rowName = i => i ? `row ${i + 1}` : 'the front row';
 
 // The most columns or rows there may be is MOST_LINES, in settings.js.
 const trimmed = sizes => sizes.slice(0, sizes.findLastIndex(v => v !== null) + 1);
@@ -36,6 +42,38 @@ function grown(sections, { column, row, across, down }, side) {
     cells = [left, front, to(all, 0) - left, to(all, 1) - front];
   }
   return cells;
+}
+
+// ---------- sizes for all ----------
+// So fine that thirds of a mm still add up to the whole.
+const fine = v => Math.round(v * 1e6) / 1e6;
+// Every size that is in use as it is now, given the columns or rows from layOut.
+const allSet = (sizes, lines) => trimmed([...lines.map(({ size }) => Number.isFinite(size) ? fine(size) : null), ...sizes.slice(lines.length)]);
+// The reverse if they are all equal: automatic, which comes to the same.
+const equalFreed = (sizes, count) => sizes.slice(0, count).every(v => v !== null && Math.abs(v - sizes[0]) < 1e-5) ? trimmed(sizes.map((v, i) => i < count ? null : v)) : sizes;
+// Another number of columns or rows. A new one has the size it had before, if it was there,
+// or else that of its neighbour. One that is out of use and only a copy of its neighbour
+// goes, as it would come back the same. So typing 12 over 4 and then 4 again changes nothing.
+function resized(sizes, count) {
+  const list = [...sizes];
+  for (let i = 0; i < count; i++) list[i] ??= list[i - 1] ?? list.find(v => v != null) ?? null;
+  while (list.length > count && list.at(-1) === list.at(-2)) list.pop();
+  return list;
+}
+// All of them made into one space, whose size is the first in the list, and divided again.
+// The rest are kept meanwhile, unless they would come back anyway, and the first gets what
+// they leave. If that is too little, or there was nothing before, all are equal. They may
+// then be too small for a section, which the rules refuse: the box itself never changes.
+function joined(sizes, count, divider) {
+  const all = resized(sizes, count), whole = all.slice(0, count).reduce((sum, v) => sum + divider + (v ?? NaN), -divider), alone = [Math.round(whole * 1000) / 1000];
+  if (!Number.isFinite(whole)) return sizes;
+  return parted(alone, count, divider).join() === all.join() ? alone : [fine(whole), ...all.slice(1)];
+}
+function parted(sizes, count, divider) {
+  const [whole = null] = sizes, rest = sizes.slice(1, count), first = rest.reduce((left, v) => left - divider - (v ?? NaN), whole);
+  if (whole === null) return sizes;
+  if (rest.length === count - 1 && first >= LEAST_LINE) return [fine(first), ...sizes.slice(1)];
+  return resized([...Array(count).fill(fine((whole - (count - 1) * divider) / count)), ...sizes.slice(count)], count);
 }
 
 // The same lists from a file, with only what makes sense in them. A size that is only

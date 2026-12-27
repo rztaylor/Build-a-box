@@ -1,10 +1,11 @@
 // The project's automatic check: every script parses, and every part of a range
 // of sample boxes is a closed solid with a sensible volume. It also runs the
 // checks of the list of parts, in check-parts.mjs, of the pulls of the lid, in
-// check-lids.mjs, of how an inside is divided, in check-layout.mjs, of the rules that
-// say whether a box can be made, in check-rules.mjs, of the format of saved designs, in
-// check-designs.mjs, and of the files of the picture gallery, in gallery.mjs. Run it with
-// `node scripts/check.mjs` after any change. It needs Node and nothing else.
+// check-lids.mjs, of how an inside is divided, in check-layout.mjs, of the three ways to
+// measure a box, in check-sizes.mjs, of the rules that say whether a box can be made, in
+// check-rules.mjs, of the format of saved designs, in check-designs.mjs, and of the files
+// of the picture gallery, in gallery.mjs. Run it with `node scripts/check.mjs` after any
+// change. It needs Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
 // text of its functions, out of reach of anything defined in this file.
@@ -17,6 +18,7 @@ import { checkRules } from './check-rules.mjs';
 import { checkDesigns } from './check-designs.mjs';
 import { checkGallery } from './gallery.mjs';
 import { checkLayout } from './check-layout.mjs';
+import { checkSizes } from './check-sizes.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let failures = 0;
@@ -37,7 +39,7 @@ report('the pictures of the gallery', [], checkGallery());
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
 ${text('shared/picturefile.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
@@ -50,7 +52,7 @@ ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -138,6 +140,12 @@ const samples = [
       ['the most sections, laid like bricks' + end, { lid, ...grid(20, 20, bricks), width: 400, depth: 400, height: 12 }],
     ];
   }),
+  // Measured by section, which the settings turn into a box like any other.
+  ...[
+    ['two decks of cards, a raised front row, lid', { columns: 2, rows: 2, columnWidths: [67, 67], rowDepths: [93, 20.5], height: 30, raise: 8, lid: true }],
+    ['as big as a box may be', { columns: 3, rows: 1, columnWidths: [130, 128, 130], rowDepths: [392], height: 396 }],
+    ['one section, as small as a box may be, lid', { dividers: false, columnWidths: [44], rowDepths: [24], height: 5, wall: 3, lid: true }],
+  ].map(([name, set]) => ['measured by section, ' + name, boxFrom({ ...defaults, sizeBy: 'section', walls: every('plain'), ...set })]),
   // The lowest there may be, which check-rules.mjs holds the rules to. Under a lid the
   // front wall is lower, so its pattern needs that much more height.
   ...[0, 3].flatMap(lid => {
@@ -235,7 +243,8 @@ function partsOf(changes) {
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
 report('the pulls of the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET }));
 report('how the inside is divided', [], checkLayout({ ...boxParts, ...sections, boxFrom, defaults }));
-report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
+report('the three ways to measure a box', [], checkSizes({ ...boxParts, ...measuring, ...makeChecks(boxParts), boxFrom, limitsOf, SETTINGS, PRESETS, defaults }));
+report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), ...measuring, limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 // Filaments chosen by hand stay with their colour of the picture, whatever the order of
 // the filaments and if it has shifted a little, and a colour that is gone is reported.
