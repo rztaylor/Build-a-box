@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+  <title>Cathedral Window</title>
+  <rect x="0" y="0" width="1000" height="1600" rx="0" fill="#233744" />
+  <circle cx="570" cy="496" r="240" fill="#e4d4ac" />
+  <g transform="translate(500 880) rotate(0) scale(1.05)">
+    <rect x="-225" y="-110" width="450" height="540" rx="0" fill="#d8b377" />
+    <polygon points="-225,-110 0,-320 225,-110" fill="#d8b377" />
+    <rect x="-293" y="-255" width="166" height="685" rx="0" fill="#d8b377" />
+    <polygon points="-315,-255 -210,-460 -105,-255" fill="#d8b377" />
+    <path d="M-238 -109V-185Q-210 -233 -182 -185V-109Z" fill="#172a34" />
+    <path d="M-238 66V-10Q-210 -58 -182 -10V66Z" fill="#172a34" />
+    <path d="M-238 241V165Q-210 117 -182 165V241Z" fill="#172a34" />
+    <rect x="127" y="-255" width="166" height="685" rx="0" fill="#d8b377" />
+    <polygon points="105,-255 210,-460 315,-255" fill="#d8b377" />
+    <path d="M182 -109V-185Q210 -233 238 -185V-109Z" fill="#172a34" />
+    <path d="M182 66V-10Q210 -58 238 -10V66Z" fill="#172a34" />
+    <path d="M182 241V165Q210 117 238 165V241Z" fill="#172a34" />
+    <circle cx="0" cy="-80" r="79" fill="#172a34" />
+    <circle cx="0" cy="-80" r="57" fill="#e4d4ac" />
+    <path d="M0 -80L55 -80" fill="none" stroke="#d8b377" stroke-width="6" stroke-linecap="round"
+      stroke-linejoin="round" />
+    <path d="M0 -80L44.5 -47.67" fill="none" stroke="#d8b377" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M0 -80L17 -27.69" fill="none" stroke="#d8b377" stroke-width="6" stroke-linecap="round"
+      stroke-linejoin="round" />
+    <path d="M0 -80L-17 -27.69" fill="none" stroke="#d8b377" stroke-width="6" stroke-linecap="round"
+      stroke-linejoin="round" />
+    <path d="M0 -80L-44.5 -47.67" fill="none" stroke="#d8b377" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M0 -80L-55 -80" fill="none" stroke="#d8b377" stroke-width="6" stroke-linecap="round"
+      stroke-linejoin="round" />
+    <path d="M0 -80L-44.5 -112.33" fill="none" stroke="#d8b377" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M0 -80L-17 -132.31" fill="none" stroke="#d8b377" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M0 -80L17 -132.31" fill="none" stroke="#d8b377" stroke-width="6" stroke-linecap="round"
+      stroke-linejoin="round" />
+    <path d="M0 -80L44.5 -112.33" fill="none" stroke="#d8b377" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M-72 430V215Q0 98 72 215V430Z" fill="#172a34" />
+  </g>
+</svg>

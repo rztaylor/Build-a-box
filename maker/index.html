@@ -5,11 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Box maker</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../shared/picturegallery.css">
 </head>
 <body>
 <main id="start">
-  <div class="intro"><h1 id="ask" tabindex="-1">What would you like to make?</h1><p>Pick the closest box. You can change everything afterwards.</p></div>
+  <div class="intro"><h1 id="ask" tabindex="-1">What would you like to make?</h1><p>Choose what it will hold, or pick the closest box. You can change everything afterwards.</p></div>
   <div class="bar" id="resume" hidden><button class="main" id="carryOn">Carry on with your last box</button><span class="small" id="lastNote"></span></div>
+  <form id="items" autocomplete="off" novalidate aria-labelledby="itemsTitle">
+    <h2 id="itemsTitle">Start from what it will hold</h2>
+    <div class="kinds" id="itemList" role="radiogroup" aria-labelledby="itemsTitle"></div>
+    <div class="bar" id="itemCount" hidden></div>
+    <p class="small" id="itemAssumes" role="status"></p>
+    <div class="answer"><p class="small" id="itemResult" role="status"></p></div>
+  </form>
+  <h2>Or from a ready-made box</h2>
   <ul id="presets"></ul>
   <div class="bar"><button id="startLoad">Open a saved design</button></div>
 </main>
@@ -21,9 +30,10 @@
       <span class="group" role="presentation">Your box</span>
       <button role="tab" id="tab-box" data-tab="box" aria-controls="panel-box"><b>Box dimensions</b><i id="sum-box"></i></button>
       <button role="tab" id="tab-inside" data-tab="inside" aria-controls="panel-inside"><b>Inside</b><i id="sum-inside"></i></button>
+      <button role="tab" id="tab-tray" data-tab="tray" aria-controls="panel-tray"><b>Lift-out trays</b><i id="sum-tray"></i></button>
       <button role="tab" id="tab-lid" data-tab="lid" aria-controls="panel-lid"><b>Lid</b><i id="sum-lid"></i></button>
       <button role="tab" id="tab-walls" data-tab="walls" aria-controls="panel-walls"><b>Outer walls</b><i id="sum-walls"></i></button>
-      <button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture" data-when="plates"><b>Faceplate pictures</b><i id="sum-picture"></i></button>
+      <button role="tab" id="tab-picture" data-tab="picture" aria-controls="panel-picture" data-when="pictures"><b data-title="picture">Faceplates</b><i id="sum-picture"></i></button>
       <button role="tab" id="tab-print" data-tab="print" aria-controls="panel-print"><b>Print and download</b><i id="sum-print"></i></button>
       <span class="group" role="presentation">Settings</span>
       <button role="tab" id="tab-filaments" data-tab="filaments" aria-controls="panel-filaments"><b>Filaments</b><i id="sum-filaments"></i></button>
@@ -36,10 +46,17 @@
   <div class="panel" role="tabpanel" id="panel-box" aria-labelledby="tab-box" hidden>
     <h2>Box dimensions</h2>
     <section>
-      <div class="size three" data-slot="size"></div>
       <div data-slot="measure"></div>
+      <p class="small" id="sizeNote"></p>
+      <div class="size three" data-slot="size"><div id="sectionSizes" data-when="bySection"></div></div>
+      <p class="small" id="heightNote" data-when="bySection"></p>
+      <button data-go="inside" data-when="bySection">Change the number of sections</button>
       <p class="small" id="boxNote"></p>
       <div data-slot="boxInk"></div>
+    </section>
+    <section>
+      <div data-slot="base"></div>
+      <p class="small" id="recessNote" data-when="recesses"></p>
     </section>
     <details><summary>Fine-tune</summary><div data-slot="boxFine"></div></details>
   </div>
@@ -49,20 +66,69 @@
       <div data-slot="divide"></div>
       <div class="size" data-when="dividers" data-slot="sections"></div>
       <p class="small" id="insideNote"></p>
+      <div id="plan"></div>
+      <div id="planMore"></div>
+      <section data-when="cutouts">
+        <h3>Finger cutouts <span class="small">Shared by every cutout</span></h3>
+        <div data-slot="cutouts"></div>
+        <p class="small" id="cutoutNote"></p>
+      </section>
+      <section data-when="floorHoles">
+        <h3>Holes in the floor <span class="small">Shared by every hole</span></h3>
+        <div data-slot="floorHoles"></div>
+        <p class="small" id="floorHoleNote"></p>
+      </section>
+      <section data-when="looseDividers">
+        <h3>Removable dividers <span class="small">Shared by all of them</span></h3>
+        <div data-slot="looseDividers"></div>
+        <p class="small" id="looseNote"></p>
+      </section>
+      <section data-when="liftingFloors">
+        <h3>Lifting floors</h3>
+        <p class="small" id="liftNote"></p>
+      </section>
       <div data-slot="dividers"></div>
       <p class="small" data-when="raised">The raised front row is solid underneath, which uses more filament.</p>
-      <p class="small" data-when="lid">The preview leaves the lid off while you work in here.</p>
+      <p class="small" id="leftOff"></p>
     </section>
     <details data-when="dividers"><summary>Fine-tune</summary><div data-slot="insideFine"></div></details>
+  </div>
+  <div class="panel" role="tabpanel" id="panel-tray" aria-labelledby="tab-tray" hidden>
+    <h2>Lift-out trays</h2>
+    <section>
+      <div data-slot="tray"></div>
+      <p class="small" id="trayNote"></p>
+      <div data-slot="trayRest"></div>
+      <p class="small" id="restNote" data-when="tray"></p>
+    </section>
+    <section data-when="tray">
+      <h3>Trays <span class="small">From the top down</span></h3>
+      <div id="trayList" role="group" aria-label="Trays, from the top down. Pick one to change it"></div>
+      <div class="bar" id="trayChanges"><button id="addTray">Add another like it</button><button id="dropTray">Take it off</button><span class="bar"><button class="plain" id="raiseTray" aria-label="Move it up">↑</button><button class="plain" id="lowerTray" aria-label="Move it down">↓</button></span><button id="sameTrays">Make all like this one</button></div>
+      <p class="small" id="reachNote"></p>
+      <p class="unseen" id="alikeNow" role="status"></p>
+    </section>
+    <section data-when="tray">
+      <h3 id="whichTray" aria-live="polite"></h3>
+      <div data-slot="trayLook"></div>
+      <div data-slot="traySections"></div>
+      <p class="small" id="traySizes"></p>
+      <div id="trayPlan"></div>
+      <div id="trayPlanMore"></div>
+      <p class="small">The two finger holds are drawn on the plan. Put a finger in each, press inwards and lift. They have a floor, so nothing falls through.</p>
+      <p class="small">Print the fit test first, as the gap around the trays is set under Print and download. The preview leaves off what is above this one while you work in here.</p>
+    </section>
   </div>
   <div class="panel" role="tabpanel" id="panel-lid" aria-labelledby="tab-lid" hidden>
     <h2>Lid</h2>
     <section>
       <div data-slot="lid"></div>
       <p class="small" id="lidNeeds" hidden></p>
-      <p class="small" data-when="lid">It slides in from the front and clicks shut. Pull the ridge on top to open it. <span data-when="frontPlate">It also holds in the front frame’s cap, so slide it off to change that faceplate.</span></p>
+      <p class="small" data-when="lid">It slides in from the front and clicks shut. <span id="pullNote"></span> <span data-when="frontPlate">It also holds in the front frame’s cap, so slide it off to change that faceplate.</span></p>
       <div data-slot="lidLook"></div>
       <p class="small" id="textNote" data-when="lidText"></p>
+      <button class="main" data-go="picture" data-face="lid" data-when="lidPicture">Choose its picture</button>
+      <p class="small" id="lidPictureNote" data-when="lidPicture"></p>
     </section>
     <details data-when="lid"><summary>Fine-tune</summary><div data-slot="lidFine"></div></details>
   </div>
@@ -82,7 +148,7 @@
       <div data-slot="ribs"></div>
     </section>
     <section data-when="plateHere">
-      <button class="main" data-go="picture">Choose the picture</button>
+      <button class="main" data-go="picture">Choose its picture or text</button>
       <h3>Frame <span class="small">Shared by every wall with a faceplate</span></h3>
       <div data-slot="frame"></div>
     </section>
@@ -90,12 +156,17 @@
     <p class="small" id="everyNeeds" hidden></p>
   </div>
   <div class="panel" role="tabpanel" id="panel-picture" aria-labelledby="tab-picture" hidden>
-    <h2>Faceplate pictures</h2>
-    <div class="seg wide" data-when="manyPlates" role="group" aria-label="Which faceplate"><button data-plate="front">Front</button><button data-plate="right">Right</button><button data-plate="back">Back</button><button data-plate="left">Left</button></div>
+    <h2 data-title="picture">Faceplates</h2>
+    <div class="seg wide" id="whichPlate" data-when="manyPictures" role="group" aria-label="Which faceplate, or the lid"><button data-plate="front">Front</button><button data-plate="right">Right</button><button data-plate="back">Back</button><button data-plate="left">Left</button><button data-plate="lid">Lid</button></div>
     <section>
-      <div class="drop"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*"></label><p class="small" id="name"></p></div>
+      <div data-slot="plateFrom"></div>
+      <div class="drop" data-when="fromPicture"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg"></label><button id="fromGallery" aria-haspopup="dialog">Choose from the gallery</button><p class="small" id="name"></p></div>
     </section>
-    <section>
+    <section data-when="plateText">
+      <div data-slot="plateText"></div>
+      <p class="small" id="plateNote" data-when="plateWords"></p>
+    </section>
+    <section data-when="fromPicture">
       <h3>Crop</h3>
       <p class="small" id="opening"></p>
       <div id="crop"><canvas id="whole"></canvas><div id="box" tabindex="0" role="group" aria-label="Part of the image to print. Arrow keys move it, plus and minus resize it."><i data-corner="0,0"></i><i data-corner="1,0"></i><i data-corner="0,1"></i><i data-corner="1,1"></i></div></div>
@@ -105,15 +176,21 @@
     </section>
     <details><summary>Colours and print order</summary><div>
       <div data-slot="colours"></div>
-      <ul id="matches"></ul>
-      <button id="rematch" hidden>Match automatically again</button>
+      <section data-when="fromPicture"><section id="matched">
+        <ul id="matches"></ul>
+        <button id="rematch" hidden>Match automatically again</button>
+      </section></section>
       <h3>Print order <span class="small">Lowest first. Every printed layer is a single colour.</span></h3>
-      <ol id="levels"></ol>
-      <button id="reorder" hidden>Use the automatic order</button>
-      <button id="copy">Copy filament changes</button>
+      <p class="small" id="unmade">This is shown once the part has been made.</p>
+      <section id="made">
+        <ol id="levels"></ol>
+        <button id="reorder" hidden>Use the automatic order</button>
+        <button id="copy">Copy filament changes</button>
+      </section>
     </div></details>
     <details><summary>Fine-tune</summary><div>
       <div data-slot="detail"></div>
+      <p class="small" data-when="plateText">Smoothing and the smallest spot are for pictures. Text keeps every dot, and only its thin strokes are widened.</p>
       <div data-slot="layers"></div>
       <p class="small" id="snapped"></p>
     </div></details>
@@ -123,7 +200,8 @@
     <section>
       <p>Each part in the list with the preview has its own download: an STL file, already the right way up to print without supports.</p>
       <button class="main" id="toParts">Show the parts</button>
-      <p class="small" data-when="plates">A faceplate changes filament as it prints. Its changes are under Faceplate pictures, in Colours and print order.</p>
+      <p class="small" data-when="plates">A faceplate changes filament as it prints. Its changes are under <span data-title="picture">Faceplates</span>, in Colours and print order.</p>
+      <p class="small" data-when="lidPicture">The lid changes filament as it prints, for its picture. Its changes are under <span data-title="picture">Lid picture</span>, in Colours and print order.</p>
     </section>
     <section data-when="joins">
       <h3>Fit</h3>
@@ -161,7 +239,7 @@
     <button class="main" id="saveDesign">Save on this computer</button>
     <button id="exportDesign">Save to a file</button>
     <p class="small" id="savedNote" role="status"></p>
-    <p class="small">A file holds the whole design<span data-when="plates">, pictures and their file names included</span>. Keep it as a copy, or open it on another computer. Filaments belong to your printer, so they are not part of a design.</p>
+    <p class="small">A file holds the whole design<span data-when="pictures">, pictures and their file names included</span>. Keep it as a copy, or open it on another computer. Filaments belong to your printer, so they are not part of a design.</p>
   </div>
   </div>
   <div class="stage">
@@ -170,20 +248,29 @@
     <ul id="parts" aria-labelledby="partsTitle"></ul>
     <p class="unseen" id="shown" role="status"></p>
     <p class="unseen" id="fitted" role="status"></p>
+    <p class="unseen" id="placed" role="status"></p>
     <div class="bar foot"><p id="status" role="status"></p><p class="small" id="facts"></p></div>
   </div>
 </main>
 <dialog id="question" aria-labelledby="questionTitle" aria-describedby="questionText"><h2 id="questionTitle"></h2><p id="questionText"></p><div class="bar"></div></dialog>
 <script src="../shared/engine.js"></script>
 <script src="../shared/viewer.js"></script>
+<script src="../shared/picturefile.js"></script>
+<script src="../shared/picturegallery.js"></script>
 <script src="patterns.js"></script>
 <script src="box.js"></script>
 <script src="settings.js"></script>
+<script src="sections.js"></script>
 <script src="checks.js"></script>
 <script src="presets.js"></script>
+<script src="items.js"></script>
+<script src="itemform.js"></script>
 <script src="parts.js"></script>
 <script src="bed.js"></script>
 <script src="preview.js"></script>
+<script src="letters.js"></script>
+<script src="plan.js"></script>
+<script src="sectionsizes.js"></script>
 <script src="designs.js"></script>
 <script src="shelf.js"></script>
 <script src="pictures.js"></script>

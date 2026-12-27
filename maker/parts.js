@@ -17,10 +17,11 @@
 //             sections may change it too, but are better seen on the whole box
 //   stands    true if it prints standing as it is used, so that a view of the whole
 //             box suits it too
-//   wall      for a faceplate, the wall it goes on
+//   wall      for a faceplate, the wall it goes on, and 'lid' for a lid with a picture
 //   look      how the viewer should draw it: its colours by height, and so on
 //   at        where each copy sits in the finished box, and how far it lifts when
-//             the box is taken apart. Empty if it is not part of the box
+//             the box is taken apart. Empty if it is not part of the box. It may have
+//             `names`, by which that copy can be left out of a view
 
 const printedSize = positions => {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -57,14 +58,23 @@ function wordsForFit({ turn, over }) {
   const [wide, deep, tall] = over, each = [[wide, 'wide'], [deep, 'deep'], [tall, 'tall']].filter(([v]) => v).map(([v, way]) => `${v} mm too ${way}`), last = each.pop();
   return `Too big for the printer: ${each.length ? `${each.join(', ')} and ` : ''}${last}${turn && (wide || deep) ? ', even when turned a quarter turn' : ''}`;
 }
+// What to say if a part in the `list` has gaps in it, and so cannot be downloaded:
+// which one, if it is the lid, and what may help. Nothing if there are none.
+function wordsForGaps(list, box) {
+  const part = list.find(p => p.mesh.open);
+  if (part?.key === 'lid' && box.lidPicture) return 'The sliding lid has gaps in it. Try more smoothing for its picture, or a slightly different crop.';
+  if (part?.key === 'lid') return `The sliding lid has gaps in it. Try a slightly different size for its ${box.lidPattern ? 'pattern' : 'text'}.`;
+  return part ? 'One of the parts has gaps in it. Try more smoothing.' : '';
+}
 const grams = volume => Math.round(volume / 1000 * 1.24);
 
 // `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
-// the faceplate of each wall that has one, `colours` those of the box and the lid,
-// and `sizes` is the one from makeBoxParts.
-function describeParts({ box, meshes, plates, colours, layer, sizes }) {
+// the faceplate of each wall that has one, `picture` the levels of the picture on the lid,
+// if it has one, `colours` those of the box and the lid, and `sizes` is the one from
+// makeBoxParts.
+function describeParts({ box, meshes, plates, picture, colours, layer, sizes }) {
   const sides = Object.keys(plates), list = [], high = box.height * 0.75;
-  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1);
+  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1), changing = levels => `${levels.length - 1} filament change${levels.length === 2 ? '' : 's'}`;
   const add = (key, name, file, mesh, { at = [], look = plain(colours.box), sections = [], stands = false, wall = null, note = '' } = {}) => list.push({
     key, name, file, mesh, at, look, sections, stands, wall, size: printedSize(mesh.positions), weight: Math.max(1, grams(mesh.volume)),
     note: [at.length > 1 && `Print ${at.length}`, note].filter(Boolean).join('. '),
@@ -80,17 +90,39 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
     sections: ['box', 'inside', 'walls'], stands: true, look: { ...plain(colours.box), body: [box.width, box.depth, box.height] },
     at: [{ upright: true, shift: [0, 0, 0], lift: 0 }],
   });
+  const loose = Object.keys(meshes).filter(key => key.startsWith('divider-')), standing = ({ at: [x, y, z], along, turned }, [length, , thick]) => { // on its lower edge, which is in front as it lies
+    const back = turned ? length : 0; // it begins at its other end
+    return { ...along === 'x' ? { spin: [turned ? -1 : 1, 0], shift: [x + back, z, turned ? -y : -y - thick] } : { spin: [0, turned ? -1 : 1], shift: [turned ? x + thick : x, z, -y - back] }, lift: high };
+  };
+  const lifting = Object.keys(meshes).filter(key => key.startsWith('lift-')), lyingIn = ({ at: [x, y, z], along, turned }, [length, width]) => { // flat, as it prints, or turned round to the left
+    const [spin, across, back] = along === 'x' ? turned ? [[-1, 0], length, width] : [[1, 0], 0, 0] : turned ? [[0, -1], 0, length] : [[0, 1], width, 0]; // and how far its first corner then is from the lowest
+    return { upright: true, spin, shift: [x + across, z, -y - back], lift: high * 1.35 };
+  };
+  for (const [keys, name, file, placed] of [[loose, 'Removable divider', 'box-divider', standing], [lifting, 'Lifting floor', 'box-lifting-floor', lyingIn]]) keys.forEach((key, i) => {
+    const mesh = meshes[key], size = printedSize(mesh.positions), many = keys.length > 1;
+    add(key, `${name}${many ? ` ${i + 1}` : ''}`, `${file}${many ? `-${i + 1}` : ''}`, mesh, { sections: ['inside'], at: mesh.places.map(place => placed(place, size)) });
+  });
+  // The trays go up past the faceplates, or the tabs of the lifting floors, each a little
+  // higher than the one below it. They are called by their numbers if they are not all alike.
+  const trays = Object.keys(meshes).filter(key => key.startsWith('tray-')), stacked = trays.reduce((n, key) => n + meshes[key].places.length, 0), trayUp = lifting.length ? 1.7 : 1.3, apart = box.height * 0.18;
+  for (const key of trays) {
+    const { places } = meshes[key], numbers = places.map(p => p.number), which = trays.length > 1 ? ` ${numbers.length > 1 ? `${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}` : numbers[0]}` : '';
+    add(key, `Lift-out tray${numbers.length > 1 && which ? 's' : ''}${which}`, `box-tray${trays.length > 1 ? '-' + numbers[0] : ''}`, meshes[key], {
+      sections: ['tray'], at: places.map(({ at: [x, y, z], number }) => ({ upright: true, shift: [x, z, -y], lift: high * trayUp + (stacked - number) * apart, names: ['trays', `tray ${number}`] })),
+    });
+  }
   if (meshes.lid) {
-    const [x, y, z] = meshes.lid.at;
+    const [x, y, z] = meshes.lid.at, raised = (box.lidPattern || box.text)?.depth;
     add('lid', 'Sliding lid', 'box-lid', meshes.lid, {
-      sections: ['lid'], look: { ...plain(colours.lid), mark: box.text && [box.lid + box.text.depth, box.text.depth > 0 ? 1.35 : 0.75] },
-      at: [{ upright: true, shift: [x, z, -y], lift: high * (meshes.frontCap ? 1.6 : 1.35) }],
+      ...picture ? { sections: ['lid', 'picture'], wall: 'lid', note: changing(picture), look: { levels: picture, layer } }
+        : { sections: ['lid'], look: { ...plain(colours.lid), mark: raised && [box.lid + raised, raised > 0 ? 1.35 : 0.75] } },
+      at: [{ upright: true, shift: [x, z, -y], lift: high * ((meshes.frontCap ? 1.6 : 1.35) + (stacked ? trayUp - 0.9 : 0)) + Math.max(0, stacked - 1) * apart }],
     });
   }
   for (const side of sides) {
-    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side), changes = levels.length - 1;
+    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side);
     add(side, sides.length > 1 ? `${capital(side)} faceplate` : 'Faceplate', `${name}${sides.length > 1 ? '-' + side : ''}-faceplate`, mesh, {
-      sections: ['walls', 'picture'], wall: side, note: `${changes} filament change${changes === 1 ? '' : 's'}`,
+      sections: ['walls', 'picture'], wall: side, note: changing(levels),
       look: { levels, layer, map, W, H, size: [z.tongueWidth, z.tongueHeight] }, at: [inFrame(side, z.bottom, high)],
     });
   }
@@ -110,7 +142,7 @@ function describeParts({ box, meshes, plates, colours, layer, sizes }) {
 const viewsOf = list => ['together', ...list.some(p => p.at.some(place => place.lift)) ? ['apart'] : [], ...list.map(p => p.key)];
 // The sections that design the box. Opening one of these brings the box back, unless
 // the part shown alone belongs there. Any other section leaves the view as it is.
-const DESIGNING = ['box', 'inside', 'lid', 'walls', 'picture'];
+const DESIGNING = ['box', 'inside', 'tray', 'lid', 'walls', 'picture'];
 // Which view to show when `view` is wanted, always one that exists. `section` is the
 // section being opened, if one is, and `wall` the wall being picked to work on.
 function viewFor(list, view, { section, wall } = {}) {
@@ -121,10 +153,11 @@ function viewFor(list, view, { section, wall } = {}) {
 }
 
 // What the viewer should show: 'together', 'apart' or one part by its key, lying
-// as it prints. Parts named in `hidden` are left out of the finished box.
+// as it prints. Parts named in `hidden`, by their key or by one of the `names` of a
+// place, are left out of the finished box.
 function partsToDraw(list, view, hidden = []) {
   const alone = list.find(p => p.key === view), drawn = (p, place) => ({ ...p.look, positions: p.mesh.positions, ...place });
   if (alone) return [drawn(alone, { upright: true, shift: [0, 0, 0] })];
-  return list.filter(p => !hidden.includes(p.key)).flatMap(p => p.at.map(({ lift, shift: [x, y, z], ...way }) =>
+  return list.filter(p => !hidden.includes(p.key)).flatMap(p => p.at.filter(({ names = [] }) => !names.some(name => hidden.includes(name))).map(({ lift, names, shift: [x, y, z], ...way }) =>
     drawn(p, { ...way, shift: [x, y + (view === 'apart' ? lift : 0), z] })));
 }

@@ -125,13 +125,15 @@ function drawBox() {
   $('recrop').onclick = () => { Object.assign(set, { zoom: 1, panX: 0.5, panY: 0.5 }); fillIn(); later(); };
 }
 
+const magnetPocket = () => pocketFor(set.magnetWidth, set.magnetDepth);
 function problem() {
   for (const id of ['width', 'height', 'layer', 'thickness', 'step', 'magnetWidth', 'magnetDepth', 'magnetInset', 'smoothing', 'minimum', 'speck']) {
     if (!$(id).checkValidity() && !$(id).validity.stepMismatch || !Number.isFinite(set[id])) return `Check “${$(id).closest('label').firstChild.textContent.trim()}”.`;
   }
   if (!set.inks.some(f => f.on)) return 'Tick at least one filament.';
   if (set.magnets) {
-    if (set.magnetDepth + 0.1 > onLayer(set.thickness) - 0.8) return 'The magnet pockets are too deep for this plate. Make the plate thicker.';
+    if (magnetPocket().depth > onLayer(set.thickness) - 0.8) return 'The magnet pockets are too deep for this plate. Make the plate thicker.';
+    // Both count in the 0.3 mm that pocketFor adds, so a change there is one here too.
     if (set.magnetInset <= set.magnetWidth / 2 + 0.95) return 'The magnet pockets run off the edge. Move them further in.';
     if (2 * set.magnetInset + set.magnetWidth + 1 > Math.min(set.width, set.height)) return 'The magnet pockets overlap. Move them closer to the edges or make the plate bigger.';
   }
@@ -144,13 +146,13 @@ function run() {
   if (wrong) { say(wrong, true); return; }
   if (busy) { again = true; return; }
   busy = true; say('Working…');
-  const { img, W, H } = frame(), i = set.magnetInset, r = (set.magnetWidth + 0.3) / 2;
+  const { img, W, H } = frame(), i = set.magnetInset, { radius, depth } = magnetPocket();
   const options = {
     colours: set.colours, filaments: set.inks.filter(f => f.on).map(({ id, hex }) => ({ id, hex })), overrides, order,
     smoothing: set.smoothing, minimum: set.minimum, speck: set.speck, width: set.width, height: set.height,
     thickness: onLayer(set.thickness, 2), step: onLayer(set.step),
-    pockets: set.magnets ? [[i, i], [set.width - i, i], [i, set.height - i], [set.width - i, set.height - i]].map(p => [...p, r]) : [],
-    pocketDepth: set.magnets ? set.magnetDepth + 0.1 : 0,
+    pockets: set.magnets ? [[i, i], [set.width - i, i], [i, set.height - i], [set.width - i, set.height - i]].map(p => [...p, radius]) : [],
+    pocketDepth: set.magnets ? depth : 0,
     keepDrawn: true,
   };
   const imageKey = [pictureId, set.fit, set.zoom, set.panX, set.panY, set.behind, set.width, set.height].join();
@@ -206,20 +208,15 @@ $('copy').onclick = async () => {
 };
 
 // ---------- pictures ----------
-async function open(file) {
-  if (!file) return;
-  const url = URL.createObjectURL(file), img = new Image();
-  try {
-    img.src = url; await img.decode();
-    // An SVG without a size reports none, so draw it at a sensible one.
-    const c = document.createElement('canvas'), w = img.naturalWidth || 1600, h = img.naturalHeight || 1000;
-    const big = file.type === 'image/svg+xml' ? Math.max(1, 2400 / Math.max(w, h)) : Math.min(1, 4000 / Math.max(w, h));
-    c.width = Math.max(1, Math.round(w * big)); c.height = Math.max(1, Math.round(h * big));
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    use(c, (file.name || 'pasted image').replace(/\.[^.]+$/, ''));
-    $('name').textContent = file.name || 'Pasted image';
-  } catch { say('That file is not an image this browser can open. Try a PNG or JPEG.', true); }
-  URL.revokeObjectURL(url);
+const { isPicture, open: openPicture } = makePictureFiles();
+let coming = 0;
+async function open(source, label = source?.name || 'Pasted image', name = (source?.name || 'pasted image').replace(/\.[^.]+$/, '')) { // a file, or the text of an SVG
+  if (!source) return;
+  const mine = ++coming, { canvas, note, message } = await openPicture(source).catch(e => e);
+  if (mine !== coming) return; // another picture was chosen meanwhile
+  // What is wrong goes beside the button, as the last picture is still there and ready.
+  $('told').textContent = canvas ? note && `${label} ${note}` : message; $('told').className = canvas ? 'small' : 'bad';
+  if (canvas) { $('name').textContent = label; use(canvas, name); }
 }
 function use(canvas, name) {
   picture = canvas; pictureName = name; pictureId++; overrides = {}; order = [];
@@ -241,10 +238,15 @@ function sample() { // a balloon, in colours that are not in the filament list
   return c;
 }
 $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+const gallery = makePictureGallery();
+$('fromGallery').onclick = async e => {
+  const chosen = await gallery.choose({ width: set.width, height: set.height, space: 'this plate', picked: $('name').textContent, from: e.target });
+  if (chosen) open(chosen.svg, chosen.label, chosen.name);
+};
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); open(e.dataTransfer.files[0]); });
-addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
+addEventListener('paste', e => { const f = [...e.clipboardData.files].find(isPicture); if (f) { e.preventDefault(); open(f); } });
 
 // ---------- controls ----------
 const FIELDS = Object.keys(DEFAULTS).filter(k => !['inks', 'panX', 'panY'].includes(k));

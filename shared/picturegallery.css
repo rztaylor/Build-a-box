@@ -1,0 +1,21 @@
+/* How the gallery of pictures looks, on every page that has it. It uses the colours and
+   buttons of the page. */
+.picturegallery{width:min(1120px,calc(100% - 32px));height:min(900px,calc(100% - 32px));max-width:none;max-height:none;padding:0;border:0;border-radius:8px;background:var(--bg);color:inherit;box-shadow:0 12px 48px #0008;overflow:hidden}
+.picturegallery[open]{display:flex;flex-direction:column;gap:0}.picturegallery::backdrop{background:#0008}
+.picturegallery .top{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;padding:18px 22px 14px;border-bottom:1px solid var(--rule)}
+.picturegallery h2:focus{outline:none}.picturegallery .top p,.picturegallery .shapes{grid-column:1/-1}.picturegallery .top p{font-size:15px;color:var(--soft);max-width:80ch}
+.picturegallery .shapes{display:flex}.picturegallery .shapes button{border-radius:0;margin-left:-2px}.picturegallery .shapes button:first-child{border-radius:5px 0 0 5px;margin:0}.picturegallery .shapes button:last-child{border-radius:0 5px 5px 0}
+.picturegallery .shapes [aria-pressed=true]{background:var(--ink);color:var(--bg)}.picturegallery .shapes button:focus-visible{z-index:1}
+.picturegallery .state{padding:22px}.picturegallery .state:empty{display:none}
+.shelves{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 22px 22px}.shelves section{display:block}
+.shelves h3{position:sticky;top:0;z-index:1;margin:0;padding:16px 0 5px;font-size:17px;line-height:1.15;font-weight:800;background:var(--bg)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 -6px;padding-top:5px}[data-shape=wide] .shelf{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}[data-shape=tall] .shelf{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.shelf button{flex-direction:column;justify-content:start;gap:6px;padding:4px 4px 8px;border-color:transparent;font-size:14px;line-height:1.2;font-weight:600;scroll-margin:56px 0 12px}
+.shelf button:hover{border-color:var(--rule)}.shelf img{display:block;width:100%;aspect-ratio:1.12;object-fit:contain;border-radius:2px}[data-shape=wide] .shelf img{aspect-ratio:1.6}[data-shape=tall] .shelf img{aspect-ratio:.625}
+.shelf [aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);color:var(--blue)}.shelf [aria-pressed=true] span::before{content:"✓ "/""}
+@media(max-width:560px){
+  .picturegallery{width:100%;height:100%;border-radius:0}.picturegallery .top{padding:14px 14px 12px}.picturegallery .shapes button{flex:auto;padding-inline:6px}
+  .shelves,.picturegallery .state{padding:0 14px 14px}.picturegallery .state{padding-top:14px}.shelf{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}[data-shape=wide] .shelf{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}[data-shape=tall] .shelf{grid-template-columns:repeat(auto-fill,minmax(90px,1fr))}
+}
+/* Very low, such as at a high zoom: all of it scrolls, or the top would leave no room for the pictures. */
+@media(max-height:480px){.picturegallery{overflow-y:auto}.shelves{flex:none;overflow:visible}}

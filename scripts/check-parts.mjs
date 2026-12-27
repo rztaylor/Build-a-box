@@ -75,6 +75,42 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
         });
       }
     },
+    'removable dividers are parts of their own, each copy in its slots': () => {
+      const TEE = [[1, 0, 1, 2]], cut = { cutouts: { at: ['x0,0', 'x1,1'], width: 15, depth: 9 } }; // the middle column goes all the way back
+      const loose = (at, merged = [], more) => partsOf({ divider: 3, layout: { columns: [null, null, null], rows: [null, null], merged }, loose: { at: at.split(' '), every: null }, ...more }), dividers = list => list.filter(p => p.key.startsWith('divider'));
+      const said = list => dividers(list).map(p => [p.key, p.name, p.file, p.note]), turned = loose('x0,0 x0,1 x1,0 x1,1', TEE, cut);
+      same(keys(loose('x0,0')), ['box', 'divider-x0,0', 'fitTest']); same(said(loose('x0,0')), [['divider-x0,0', 'Removable divider', 'box-divider', '']]); same(said(loose('x0,0 x1,1')), [['divider-x0,0', 'Removable divider', 'box-divider', 'Print 2']]);
+      same(said(loose('x0,0 y2,0')), [['divider-x0,0', 'Removable divider 1', 'box-divider-1', ''], ['divider-y2,0', 'Removable divider 2', 'box-divider-2', '']]); same(said(turned).map(s => s[3]), ['Print 2']);
+      ok(viewsOf(loose('x0,0')).includes('apart'));
+      for (const list of [loose('x0,0'), loose('y0,0 y1,0 y2,0'), turned]) for (const part of dividers(list)) {
+        const [length, height, thick] = part.size; ok(Math.abs(thick - 3) < 1e-3 && part.sections.join() === 'inside', 'it does not lie flat');
+        inPlace([part], 'together').forEach((mesh, i) => {
+          const { at: [x, y, z], along } = part.mesh.places[i], { low, high } = boundsOf(mesh), [w, d] = along === 'x' ? [length, thick] : [thick, length];
+          ok(near([...low, ...high], [x, z, -y - d, x + w, z + height, -y]), `${part.key} is at ${low} to ${high}`);
+        });
+      }
+      // The same plate goes in both ways round: its cutout is in the front half on the left, and in the back half on the right.
+      const [plate] = dividers(turned), foot = plate.size[1] - 9, sides = inPlace([plate], 'together').map(mesh => { const at = []; for (let i = 0; i < mesh.positions.length; i += 3) if (Math.abs(mesh.positions[i + 1] - foot) < 1e-3) at.push(-(mesh.shift[2] - mesh.spin[1] * mesh.positions[i])); return (Math.min(...at) + Math.max(...at)) / 2; });
+      ok(near(sides, [21.25, 58.75]), `the cutouts are at ${sides}`);
+    },
+    'lifting floors are parts of their own, each copy lying in its section': () => {
+      const lift = (at, more) => partsOf({ layout: { columns: [100, null], rows: [64, null], merged: [[1, 0, 1, 2]] }, width: 174, depth: 108, height: 40, lifts: { at: at.split(' ') }, ...more }), lifting = list => list.filter(p => p.key.startsWith('lift'));
+      const said = list => lifting(list).map(p => [p.key, p.name, p.file, p.note]), open = { cutouts: { at: ['left0', 'back1'], width: 25, depth: 20 } }, both = lift('s0,0 s1,0'), turned = lift('s0,0 s1,0', { cutouts: { at: ['y0,0', 'front1'], width: 25, depth: 20 } });
+      same(keys(lift('s0,0')), ['box', 'lift-s0,0', 'fitTest']); same(said(lift('s0,0')), [['lift-s0,0', 'Lifting floor', 'box-lifting-floor', '']]); same(said(both), [['lift-s0,0', 'Lifting floor', 'box-lifting-floor', 'Print 2']]);
+      same(said(lift('s0,0 s1,0', { cutouts: { ...open.cutouts, at: ['left0'] } })).map(s => s.slice(1)), [['Lifting floor 1', 'box-lifting-floor-1', ''], ['Lifting floor 2', 'box-lifting-floor-2', '']]); ok(viewsOf(both).includes('apart'));
+      const seen = new Set();
+      for (const list of [both, turned, lift('s0,0 s1,0', open)]) for (const part of lifting(list)) {
+        const { positions: p, places } = part.mesh, [L, W] = part.size; ok(part.sections.join() === 'inside');
+        inPlace([part], 'together').forEach(({ spin: [c, s], shift }, k) => {
+          const { at: [X, Y, Z], along, turned } = places[k]; seen.add(along + !!turned);
+          for (let i = 0; i < p.length; i += 3) { // where the corner is in the box, and where the viewer draws it
+            const [u, v] = turned ? [L - p[i], W - p[i + 1]] : [p[i], p[i + 1]], [x, y] = along === 'x' ? [X + u, Y + v] : [X + W - v, Y + u];
+            ok(Math.abs(c * p[i] - s * p[i + 1] + shift[0] - x) < 1e-3 && Math.abs(-c * p[i + 1] - s * p[i] + shift[2] + y) < 1e-3 && Math.abs(shift[1] - Z) < 1e-3, `${part.key}, ${along} ${turned}`);
+          }
+        });
+      }
+      ok(seen.has('xfalse') && seen.has('yfalse') && seen.size > 2, [...seen].join());
+    },
     'the lid closes the top of the box, flush with its front': () => {
       const rim = 1.8, click = 0.4; // it slides between two rims, and its springs click into them
       for (const [list, front] of [[joined, 4.3], [partsOf({ lid: 3 }), 0]]) {
@@ -97,6 +133,13 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
     'the box and its lid are drawn in their own colours': () => {
       same(['box', 'lid', 'cap'].map(key => joined.find(p => p.key === key).look.levels[0].hex), [colours.box, colours.lid, colours.box]);
     },
+    'a lid with a picture is drawn in the filaments of its picture, lies with its section open, and is picked like a wall': () => {
+      const list = partsOf({ lid: 3, width: 60, depth: 45, height: 40, walls: { ...every('plain'), front: 'plate' }, lidPicture: { step: 0.6 } }), lid = list.find(p => p.key === 'lid');
+      same(lid.look.levels.map(l => Math.round(l.to * 10) / 10), [3, 3.6, 4.2, 4.8]); same([lid.look.mark, lid.wall, lid.note, lid.file], [undefined, 'lid', '3 filament changes', 'box-lid']);
+      same(['lid', 'picture', 'walls'].map(section => viewFor(list, 'lid', { section })), ['lid', 'lid', 'together']);
+      same([viewFor(list, 'front', { wall: 'lid' }), viewFor(list, 'lid', { wall: 'front' }), viewFor(list, 'box', { wall: 'lid' })], ['lid', 'front', 'box']);
+      same([joined.find(p => p.key === 'lid').wall, viewFor(joined, 'front', { wall: 'lid' })], [null, 'together']); // without one
+    },
     'only a part that is there can be shown, and otherwise the whole box is': () => {
       same([viewsOf(open), viewsOf([])], [['together', 'box'], ['together']]);
       same(viewsOf(one), ['together', 'apart', 'box', 'front', 'cap', 'fitTest']);
@@ -116,6 +159,20 @@ export function checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBe
       same(viewFor(one, 'front', { wall: 'right' }), 'together'); // it has no faceplate, or not yet
       same(['lid', 'cap', 'fitTest'].map(view => viewFor(joined, view, { wall: 'front' })), Array(3).fill('together'));
       same(['together', 'apart', 'box'].map(view => viewFor(joined, view, { wall: 'left' })), ['together', 'apart', 'box']);
+    },
+    'trays that are alike are one part, lying in the top of the box and lifted out before the lid, one above the other': () => {
+      const layout = { columns: [null, null], rows: [null], merged: [] }, trays = (...depths) => ({ floor: 1.6, wall: 1.6, divider: 1.2, below: 1, clear: 0.5, on: 'ledge', ledge: 3, list: depths.map(depth => ({ depth, layout })) }), high = p => p.at[0].shift[1] + p.at[0].lift;
+      for (const more of [{}, { lid: 3 }, { lid: 3, walls: { front: 'plate', right: 'plain', back: 'plain', left: 'plain' }, layout: { columns: [null, null], rows: [null], merged: [] }, lifts: { at: ['s0,0'] } }]) {
+        const list = partsOf({ trays: trays(20), ...more }), part = list.find(p => p.key === 'tray-0'), rest = 100 - (more.lid || 0) - 1 - 21.6; same([part.name, part.file, part.sections, part.at.length], ['Lift-out tray', 'box-tray', ['tray'], 1]);
+        const [now] = inPlace([part], 'together'); ok(now.shift.every((v, i) => Math.abs(v - [4.5, rest, -4.5][i]) < 1e-6), `${now.shift}`); ok(keys(list).includes('fitTest'));
+        const lid = list.find(p => p.key === 'lid'); if (lid) ok(high(lid) > high(part) + part.size[2], `the lid at ${high(lid)} and the tray at ${high(part)}`);
+        for (const other of list.filter(p => /^(lift|front)/.test(p.key) && p.at.length)) ok(high(part) > high(other), other.key);
+        same([viewFor(list, 'tray-0', { section: 'tray' }), viewFor(list, 'tray-0', { section: 'inside' }), viewFor(list, 'tray-0', { section: 'print' })], ['tray-0', 'together', 'tray-0']);
+      }
+      const alike = partsOf({ trays: trays(12, 12, 12, 12), lid: 3 }), four = alike.filter(p => p.key.startsWith('tray-')); same(four.map(p => [p.name, p.file, p.at.length]), [['Lift-out tray', 'box-tray', 4]]);
+      const ups = view => inPlace(four, view).map(m => m.shift[1]); for (const [view, least] of [['together', 13.6 - 1e-6], ['apart', 13.6 + 5]]) ok(ups(view).every((v, i, all) => !i || all[i - 1] - v >= least), `${view}: ${ups(view)}`); ok(high(alike.find(p => p.key === 'lid')) > Math.max(...ups('apart')) + 13.6);
+      const mixed = partsOf({ trays: trays(12, 20, 12, 10) }).filter(p => p.key.startsWith('tray-')); same(mixed.map(p => [p.key, p.name, p.file, p.at.length]), [['tray-0', 'Lift-out trays 1 and 3', 'box-tray-1', 2], ['tray-1', 'Lift-out tray 2', 'box-tray-2', 1], ['tray-3', 'Lift-out tray 4', 'box-tray-4', 1]]);
+      const shown = hidden => partsToDraw(mixed, 'together', hidden).length; same([shown([]), shown(['trays']), shown(['tray 1', 'tray 2'])], [4, 0, 2]); // as the page leaves off those above the one being worked on
     },
     'taken apart lifts everything but the box': () => {
       const [together, apart] = ['together', 'apart'].map(view => inPlace(joined, view));

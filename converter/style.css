@@ -12,6 +12,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:100vh}
 .side{padding:20px 22px 40px;display:grid;gap:26px;align-content:start}
 section{display:grid;gap:12px}
 .drop{border:2px dashed var(--soft);border-radius:6px;padding:18px;text-align:center;display:grid;gap:8px;justify-items:center}
+#told:empty{display:none}
 body.over .drop{border-color:var(--blue);background:var(--wall)}
 button,.file{font:inherit;font-weight:700;min-height:44px;padding:9px 16px;border:2px solid var(--ink);border-radius:5px;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}button:disabled{opacity:.45;cursor:default}

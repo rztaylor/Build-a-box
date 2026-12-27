@@ -33,7 +33,8 @@
 //               It does not make a saved box unsaved, but the saved design is then not
 //               replaced without asking. Call keep after it, and say what was changed
 //   refresh     reads the list of designs again
-//   openPreset  opens a ready-made box, given its name and all its settings
+//   openPreset  opens a ready-made box, or one that starts from an item, given its name and
+//               all its settings, with `notes`, a list of things to know about it, if any
 function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, place, placed, listed, tell, note, newKey, download }) {
   // What was last saved or opened: its signature, and which design on the shelf it is.
   // No signature means that the box on the page is kept nowhere. `known.less` means that
@@ -57,7 +58,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   // A warning about the box on the page. It is given once for each box, as it is no use
   // to have it back at every change after it has been closed.
   const warn = text => { if (text === warned) return; if (warned) note(warned, false); warned = text; if (text) note(text); };
-  const introduce = notes => { warned = ''; tell(notes); const { design, away } = now(); standing = away.map(side => ({ side, key: design.faces[side].picture, said: designs.standsIn(side) })); unsure = away; };
+  const introduce = notes => { warned = ''; tell(notes); const { design, away } = now(); standing = away.map(side => ({ side, key: design.faces[side].picture, said: designs.standsIn(side, design.faces[side]) })); unsure = away; };
   // Whether the saved design has more than this one. A sample that is changed is no longer
   // there only for now, but it is again if it is put back as it was.
   const hasLess = away => !!known && (!!known.less || unsure.some(side => !away.includes(side)));
@@ -66,7 +67,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     if (!boxes.keepLast({ ...design, filaments: inks(), signature, known: known && { ...known, less }, filed }, canvases)) { warn('This browser has no room left, so this box is forgotten when you close the page. Save it to a file, under Save design.'); return; }
     for (const wall of standing) {
       const { side, key, said } = wall, face = design.faces[side], instead = !face ? 'no longer has' : `now has ${own(face.picture) ? 'the picture you chose' : 'the sample picture'} instead of`;
-      wall.said = away.includes(side) ? designs.standsIn(side) : `The ${side} wall ${instead} the picture that could not be read.${boxes.isAside(key) ? ' The box as it was is under Load design, with “(put aside)” after its name.' : ''}`;
+      wall.said = away.includes(side) ? designs.standsIn(side, face) : `The ${designs.placeOf(side)} ${instead} the picture that could not be read.${boxes.isAside(key) ? ' The box as it was is under Load design, with “(put aside)” after its name.' : ''}`;
       if (wall.said !== said) { note(said, false); note(wall.said); if (!away.length) note(retry, false); }
     }
     if (unsaved() || less) at.savedNote.textContent = ''; // which no longer says how it is
@@ -139,7 +140,10 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
     if (unread.some(own)) notes.push(retry = `${unreadable(why)}, but nothing was deleted. To try again, close this page and open it again. You can change the rest of the box meanwhile.`);
     place(design, canvases); introduce(notes);
     // What was left out is a change to it, as is whatever was changed on the last visit.
-    signature = typeof last.signature === 'string' ? last.signature : null; known = last.known ? { ...last.known, less: !!(less || last.known.less) } : null; filed = last.filed === true;
+    // A setting that this page has and the one before did not is no such change: a box that
+    // was as it was last saved still is, now with that setting's starting value.
+    const untouched = !less && last.signature === designs.signature(last);
+    signature = untouched ? designs.signature(now().design) : typeof last.signature === 'string' ? last.signature : null; known = last.known ? { ...last.known, less: !!(less || last.known.less) } : null; filed = last.filed === true;
     return { last: true };
   }
 
@@ -201,7 +205,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   // pictures are on the shelf by their keys. Or it gives an error.
   const MOST_FILE = 4e8; // more than four of the biggest pictures take
   let opening = false;
-  async function open(find, { quiet } = {}) {
+  async function open(find, told) { // told: what to say of it instead of what came up in reading it
     if (opening) return;
     opening = true; at.loadNote.textContent = '';
     try {
@@ -211,11 +215,11 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
       if (!await mayLeave()) return;
       place(design, canvases);
       signature = loose ? null : designs.signature(now().design); known = id ? { id, stamp, less } : null; filed = false;
-      at.savedNote.textContent = ''; introduce(quiet ? [] : notes);
+      at.savedNote.textContent = ''; introduce(told || notes);
       keep(); refresh(true); placed();
     } catch (error) { at.loadNote.textContent = 'That design could not be opened.'; console.error(error); } finally { opening = false; }
   }
-  const openPreset = ({ name, set }) => open(async () => ({ given: { version: 1, name, set } }), { quiet: true });
+  const openPreset = ({ name, set, notes = [] }) => open(async () => ({ given: { version: 1, name, set } }), notes);
   const openRow = row => open(async () => {
     const refused = why => ({ error: `${unreadable(why)}, so nothing was opened. Nothing was deleted either. Close this page and open it again.` });
     if (row.old || row.before) {

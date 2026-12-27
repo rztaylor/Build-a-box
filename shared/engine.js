@@ -412,7 +412,8 @@ function makeEngine() {
     const a2 = { ...a }, b2 = { ...b }, an = a.next, bp = b.prev;
     a.next = b; b.prev = a; a2.next = an; an.prev = a2; b2.next = a2; a2.prev = b2; bp.next = b2; b2.prev = bp;
   }
-  function fill(outerIds, holes, points, emit) {
+  // An ear smaller than `least` waits until there is no other, as it is next to a line.
+  function fill(outerIds, holes, points, emit, least = 0) {
     const outer = ring(outerIds, points);
     holes.map(ids => {
       const start = ring(ids, points);
@@ -430,7 +431,7 @@ function makeEngine() {
 
     const isEar = b => {
       const a = b.prev, c = b.next;
-      if (area(a, b, c) >= 0) return false;
+      if (area(a, b, c) >= -least) return false;
       const gx0 = Math.floor((Math.min(a.x, b.x, c.x) - x0) / size), gx1 = Math.floor((Math.max(a.x, b.x, c.x) - x0) / size);
       const gy0 = Math.floor((Math.min(a.y, b.y, c.y) - y0) / size), gy1 = Math.floor((Math.max(a.y, b.y, c.y) - y0) / size);
       for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) for (const q of grid[gy * cols + gx]) {
@@ -447,6 +448,7 @@ function makeEngine() {
     };
     let left = all.length, ear = outer, misses = 0, forced = 0;
     while (left > 2) {
+      if (misses > left && least) { least = 0; misses = 0; }
       if (misses > left || isEar(ear)) {
         if (misses > left) forced++;
         emit(ear.prev.id, ear.id, ear.next.id);
@@ -461,11 +463,13 @@ function makeEngine() {
   // ---------- mesh ----------
   // `up` holds a level for every cell, bottom row first, or -1 where there is
   // nothing. `place` turns cell corners into millimetres. A pocket is a round hole
-  // [x, y, radius] in the underside, used for magnets. `pin` picks corners to keep
+  // [x, y, radius] in the underside, for a magnet or a foot. `pin` picks corners to keep
   // on straight edges, `bend` moves finished corners to make slopes and dents, and
-  // a relief replaces one flat outside wall with a patterned one. `art` is a finer
-  // map of ones and zeros, laid with its corner `at` a point on the largest face of
-  // level `on`; its ones are raised or sunk to level `off`.
+  // a relief replaces one flat outside wall with a patterned one. `art` is a finer map
+  // of numbers, laid with its corner `at` a point on the largest face of a level. Its
+  // `levels` has the level that each number is raised or sunk to, and first that of the
+  // face itself, for 0. All along its edge the map is 0.
+  // `bend` must give the same place for the same corner every time, as answers are kept.
   function buildMesh(up, W, H, { tops, place, square, pin, bend, reliefs = [], pockets = [], pocketDepth = 0, art }, tolerance) {
     const { points, arcs, loops } = trace(up, W, H, tolerance, square, pin);
     points.forEach((p, i) => { points[i] = place(p); });
@@ -482,7 +486,7 @@ function makeEngine() {
     const level = ([x, y]) => x < 0 || y < 0 || x >= W || y >= H ? -1 : up[y * W + x];
 
     // Flat faces are cut into triangles where their corners end up.
-    const lie = z => bend ? points.map(p => bend([...p, heights[z]])) : points;
+    const bent = [], lie = z => bend ? bent[z] ||= points.map(p => bend([...p, heights[z]])) : points;
     const faces = new Map(), signed = ids => ids.reduce((s, id, i) => { const p = points[id], q = points[ids[(i + 1) % ids.length]]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
     const rims = [];
     let forced = 0;
@@ -497,9 +501,9 @@ function makeEngine() {
     }
     const walls = arcs.map(arc => [arc.ids, level(arc.left) + 1, level(arc.right) + 1]);
     if (stamp) {
-      const ground = [...faces.values()].filter(f => f.level === art.on).reduce((a, b) => b.size > a.size ? b : a);
+      const ground = [...faces.values()].filter(f => f.level === art.levels[0]).reduce((a, b) => b.size > a.size ? b : a);
       const { id } = regions(art.map, art.W, art.H), own = ids => ids.map(i => i + first);
-      const within = ([x, y]) => x >= 0 && y >= 0 && x < art.W && y < art.H, on = ([x, y]) => art.map[y * art.W + x] ? art.off : art.on;
+      const within = ([x, y]) => x >= 0 && y >= 0 && x < art.W && y < art.H, on = ([x, y]) => art.levels[art.map[y * art.W + x]];
       for (const { ids, cell } of stamp.loops) if (within(cell)) collect('art' + id[cell[1] * art.W + cell[0]], on(cell), own(ids));
       for (const a of stamp.arcs) if (within(a.left) && within(a.right)) walls.push([own(a.ids), on(a.left) + 1, on(a.right) + 1]);
       ground.holes.push(...faces.get('art' + id[0]).holes); // the blank round the art is the face itself
@@ -553,14 +557,15 @@ function makeEngine() {
   }
 
   // Fills in a wall left out by buildMesh: a fine grid that follows the pattern,
-  // and a flat border joining the grid to the edges of the wall.
-  function addRelief({ local, world, us, zs, depth }, edges, corner, add, tris) {
+  // and a flat border joining the grid to the edges of the wall. `tall` says how many
+  // squares high the grid is in each column of it, as a wall may have a notch in its top.
+  function addRelief({ local, world, us, zs, depth, tall }, edges, corner, add, tris) {
     const next = new Map([...edges].map(e => e.split(',').map(Number))), start = next.keys().next().value;
-    const ids = [], flat = [], outline = [], hole = [], cols = us.length, rows = zs.length;
+    const ids = [], flat = [], outline = [], holes = [], cols = us.length, rows = zs.length;
     const put = (id, u, z) => { ids.push(id); return flat.push([u, z]) - 1; };
     let at = start;
     do { outline.push(put(at, ...local(corner(at)))); at = next.get(at); } while (at !== start);
-    const rim = (i, j) => !i || !j || i === cols - 1 || j === rows - 1;
+    const has = (i, j) => i >= 0 && j >= 0 && j < tall[i], rim = (i, j) => !(has(i - 1, j - 1) && has(i, j - 1) && has(i - 1, j) && has(i, j));
     const d = new Float32Array(cols * rows), grid = new Int32Array(cols * rows);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const n = j * cols + i;
@@ -568,38 +573,61 @@ function makeEngine() {
       grid[n] = add(world(us[i], zs[j], d[n]));
     }
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      if (!has(i, j)) continue;
       const n = j * cols + i, [a, b, c, e] = [n, n + 1, n + cols + 1, n + cols];
       // Cut each square along whichever diagonal bends less.
       if (Math.abs(d[a] - d[c]) <= Math.abs(d[b] - d[e])) tris.push(grid[a], grid[b], grid[c], grid[a], grid[c], grid[e]);
       else tris.push(grid[a], grid[b], grid[e], grid[b], grid[c], grid[e]);
     }
-    const edge = (i, j) => hole.push(put(grid[j * cols + i], us[i], zs[j]));
-    for (let j = 0; j < rows - 1; j++) edge(0, j);
-    for (let i = 0; i < cols - 1; i++) edge(i, rows - 1);
-    for (let j = rows - 1; j > 0; j--) edge(cols - 1, j);
-    for (let i = cols - 1; i > 0; i--) edge(i, 0);
-    return fill(outline, [hole], flat, (a, b, c) => tris.push(ids[a], ids[b], ids[c]));
+    // Round each piece of the grid: up its left side, along the top, down and back.
+    for (let i = 0; i < cols - 1; i++) {
+      if (!tall[i]) continue;
+      const hole = [], edge = (i, j) => hole.push(put(grid[j * cols + i], us[i], zs[j])), first = i;
+      let j = 0;
+      for (; tall[i]; i++) {
+        for (; j < tall[i]; j++) edge(i, j);
+        for (; j > tall[i]; j--) edge(i, j);
+        edge(i, j);
+      }
+      for (; j > 0; j--) edge(i, j);
+      for (let k = i; k > first; k--) edge(k, 0);
+      holes.push(hole);
+    }
+    return fill(outline, holes, flat, (a, b, c) => tris.push(ids[a], ids[b], ids[c]), tall.some(n => n < rows - 1) ? 1e-4 : 0);
   }
 
   // ---------- solid parts ----------
+  // The same map with a row of zeros all round it, unless it has that already.
+  function withEdge(art) {
+    const { map, W, H, mm, at } = art;
+    if (!map.some((n, i) => n && (i < W || i >= W * (H - 1) || i % W === 0 || i % W === W - 1))) return art;
+    const wide = W + 2, out = new Uint8Array(wide * (H + 2));
+    for (let y = 0; y < H; y++) out.set(map.subarray(y * W, (y + 1) * W), (y + 1) * wide + 1);
+    return { ...art, map: out, W: wide, H: H + 2, at: at.map(v => v - mm) };
+  }
   // Rectangles [x0, y0, x1, y1, height] are laid down in order, later ones
   // replacing earlier ones. A height of 0 cuts right through. `levels` and `pins`
   // are extra heights and points to have corners at, ready for `bend` to move.
-  // `art` goes on the largest top at height `from` and takes it to height `to`.
+  // `art` is a map of numbers, front row first, to stamp on a flat top: `heights` has the
+  // height of each number, and that of 0 is the top itself, the largest there is at that
+  // height. `mm` is the size of a dot, and `at` where the map's front left corner goes. The
+  // numbers must go up with their heights, or down, but several in a row may share one.
+  // `pockets` are cut into the underside, `pocketDepth` deep.
   const tidy = v => Math.round(v * 1e4) / 1e4;
-  function solid(rects, { levels = [], pins = [], bend, reliefs, art } = {}) {
+  function solid(rects, { levels = [], pins = [], bend, reliefs, art, pockets, pocketDepth } = {}) {
     const sorted = list => [...new Set(list.map(tidy))].sort((a, b) => a - b);
     const xs = sorted([...rects.flatMap(r => [r[0], r[2]]), ...pins.map(p => p[0])]), ys = sorted([...rects.flatMap(r => [r[1], r[3]]), ...pins.map(p => p[1])]);
-    const tops = sorted([...rects.map(r => r[4]), ...levels, ...art ? [art.to] : []]).filter(h => h > 0);
+    const tops = sorted([...rects.map(r => r[4]), ...levels, ...art ? art.heights : []]).filter(h => h > 0);
     const W = xs.length - 1, H = ys.length - 1, up = new Int16Array(W * H).fill(-1);
     for (const [x0, y0, x1, y1, h] of rects) {
       const [a, b, c, d] = [xs.indexOf(tidy(x0)), xs.indexOf(tidy(x1)), ys.indexOf(tidy(y0)), ys.indexOf(tidy(y1))], l = tops.indexOf(tidy(h));
       for (let y = c; y < d; y++) up.fill(l, y * W + a, y * W + b);
     }
     const kept = new Set(pins.map(p => xs.indexOf(tidy(p[0])) + ',' + ys.indexOf(tidy(p[1]))));
-    const options = { tops, square: true, bend, reliefs, pin: pins.length ? p => kept.has(p.join()) : null, place: ([x, y]) => [xs[x], ys[y]] };
+    const options = { tops, square: true, bend, reliefs, pockets, pocketDepth, pin: pins.length ? p => kept.has(p.join()) : null, place: ([x, y]) => [xs[x], ys[y]] };
     if (!art) return buildMesh(up, W, H, options, 0);
-    options.art = { ...art, map: joinCorners(art.map, art.W, art.H), on: tops.indexOf(tidy(art.from)), off: tops.indexOf(tidy(art.to)) };
+    const edged = withEdge(art);
+    options.art = { ...edged, map: joinCorners(edged.map, edged.W, edged.H), levels: art.heights.map(h => tops.indexOf(tidy(h))) };
     let mesh;
     for (const tolerance of [0.45, 0.2, 0]) { // simpler outlines first, exact ones if they clash
       mesh = buildMesh(up, W, H, options, tolerance);
@@ -674,17 +702,23 @@ function makeEngine() {
     for (let y = 0; y < FH; y++) up.set(map.subarray((FH - 1 - y) * FW, (FH - y) * FW), y * FW);
     const stretch = (v, edge, mid, edgeMm, midMm) => v < edge ? v / edge * edgeMm : v > edge + mid ? edgeMm + midMm + (v - edge - mid) / edge * edgeMm : edgeMm + (v - edge) / mid * midMm;
     const place = ([x, y]) => [stretch(x, side, W, o.side, o.width), stretch(y, below, H, o.below, o.height)];
-    const tops = used.map((_, i) => o.thickness + i * o.step);
+    const tops = used.map((_, i) => o.thickness + i * o.step), found = {
+      colours: centres.map((c, i) => ({ hex: toHex(c), share: share[i], filament: o.filaments[match[i]].id, chosen: chosen[i], shifted: !!shifted[i] })), unmatched,
+      levels: used.map((u, i) => ({ filament: o.filaments[u.f].id, share: final[i], from: i ? tops[i - 1] : 0, to: tops[i] })),
+      map, W: FW, H: FH, side, below,
+    };
+    if (o.levelsOnly) return found; // for a part that has the picture stamped on it
     let mesh;
     for (const tolerance of [0.45, 0.2, 0]) { // simpler outlines first, exact ones if they clash
       mesh = buildMesh(up, FW, FH, { tops, place, pockets: o.pockets, pocketDepth: o.pocketDepth }, tolerance);
       if (!mesh.open && !mesh.forced) break;
     }
-    return {
-      colours: centres.map((c, i) => ({ hex: toHex(c), share: share[i], filament: o.filaments[match[i]].id, chosen: chosen[i], shifted: !!shifted[i] })), unmatched,
-      levels: used.map((u, i) => ({ filament: o.filaments[u.f].id, share: final[i], from: i ? tops[i - 1] : 0, to: tops[i] })),
-      map, W: FW, H: FH, side, below, ...mesh,
-    };
+    return { ...found, ...mesh };
   }
   return { convert, solid };
 }
+
+// The round pocket for something of this width and thickness, such as a magnet or a
+// stick-on foot. It is a little bigger, so that what it is for goes in, and sits no higher
+// than the face round it. It is for the pages, not the worker, so that both make it alike.
+const pocketFor = (width, thickness) => ({ radius: (width + 0.3) / 2, depth: thickness + 0.1 });

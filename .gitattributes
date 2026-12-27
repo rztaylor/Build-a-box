@@ -1,0 +1,3 @@
+# The script files of the gallery hold its pictures exactly as they are, so neither may
+# get other line endings.
+images/gallery/** -text
