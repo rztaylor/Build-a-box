@@ -2,6 +2,18 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Recesses under the base are bridged, and 0.8 mm of base stays round them
+
+A part has one height at each point, so that it prints without supports. A recess in the underside breaks that: the first layer above it is printed over open air. A round one is held all the way round, so a printer can bridge it if it is not too wide. The converter already did this for its magnets.
+
+- The widest is for something of 25 mm, which covers the usual stick-on feet and disc magnets. How deep a recess is makes no difference to the bridge.
+- 0.8 mm of floor stays above it: four layers of 0.2 mm, the first of which may sag. It is what the converter and the lid leave as well, and lets a magnet 3 mm thick go in the usual floor of 4 mm. The walls and a raised front row are not counted, as a section can lie above. It carries lift-out trays too, whatever they rest on. This is for boxes of a few kilograms. A rough sum, for 10 kg spread evenly over four feet and a floor that holds the edge of the recess firmly, gives about 17 N/mm² above each, without the layer that may sag. New PLA breaks at about 50. On an uneven desk, or with a thin floor, it can be two to three times as much, and PLA gives way slowly under a lasting load. So a heavy box needs a thicker floor above its recesses.
+- 0.8 mm stays beside it too, to the edge, to the next one and to a hole in the floor. A hole needs 3 mm to a wall, as the contents stand on that. Here they stand on the floor above the recess, so two lines of a usual nozzle are enough.
+- If a hole and a recess are too near each other, that is refused, as both were asked for. Moving the recesses, making either smaller or taking the hole off are offered, but not another size of the box, which would move every hole.
+- The distance is from the centre of a recess to the edge of the box itself, as in the converter. Frames and ribs that stand out from the walls do not count, or a recess would move when a wall gets another style.
+- The depth is that of what goes in it, for a magnet to lie flush. A foot has to stand out, so for one a smaller depth is entered, which the page says.
+- A size that does not fit is refused, never made smaller without asking. By section, the page asks for a bigger column or row, as the box has no width or depth to type in.
+
 ## 2026-12-27: Lift-out trays stand on each other, and on the dividers or the floor
 
 A box can have several trays, each as wide and deep as the box and with its own depth and sections. Someone who sorts charms wants four of twelve sections, to be lifted out one after the other.

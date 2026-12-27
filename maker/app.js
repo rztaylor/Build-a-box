@@ -452,6 +452,7 @@ function notes() {
   for (const s of SETTINGS.filter(s => s.name in more)) { const [least, most] = limitsOf(set, s); $(s.name).min = Math.ceil(least); $(s.name).max = most < least ? '' : Math.floor(most); } // whole, as the arrows of the field count from there
   $('sizeNote').textContent = fits ? set.sizeBy === 'outside' ? `Inside, it is ${by(k => b[k] - more[k])}.` : `The outside of its walls is ${by(k => b[k])}.` : `The ${set.sizeBy === 'outside' ? 'inside' : 'outside'} follows once every size makes sense.`; // never empty, or the fields below would move
   $('boxNote').textContent = fits ? `With its walls’ frames and patterns the box is ${number(b.width + out('left') + out('right'))} × ${number(b.depth + out('front') + out('back'))} × ${number(b.height)} mm overall.` : '';
+  $('recessNote').textContent = b.recess && Number.isFinite(b.recess.radius + b.recess.depth) ? `Each recess is made ${number(2 * b.recess.radius)} mm wide and ${number(b.recess.depth)} mm deep, so that what you stick in it fits. For a magnet that lies flush, enter its thickness as the depth. For a rubber foot, enter less, so that it stands out. No supports are needed.` : '';
   const filled = b.trays?.on === 'floor', under = set.trays.length > 1 ? 'trays' : 'tray', high = filled ? `the ${under} on its floor` : `${number(Math.max(0, z.sectionHeight))} mm high${b.trays ? ` under the ${under}` : ''}${z.raised ? ` (${number(z.raisedHeight)} mm in the raised front row)` : ''}`;
   const spaces = [...new Set(sections.map(s => `${number(s.x1 - s.x0)} × ${number(s.y1 - s.y0)} mm`))], low = b.raise > 0 && sections.some(s => !s.row && s.down > 1);
   $('insideNote').textContent = !fits || !Number.isFinite(z.sectionHeight) || b.trays && !filled && !typedRight() ? sections.length > 1 ? `${sections.length} sections` : '' : `${sections.length === 1 ? `One open space, ${spaces[0]}${filled ? ', with' : ' and'}` : spaces.length > 1 ? `${sections.length} sections of different sizes,` : `${sections.length} sections, each ${spaces[0]} and`} ${high}.${low ? ' A section that goes further back than the front row is not raised.' : ''}`;
@@ -633,6 +634,7 @@ document.querySelector('.side').addEventListener('input', e => {
     notes(); offers(); drawBox();
     if (t.id === 'plateFrom') { if (!face().plateText) startInks(face()); steady(); showFace(); }
     if (t.id === 'patternSwap' || t.id === 'boxInk' || t.id.startsWith('plate')) drawGallery();
+    if (t.id === 'recesses') { if (t.checked) lookUnder(); else if (!preview.lying) turnTo('box'); }
     if (t.id === 'boxInk' || t.id === 'lidInk') { library.keep(); listParts(); return; }
   } else if (t.dataset.match && current()) {
     const { overrides } = face(), hex = t.dataset.match, { chosen } = current().colours.find(c => c.hex === hex) || {};
@@ -667,6 +669,13 @@ $('everyWall').onclick = () => { if (offered($('everyWall'))) restyle(set.walls[
 $('lid').onclick = e => { if (!offered(e.target)) e.preventDefault(); }; // which leaves the switch off
 $('reset').onclick = () => { relist(copy(DEFAULTS.inks)); library.keep(); later(); };
 $('lidText').onfocus = () => { preview.openSection('lid'); viewer?.look(0, 1.1); }; // see the lid from above
+// The recesses are seen from below, so the preview turns there when they are being set,
+// unless it shows the box from there already. Then it stays as it was turned by hand.
+function lookUnder() {
+  const there = !preview.lying && viewer?.tilt < -0.3;
+  preview.openSection('box'); if (!there) viewer?.look(-0.55, -0.8);
+}
+for (const id of ['recessWidth', 'recessDepth', 'recessInset']) $(id).onfocus = lookUnder;
 $('toParts').onclick = () => preview.open(true);
 
 // ---------- trays ----------

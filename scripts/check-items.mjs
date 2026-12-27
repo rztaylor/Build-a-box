@@ -52,6 +52,9 @@ export function checkItems({ ITEMS, itemSettings, itemNote, boxFrom, insideOf, s
         ok(outside(set).every(v => v <= 220), `${note}: ${outside(set)}`); ok(outside(set)[2] <= 1.5 * Math.min(...outside(set).slice(0, 2)), `${note} would fall over`);
       });
     },
+    'recesses for feet can be added as they come, clear of every hole': () => {
+      each((set, note) => { const fitted = { ...set, recesses: true }; same(faults(fitted), [], note); same(outside(fitted), outside(set), note); });
+    },
     'a lid can be added, and it is said if it would not close over the item': () => {
       const least = { index: 76 + 1, pens: 190 + 1 };
       each((set, note, item) => {

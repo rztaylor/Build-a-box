@@ -203,6 +203,16 @@ function makeBoxParts(solid, patterns) {
   // cuts into it or lies on it must go by them.
   const holeIn = (b, s) => b.holes?.at.includes(s.id) && !isRaised(b, s) ? [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, b.holes.width / 2] : null;
   const holesOf = b => b.holes ? insideOf(b).sections.map(s => holeIn(b, s)).filter(Boolean) : [];
+  // ---------- recesses under the base ----------
+  // The round recesses under the base, as [x, y, radius] each, those in front first, or
+  // none. They are as far from two edges of the base, which is the box itself without the
+  // frames, ribs and patterns that stand out from its walls. Whatever else goes through
+  // the floor or cuts into the base must keep clear of them.
+  function recessesOf({ width, depth, recess }) {
+    if (!recess) return [];
+    const { inset, radius } = recess;
+    return [inset, depth - inset].flatMap(y => [inset, width - inset].map(x => [x, y, radius]));
+  }
   // ---------- finger cutouts ----------
   // A cutout is a U cut down from the top of an outside wall or a divider, all through it
   // and in the middle of its edge. Its sides are straight, with a round corner at the foot
@@ -600,7 +610,7 @@ function makeBoxParts(solid, patterns) {
       const inward = lean - (LID_CLICK + 0.15) * bump(y - lid.front - lid.click, 0.8, 2.5);
       return [left ? x + inward : right ? x - inward : x, close(y, D - RIM) && x > RIM - 1e-3 && x < W - RIM + 1e-3 ? y - lean : y, h];
     };
-    return solid(out, { levels, pins, bend, reliefs });
+    return solid(out, { levels, pins, bend, reliefs, pockets: recessesOf(b), pocketDepth: b.recess?.depth });
   }
   // ---------- the pull of the lid ----------
   // Curves are made of outlines at several heights, each a list of points that goes
@@ -732,33 +742,34 @@ function makeBoxParts(solid, patterns) {
   // lid has the pull of the real one, so that it can be tried too. For removable dividers,
   // whose slots are for `hold`, it is a low box with two slots, and a plate to go in. For
   // lifting floors it is a low box with a cutout on two sides, and a small one to go in, and
-  // for a tray one with a ledge, and a small tray with both its finger holds.
+  // for a tray one with a ledge, and a small tray with both its finger holds. None of its
+  // boxes has recesses.
   function fitTest(b, capped, hold, lifting) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
     if (capped) {
-      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null, walls: { ...plain, front: 'plate' } };
+      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, holes: null, recess: null, loose: null, lifts: null, trays: null, walls: { ...plain, front: 'plate' } };
       parts.push(box(m), plate(m), cap(m));
     }
     if (b.lid) {
       const front = b.walls.front === 'plate' ? 'plate' : 'plain';
-      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null, letters: null, walls: { ...plain, front } };
+      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, recess: null, loose: null, lifts: null, trays: null, letters: null, walls: { ...plain, front } };
       parts.push(box(m), lid(m));
       if (front === 'plate') parts.push(cap(m), ...capped ? [] : [plate(m)]);
     }
     if (hold) {
       const least = tidy(slotDepth(b, hold) + BEHIND), wall = hold === HOLDS[0] ? max(3, least) : least; // no thicker, or its slots would be deeper
-      const m = { ...b, width: 2 * wall + b.divider + 24, depth: 2 * wall + 14, height: 16, wall, floor: 1, lid: 0, layout: { columns: [null, null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: { at: ['x0,0'], every: null }, lifts: null, trays: null, walls: plain };
+      const m = { ...b, width: 2 * wall + b.divider + 24, depth: 2 * wall + 14, height: 16, wall, floor: 1, lid: 0, layout: { columns: [null, null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, holes: null, recess: null, loose: { at: ['x0,0'], every: null }, lifts: null, trays: null, walls: plain };
       parts.push(box(m), panels(m, looseIn(m))[0].mesh);
     }
     if (lifting) {
       const wall = 2, above = 3, height = 1 + above + TAB.grip + TAB.below, around = 2 * (wall + b.gap + b.ease);
-      const m = { ...b, width: around + 28, depth: around + 18, height, wall, floor: 1, lid: 0, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: { at: ['left0', 'right0'], width: TAB.finger, depth: height - 1 - above }, holes: null, loose: null, lifts: { at: ['s0,0'] }, trays: null, walls: plain };
+      const m = { ...b, width: around + 28, depth: around + 18, height, wall, floor: 1, lid: 0, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: { at: ['left0', 'right0'], width: TAB.finger, depth: height - 1 - above }, holes: null, recess: null, loose: null, lifts: { at: ['s0,0'] }, trays: null, walls: plain };
       parts.push(box(m), risers(m)[0].mesh);
     }
     if (b.trays) {
       const wall = 2, around = 2 * (wall + b.trays.clear), layout = { columns: [null], rows: [null], merged: [] }, small = { ...b.trays, floor: 1.6, on: 'ledge', list: [{ depth: TAB.grip, layout }] }, edge = 2 * small.wall;
-      const m = { ...b, width: around + 2 * (TAB.finger - small.clear) + edge + 4, depth: around + TAB.least + edge, height: 1 + 3 + stackOf({ trays: small }) + small.below, wall, floor: 1, lid: 0, layout, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: small, walls: plain };
+      const m = { ...b, width: around + 2 * (TAB.finger - small.clear) + edge + 4, depth: around + TAB.least + edge, height: 1 + 3 + stackOf({ trays: small }) + small.below, wall, floor: 1, lid: 0, layout, raise: 0, dividerHeight: null, cutouts: null, holes: null, recess: null, loose: null, lifts: null, trays: small, walls: plain };
       parts.push(box(m), tray(traysIn(m)[0]));
     }
     const positions = new Float32Array(parts.reduce((n, p) => n + p.positions.length, 0));
@@ -785,5 +796,5 @@ function makeBoxParts(solid, patterns) {
     return parts;
   }
 
-  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, cutoutBar, cutoutOn, slotWidth, slotBehind: BEHIND, postsOf, looseIn, thickFor, liftsIn, liftTab: TAB, traysIn, restOf, stackOf, trayHeld, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutBar, cutoutOn, slotWidth, slotBehind: BEHIND, postsOf, looseIn, thickFor, liftsIn, liftTab: TAB, traysIn, restOf, stackOf, trayHeld, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }

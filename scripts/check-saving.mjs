@@ -102,6 +102,7 @@ function tests() {
   async function decorate(page) {
     await preset(page, 'pictures'); await ready(page);
     await tab(page, 'walls'); await page.click('[data-wall=left]'); await page.click('#styles summary'); await page.click('[data-style=ribs]');
+    await tab(page, 'box'); await page.check('#recesses'); await page.fill('#recessWidth', '12');
     await tab(page, 'lid'); await page.check('#lid'); await page.fill('#lidText', 'Zoë');
     await tab(page, 'picture'); await page.click('[data-plate=front]');
     await page.setInputFiles('#file', { name: 'glass.png', mimeType: 'image/png', buffer: Buffer.from(await page.evaluate(() => {
@@ -447,6 +448,22 @@ function tests() {
       await tab(page, 'box'); await set(page, 'height', 200); await tab(page, 'tray'); await add(4); await ready(page); match(await text('reachNote'), /tip the box to get it out\. Fewer or lower trays on a ledge or 90 mm of room both ways inside would bring it within reach\.$/);
       await page.selectOption('#trayRest', 'ledge'); await ready(page); match(await text('reachNote'), /87\.4 mm down, .* Fewer or lower trays or 90 mm/); await page.click('#dropTray'); await ready(page); same(await text('reachNote'), '');
     },
+    'the note about the recesses gives their size only once there is one': async ({ visit }) => {
+      const page = await visit(), note = () => page.locator('#recessNote').textContent(); await preset(page, 'plain'); await ready(page); await page.check('#recesses'); await ready(page); match(await note(), /made 10\.3 mm wide and 1\.1 mm deep/);
+      for (const id of ['recessWidth', 'recessDepth']) { const was = await page.inputValue('#' + id); await set(page, id, ''); same(await note(), '', id); await page.waitForSelector('#why'); await set(page, id, was); }
+      await ready(page); match(await note(), /made 10\.3 mm wide and 1\.1 mm deep/);
+    },
+    'recesses that do not fit are refused beside their own settings, and what is offered puts them right': async ({ visit }) => {
+      const page = await visit(), why = () => page.textContent('#why'), open = id => page.locator(`.panel:has(#${id})`).evaluate(e => !e.hidden), beside = id => page.getAttribute('#' + id, 'aria-describedby');
+      await preset(page, 'plain'); await ready(page); await tab(page, 'inside'); await page.click('[data-id="s0,0"]'); await page.check('[data-have=floorHoles] input'); await set(page, 'floorHoleWidth', 60); await ready(page);
+      await tab(page, 'box'); await page.check('#recesses'); await ready(page); await set(page, 'recessInset', 39); await page.waitForSelector('#why');
+      match(await why(), /^The hole would come within 0\.8 mm of a recess under the base\. Put the centres of the recesses [\d.]+ mm from the edges, make holes [\d.]+ mm wide or less, or take that hole off\.$/); same([await beside('recessInset'), await open('recesses')], ['why', true]);
+      match(await page.getAttribute('[data-id="s0,0"]', 'aria-label'), /needs a change$/); await set(page, 'recessInset', /recesses ([\d.]+) mm/.exec(await why())[1]); await ready(page);
+      // By section, it is the size of the section that is asked for, and the reason can go beside that.
+      await page.selectOption('#sizeBy', 'section'); await ready(page); await tab(page, 'inside'); await page.uncheck('[data-have=floorHoles] input'); await tab(page, 'box'); await set(page, 'recessInset', 20); await ready(page);
+      const depth = page.locator('#sectionSizes [data-of=rows]'); await depth.fill('30'); await page.waitForFunction(() => /each other/.test(document.querySelector('#why')?.textContent)); match(await why(), /make the section at least ([\d.]+) mm deep under Box dimensions\.$/); same(await depth.getAttribute('aria-describedby'), 'why');
+      await depth.fill(/least ([\d.]+) mm deep/.exec(await why())[1]); await ready(page);
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);
@@ -604,7 +621,7 @@ function tests() {
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth', 'looseDividers', 'spareSlots', 'slotSpacing', 'liftingFloors']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth', 'floorHoles', 'floorHoleWidth', 'looseDividers', 'spareSlots', 'slotSpacing', 'liftingFloors', 'recesses']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);

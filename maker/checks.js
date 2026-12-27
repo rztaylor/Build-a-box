@@ -8,8 +8,8 @@
 // what another number of them or another size does to their sizes, comes from sections.js,
 // by its columnName, rowName, edgeName, sectionName, linesAlong, resized and withSize.
 //
-//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides }) {
+//   sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeIn, holesOf, recessesOf, cutoutOn, cutoutBar, slotWidth, slotBehind, postsOf, looseIn, thickFor, liftsIn, liftTab, traysIn, restOf, stackOf, trayHeld, lidRoom, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
@@ -155,8 +155,8 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   const upTo = v => Math.ceil(v * 100 - 1e-4) / 100;
   const boxText = (set, size, v) => `give the box a ${size} of ${number(v)} mm${set.sizeBy === 'outside' ? '' : ' inside'}`;
   // The ways out in words, the last of which always is to take off what is at fault.
-  function orTakeOff(ways, one) {
-    const words = [...ways, one ? 'take this one off' : 'take these off'], last = words.pop();
+  function orTakeOff(ways, one, them = one ? 'this one' : 'these') {
+    const words = [...ways, `take ${them} off`], last = words.pop();
     return `${capital(words.length ? `${words.join(', ')}, or ${last}` : last)}.`;
   }
   // The ways to give sections more room along these `ways`: fewer columns or rows, or a bigger
@@ -178,13 +178,13 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     return [[size, boxText(set, size, low)]];
   }
   // Those of one kind that leave too little `beside` or `below`, as a fault with the ways
-  // out, or null. Each way is tried, and offered only if it clears all of them by itself
-  // and leaves every one where it is.
+  // out, or null. Each way is tried, and offered only if it clears all of them by itself,
+  // leaves every one where it is and moves none too near a recess.
   function roomFault(set, { rooms, list, width: across, of, called, from, where: placed }, which) {
     const all = rooms(set), short = all.filter(c => tight(c[which]));
     if (!short.length) return null;
-    const limit = name => limitsOf(set, settingOf(name)), inside = insideOf(boxFrom(set)), bySection = RULES.bySection(set);
-    const clears = changes => { const now = { ...set, ...changes }, left = rooms(now); return left.length === all.length && !left.some(c => tight(c[which])) && !WAYS.some(way => (bySection ? sectionFault : misfit)(now, way)); };
+    const limit = name => limitsOf(set, settingOf(name)), inside = insideOf(boxFrom(set)), bySection = RULES.bySection(set), kept = recessesFit(set);
+    const clears = changes => { const now = { ...set, ...changes }, left = rooms(now); return left.length === all.length && !left.some(c => tight(c[which])) && !WAYS.some(way => (bySection ? sectionFault : misfit)(now, way)) && (!kept || recessesFit(now)); };
     const missing = Math.max(...short.map(c => KEPT - c[which])), ways = [], offer = (id, value, words) => { if (value >= limit(id)[0] - 1e-6 && value <= limit(id)[1] + 1e-6 && clears({ [id]: value })) ways.push([id, words]); };
     const down = v => Math.floor(v * 10 + 1e-4) / 10;
     if (which === 'beside') {
@@ -250,6 +250,73 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   function holeBars(set) {
     const b = boxFrom(set);
     return Object.fromEntries(insideOf(b).sections.filter(s => isRaised(b, s)).map(s => [s.id, 'This section is raised, which makes its floor thick, and a hole would be a deep shaft. For one here, do not raise the front row.']));
+  }
+
+  // ---------- the recesses under the base ----------
+  // This much of the base stays round a recess, in mm. Above it, that is the floor alone,
+  // whatever walls or raised sections stand on it, as slots for dividers go down to the
+  // floor. It is four layers of 0.2 mm: the first sags a little as it is printed over the
+  // gap, and the others close it and carry the box. Beside it, two lines of a common nozzle
+  // part it from the edge, from the next one and from a hole in the floor. The contents
+  // stand on the floor above it, so there it needs no more than that.
+  const SOLID = 0.8;
+  // How much is missing: `above` a recess, beside the `edge`, between two of them across the
+  // `width` and the `depth` of the box, and beside a `hole`, given all `holes` as holesOf has
+  // them.
+  const missing = (room, least) => tight(room, least) ? least - room : 0;
+  const besideHole = (recesses, [x, y, radius]) => Math.max(...recesses.map(([u, v, r]) => missing(Math.hypot(x - u, y - v), radius + r + SOLID)));
+  function recessLacks(b, holes = holesOf(b)) {
+    if (!b.recess) return {};
+    const all = recessesOf(b), [x0, y0, radius] = all[0], [x1, y1] = all.at(-1), apart = 2 * radius + SOLID;
+    return { above: missing(b.floor, b.recess.depth + SOLID), edge: missing(Math.min(x0, y0), radius + SOLID), width: missing(x1 - x0, apart), depth: missing(y1 - y0, apart), hole: Math.max(0, ...holes.map(hole => besideHole(all, hole))) };
+  }
+  const recessesFit = set => !Object.values(recessLacks(boxFrom(set))).some(Boolean);
+  // Each reason a recess can have, by what it is about.
+  const RECESS_FAULTS = [['above'], ['edge', 'width', 'depth'], ['hole']];
+  // What is wrong with the recesses, which lack something of these `kinds`. Each way out is
+  // tried. It must clear the fault by itself, make nothing else about the recesses worse, and
+  // leave no other reason but one about the trays, lifting floors or removable dividers that
+  // is there now. Sizes are given to a tenth of a mm. `letters` and `faces` are those that
+  // `faults` was given.
+  function recessFault(set, kinds, letters, faces) {
+    const b = boxFrom(set), holes = holesOf(b), now = recessLacks(b, holes);
+    const held = looseFits(set), lifted = !liftsWrong(set), known = trayFaultsIn(set), ways = [];
+    const within = ([name, v]) => { const s = settingOf(name), [least, most] = s?.type === 'number' ? limitsOf(set, s) : []; return !(v < least || v > most); };
+    const clears = changes => {
+      const next = { ...set, ...changes }, then = recessLacks(boxFrom(next));
+      return Object.entries(changes).every(within) && !kinds.some(k => then[k]) && Object.keys(now).every(k => then[k] <= now[k]) && (!held || looseFits(next)) && sound({ ...next, recesses: false, ...!lifted && { liftingFloors: [] } }, letters, faces, known);
+    };
+    const offer = (changes, words, ids = Object.keys(changes)) => { if (clears(changes)) ways.push({ ids, words }); };
+    const up = v => Math.ceil(v * 10 - 1e-4) / 10, down = v => Math.floor(v * 10 + 1e-4) / 10;
+    if (kinds.includes('above')) {
+      const recessDepth = down(set.recessDepth - now.above), floor = up(set.floor + now.above);
+      offer({ recessDepth }, `make them at most ${number(recessDepth)} mm deep`); offer({ floor }, `make the floor at least ${number(floor)} mm thick (under Fine-tune)`);
+      return fault(`The recesses would leave less than ${SOLID} mm of floor above them.`, asOffer);
+    }
+    // The nearest distance from the edges at which they fit, if there is one.
+    const [least, most] = limitsOf(set, settingOf('recessInset')).map(v => 10 * v), fits = inset => { const { edge, width, depth, hole } = recessLacks({ ...b, recess: { ...b.recess, inset } }, holes); return !(edge || width || depth || hole); };
+    const recessInset = Array.from({ length: most - least + 1 }, (_, i) => (least + i) / 10).sort((p, q) => Math.abs(p - set.recessInset) - Math.abs(q - set.recessInset)).find(fits);
+    if (kinds.includes('hole')) {
+      const recessWidth = down(set.recessWidth - 2 * now.hole), floorHoleWidth = down(set.floorHoleWidth - 2 * now.hole), inside = insideOf(b), recesses = recessesOf(b);
+      const near = inside.sections.filter(s => { const hole = holeIn(b, s); return hole && besideHole(recesses, hole); }), at = near.map(s => s.id), one = at.length === 1;
+      if (recessInset) offer({ recessInset }, `put the centres of the recesses ${number(recessInset)} mm from the edges`);
+      offer({ recessWidth }, `make the recesses at most ${number(recessWidth)} mm wide`); offer({ floorHoleWidth }, `make holes ${number(floorHoleWidth)} mm wide or less`);
+      return { ...fault(`${one ? `The hole${HOLES.where(inside, near[0])}` : `${at.length} holes`} would come within ${SOLID} mm of a recess under the base.`, words => orTakeOff(words, one, one ? 'that hole' : 'those holes'), 'plan'), line: { of: 'sections', list: 'floorHoles', at } };
+    }
+    const between = Math.max(now.width, now.depth), recessWidth = down(set.recessWidth - Math.max(2 * now.edge, between)), short = WAYS.filter(way => now[way.size]);
+    if (recessInset) offer({ recessInset }, `put their centres at ${recessInset > set.recessInset ? 'least' : 'most'} ${number(recessInset)} mm from the edges`);
+    offer({ recessWidth }, `make them at most ${number(recessWidth)} mm wide`);
+    if (!RULES.bySection(set) && short.length) offer(Object.fromEntries(short.map(({ size }) => [size, upTo(set[size] + now[size])])), `give the box ${inWords(set, Object.fromEntries(short.map(({ size }) => [size, b[size] + now[size]])))}`);
+    // By section, a column or row is made bigger instead. If the box is short both ways, that
+    // is not offered, as it would take two sizes.
+    const [way] = short, bySection = RULES.bySection(set) && short.length === 1;
+    if (bySection) { const { changes, text } = widerLines(set, way, [{ size: way.size, lines: [0, linesOf(set, way) - 1] }], measured(set)[way.size] + now[way.size]); offer(changes, text, ['sectionSizes']); }
+    return { ...fault(`The recesses would come within ${SOLID} mm of ${now.edge ? 'the edge of the base' : 'each other'}.`, asOffer), ...bySection && ways.at(-1)?.ids[0] === 'sectionSizes' && { line: { of: way.count } } };
+
+    // To switch them off always helps, but is only put in words if nothing else does.
+    function fault(text, inFull, ...ids) {
+      return { ids: [...ways.flatMap(way => way.ids), ...ids, 'recesses'], text: `${text} ${inFull(ways.length || inFull !== asOffer ? ways.map(way => way.words) : ['switch the recesses off'])}` };
+    }
   }
 
   // ---------- dividers that can be taken out ----------
@@ -530,7 +597,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   }
   // All but that of the removable dividers, which comes last. Its ways out are tried on these.
   // With `bare`, those of the trays and the lifting floors are left out too, but not what the
-  // trays take from the rest.
+  // trays take from the rest, and those of the recesses are only counted, without their words.
   function otherFaults(set, letters, faces = {}, bare = false) {
     const bySection = RULES.bySection(set), found = [];
     // By section, the width and depth come from the sizes of the columns and rows.
@@ -626,6 +693,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
     }
     if (b.cutouts) found.push(...[rimFault(set, faces), roomFault(set, CUTOUTS, 'beside'), roomFault(set, CUTOUTS, 'below')].filter(Boolean));
     if (b.holes) found.push(...[shaftFault(set), roomFault(set, HOLES, 'beside')].filter(Boolean));
+    if (b.recess) { const lacks = recessLacks(b); found.push(...RECESS_FAULTS.filter(kinds => kinds.some(k => lacks[k])).map(kinds => bare ? { ids: ['recesses'], text: '' } : recessFault(set, kinds, letters, faces))); }
     if (b.lifts && !bare) found.push(...[liftFault(set, letters, faces)].filter(Boolean));
     if (b.trays && !bare && !found.length) found.push(...[trayFault(set, letters, faces)].filter(Boolean));
     return found;
@@ -649,16 +717,16 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, isRaised, holeI
   // What the box would need before every one of these walls could have a style: '' if
   // they can have it now. Only what is wrong with those walls counts, and only their
   // size: a clash between the settings of a style is put right after choosing it. Lifting
-  // floors and removable dividers are left out, as they make no difference to a wall and take
-  // long to look at.
+  // floors, removable dividers and recesses are left out, as they make no difference to a wall
+  // and take long to look at.
   function styleNeeds(set, walls, style) {
-    const tried = { ...set, liftingFloors: [], looseDividers: [], walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
+    const tried = { ...set, liftingFloors: [], looseDividers: [], recesses: false, walls: { ...set.walls, ...Object.fromEntries(walls.map(w => [w, style])) } };
     return needed(tried, otherFaults(tried, null, {}, true).filter(f => walls.includes(f.wall)), ['frame', 'patternSize']);
   }
   // The same for a sliding lid. Under one the front wall is lower, which can leave
-  // too little of it for its pattern.
+  // too little of it for its pattern. The recesses make no difference to it either.
   function lidNeeds(set) {
-    const tried = { ...set, lid: true };
+    const tried = { ...set, lid: true, recesses: false };
     return needed(tried, faults(tried).filter(f => f.lid), ['lidThickness']);
   }
 

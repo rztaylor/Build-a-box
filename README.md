@@ -53,6 +53,7 @@ An SVG should have everything in it: pictures and fonts that it only links to ar
 
 - Every part is saved the right way up to print without supports.
 - A faceplate gets its colours from height. Each filament sits one step above the last, so every printed layer is a single colour. The tool lists the height of each filament change.
+- A box can have recesses under its base, for stick-on feet or disc magnets up to 25 mm wide. The printer bridges the gap above each one, so they need no supports either. For a magnet, enter its thickness as the depth. For a foot, enter less, so that it stands out.
 - When a box has a lid, a faceplate, a removable divider, a lifting floor or lift-out trays, print the fit test first. It has a small piece of each join, and its lid has the pull you chose. If it is tight or loose, change the gap setting and download the parts again.
 - Weights shown are estimates for PLA.
 

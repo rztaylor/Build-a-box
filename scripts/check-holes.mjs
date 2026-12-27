@@ -7,7 +7,8 @@
 import { deepStrictEqual as same, ok } from 'node:assert';
 
 // What is wrong with the holes of a box, from the corners of its mesh. The floor of a section
-// has corners along its edges and nowhere else, unless there is a hole in it.
+// has corners along its edges and nowhere else, unless there is a hole in it. Those of a
+// recess under it are below it, and are left out.
 export function wrongHoles(b, { positions: p }, insideOf) {
   const EDGE = 1e-3, ROUND = 0.05, faults = [], { sections } = insideOf(b), corners = new Map(); // by where they are, with the heights there
   for (let i = 0; i < p.length; i += 3) {
@@ -17,6 +18,7 @@ export function wrongHoles(b, { positions: p }, insideOf) {
   }
   const inside = new Map(sections.map(s => [s, []]));
   for (const c of corners.values()) inside.get(sections.find(s => c.x > s.x0 + EDGE && c.x < s.x1 - EDGE && c.y > s.y0 + EDGE && c.y < s.y1 - EDGE))?.push(c);
+  if (b.recess) for (const [s, all] of inside) inside.set(s, all.filter(c => Math.max(...c.heights) > b.recess.depth + EDGE));
   for (const [s, all] of inside) {
     const wanted = b.holes?.at.includes(s.id) && !(b.raise && s.row === 0 && s.down === 1), radius = b.holes?.width / 2, middle = [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2], fault = what => faults.push(`the hole in ${s.id} ${what}`);
     if (!wanted) { if (all.length) fault('should not be there'); continue; }

@@ -115,8 +115,9 @@ const PLAIN = {
   width: 160, depth: 80, height: 100, wall: 4, floor: 4, walls: every('plain'), lid: 0, pull: 'ridge', text: null, letters: null,
   layout: { columns: [null], rows: [null], merged: [] }, divider: 2, raise: 0, dividerHeight: null, cutouts: null, holes: null, loose: null, lifts: null, trays: null,
   pattern: { size: 12, line: 1.6, depth: 1.2, swap: false }, ribWidth: 3, ribDepth: 1.2, ribPitch: 6,
-  frame: 7, lip: 2, gap: 0.3, ease: 0.2, plate: 2, step: 1,
+  frame: 7, lip: 2, gap: 0.3, ease: 0.2, plate: 2, step: 1, recess: null,
 };
+const RECESS = { radius: 5.15, depth: 1.1, inset: 8 };
 const RAISED = { text: { depth: 0.6 }, letters }, INSET = { text: { depth: -0.6 }, letters };
 const SIDED = { front: 'plate', right: 'ribs', back: 'ribs', left: 'ribs' }, grid = (columns, rows, merged = []) => ({ layout: { columns: Array(columns).fill(null), rows: Array(rows).fill(null), merged } }), MANY = grid(4, 2);
 const styles = ['plain', 'ribs', 'plate', ...Object.keys(patterns.list)];
@@ -333,6 +334,28 @@ const samples = [
       [`largest box, lid with ${pull}`, { lid: 3, pull, width: 400, depth: 400, height: 12, ...INSET }],
     ];
   }),
+  // Recesses under the base, with every wall style, and at the limits of the rules: 0.8 mm
+  // left above them, round them and between them.
+  ...[0, 3].flatMap(lid => {
+    const end = lid ? ', lid' : ', no lid', recess = RECESS, small = { width: 60, depth: 50, height: 40 };
+    const under = changes => boxFrom(trayed({ ...defaults, walls: every('plain'), lid: !!lid, floor: 1.9, recesses: true, tray: true, trayRest: 'below', ...changes }, TRAY_START));
+    return [
+      ...styles.map(style => [`recesses, ${style} walls` + end, { lid, recess, ...small, walls: every(style) }]),
+      ['recesses, raised front row, short dividers, a different style on each wall' + end, { lid, recess, ...MANY, raise: 30, dividerHeight: 50, walls: { front: 'plate', right: 'ribs', back: 'bricks', left: 'plain' } }],
+      ['recesses, raised front row' + end, { lid, recess, ...MANY, raise: 30 }],
+      ['recesses, lowest box, thinnest floor' + end, { lid, height: 12, floor: 1.1, recess: { radius: 5.15, depth: 0.3, inset: 5.95 } }],
+      ['recesses, as close as can be on the smallest box' + end, { lid, width: 50, depth: lid ? 30 : 20, height: 12, wall: lid ? 3 : 0.8, floor: 1.9, recess: lid ? { radius: 6.9, depth: 1.1, inset: 7.7 } : { radius: 4.4, depth: 1.1, inset: 5.2 } }],
+      ['recesses, as near a hole in the floor as can be' + end, { lid, ...small, floor: 1.9, recess: { ...recess, inset: 14.6 }, holes: { at: ['s0,0'], width: 25 } }],
+      ['recesses, under slots of removable dividers and holes, thinnest floor' + end, { lid, ...small, ...grid(3, 2), floor: 1.9, recess, wall: 5, divider: 3, loose: { at: ['x0,0', 'x1,1'], every: 5 }, holes: { at: ['s1,0'], width: 9 } }],
+      ['recesses, under lifting floors and holes, thinnest floor' + end, { lid, ...small, width: 120, ...grid(2, 1), floor: 1.9, recess, lifts: { at: ['s0,0', 's1,0'] }, holes: { at: ['s0,0', 's1,0'], width: 25 } }],
+      ['recesses, largest box, widest and deepest' + end, { lid, width: 400, depth: 400, height: 40, floor: 10.9, ...grid(20, 20), ribWidth: 0.4, ribPitch: 0.8, walls: every('ribs'), recess: { radius: 12.65, depth: 10.1, inset: 100 } }],
+      ['recesses, under four trays on the floor and a hole, thinnest floor' + end, under({ dividers: false, floorHoles: ['s0,0'], stack: [{}, {}, {}, {}] })],
+      ['recesses, under trays on dividers, lifting floors and slots, thinnest floor' + end, under({ columns: 4, rows: 3, depth: 130, height: 110, divider: 3, wall: 5, liftingFloors: ['s1,0'], cutouts: ['x0,0'], looseDividers: ['x1,0', 'x1,1'], stack: [{}, { trayColumns: 5 }] })],
+      ['recesses, under a tray on a ledge that cutouts go through, thinnest floor' + end, under({ trayRest: 'ledge', rows: 1, columns: 2, cutouts: lid ? ['front0'] : ['left0', 'right0'], cutoutWidth: 60, cutoutDepth: 90 })],
+      ['recesses, under a tray, measured by section' + end, under({ trayRest: 'ledge', sizeBy: 'section', columns: 2, rows: 1, columnWidths: [67, 67], rowDepths: [73], height: 30, trayDepth: 15 })],
+    ];
+  }),
+  ...ITEMS.map(item => [`from an item, with recesses: ${item.name}, ${item.most} ${item.many}`, boxFrom({ ...defaults, ...itemSettings(item, item.most), recesses: true })]),
   ['thickest lid, with a faceplate in front', { lid: 8, frame: 10, walls: SIDED }],
   ...[0.1, 1].map(gap => [`gap of ${gap} mm, lid and faceplates`, { lid: 3, gap, walls: every('plate') }]),
   // Text on faceplates, of which `size` says how big it is.
@@ -357,18 +380,30 @@ function wrongWith({ positions, open, forced = 0, volume }) {
     !(volume > 0 && volume <= around * 1.0001) && `a volume of ${volume} mm³ in a space of ${around} mm³`,
   ].filter(Boolean);
 }
+const roundArea = r => 32 * r * r * Math.sin(Math.PI / 32); // of a round pocket, which has 64 corners
 // How much a box with plain walls and no lid is out from what its layout comes to: the
-// walls, the dividers and the floor of each section, less its cutouts and holes. A box can
-// be a closed solid with the wrong sections in it. What is round is made of short lines, so
-// it may be out by a hundredth. Where each hole is, wrongHoles looks at.
+// walls, the dividers and the floor of each section, less its cutouts, holes and recesses.
+// A box can be a closed solid with the wrong sections in it. What is round is made of short
+// lines, so it may be out by a hundredth. Where each hole is, wrongHoles looks at.
 function wrongLayout(b, volume) {
   const { on, list, floor: thick } = b.trays || {}, ledge = on === 'ledge' ? b.trays.ledge : 0, under = !on || on === 'floor' || on === 'dividers' && b.dividerHeight !== null ? Infinity : b.height - 1 - list.reduce((sum, t) => sum + t.depth + thick, 0); // how high the lowest tray rests, if that is lower than the dividers would be
   const inside = { left: b.wall + ledge, front: b.wall, width: b.width - 2 * b.wall - 2 * ledge, depth: b.depth - 2 * b.wall, divider: b.divider }, area = inside.width * inside.depth, step = 2 * ledge * inside.depth;
   const sections = boxParts.layOut(inside, b.layout).sections.map(s => { const raised = s.row === 0 && s.down === 1 && b.raise > 0; return { area: (s.x1 - s.x0) * (s.y1 - s.y0), floor: b.floor + (raised ? b.raise : 0), holed: !raised && b.holes?.at.includes(s.id) }; }), sum = of => sections.reduce((total, s) => total + of(s), 0);
   const cut = boxParts.insideOf(b).edges.map(e => boxParts.cutoutOn(b, e)).filter(Boolean).reduce((total, c) => total + (c.width * (c.top - c.bottom) - (2 - Math.PI / 2) * c.round ** 2) * (c.along === 'x' ? c.y1 - c.y0 : c.x1 - c.x0), 0);
   const holed = sections.filter(s => s.holed).length * (Math.PI / 4 * b.holes?.width ** 2 * b.floor || 0);
-  const right = (b.width * b.depth - area - step) * b.height + (step && step * under) + (area - sum(s => s.area)) * Math.min(b.height, under, b.floor + (b.dividerHeight ?? Infinity)) + sum(s => s.area * s.floor) - cut - holed;
+  const recessed = b.recess ? 4 * roundArea(b.recess.radius) * b.recess.depth : 0;
+  const right = (b.width * b.depth - area - step) * b.height + (step && step * under) + (area - sum(s => s.area)) * Math.min(b.height, under, b.floor + (b.dividerHeight ?? Infinity)) + sum(s => s.area * s.floor) - cut - holed - recessed;
   return Math.abs(volume - right) > 1e-4 * right + 0.01 * (cut + holed) ? [`a volume of ${volume} mm³, and its layout comes to ${right} mm³`] : [];
+}
+// What is wrong with the floor of a box that has recesses: it must be as thick above them as
+// it is said to be. So nothing may face up lower than that, whatever stands on the floor or
+// slides in and out above it.
+function wrongFloor(b, { positions: p }) {
+  for (let i = 0; i < p.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.subarray(i, i + 9), low = Math.min(az, bz, cz), x = (ax + bx + cx) / 3, y = (ay + by + cy) / 3;
+    if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 1e-3 && low < b.floor - 1e-3 && x > 0 && x < b.width && y > 0 && y < b.depth) return [`a floor only ${low} mm high at ${x}, ${y}`];
+  }
+  return [];
 }
 const plates = new Map(); // walls of the same size have the same faceplate, so each is made once
 function faceplate(b, side) { // as the page asks for it
@@ -455,6 +490,26 @@ function checkWording() {
   return faults;
 }
 report('text on faceplates', [], checkWording());
+// Recesses under the base are where the box says, as wide and as deep, whatever stands out
+// from its walls, and change nothing else. The fit test has none.
+function checkRecesses() {
+  const faults = [], corners = ({ positions }, z) => { const found = new Map(); for (let i = 0; i < positions.length; i += 3) if (Math.abs(positions[i + 2] - z) < 1e-4) found.set(`${positions[i]},${positions[i + 1]}`, [positions[i], positions[i + 1]]); return [...found.values()]; };
+  for (const [name, changes] of [['plain walls', {}], ['a lid and a different style on each wall', { lid: 3, ...MANY, raise: 30, walls: { front: 'plate', right: 'ribs', back: 'bricks', left: 'plate' } }], ['whatever else goes in a box', { ...MANY, divider: 3, cutouts: { at: ['front0', 'x1,0'], width: 15, depth: 20 }, holes: { at: ['s1,0', 's2,1'], width: 25 }, loose: { at: ['x0,0', 'x2,1'], every: 12 }, lifts: { at: ['s1,0'] }, trays: boxFrom(trayed({ ...defaults, tray: true, trayRest: 'ledge', stack: [{}, { trayDepth: 15 }] }, TRAY_START)).trays }]]) {
+    const box = { ...PLAIN, ...changes, recess: RECESS }, { radius, depth, inset } = RECESS, made = boxParts.make(box), without = boxParts.make({ ...box, recess: null });
+    const places = [[inset, inset], [box.width - inset, inset], [inset, box.depth - inset], [box.width - inset, box.depth - inset]], round = ([x, y], [cx, cy]) => Math.abs(Math.hypot(x - cx, y - cy) - radius) < 1e-4;
+    if (JSON.stringify(boxParts.recessesOf(box)) !== JSON.stringify(places.map(p => [...p, radius])) || boxParts.recessesOf({ ...box, recess: null }).length) faults.push(`${name}: recessesOf gives ${JSON.stringify(boxParts.recessesOf(box))}`);
+    const tops = corners(made.box, depth);
+    for (const at of places) for (const [what, points] of [['mouth', corners(made.box, 0)], ['top', tops]]) { const n = points.filter(p => round(p, at)).length; if (n !== 64) faults.push(`${name}: the ${what} of the recess at ${at} has ${n} corners, and not 64`); }
+    if (tops.length !== 256) faults.push(`${name}: there is something else as high as the recesses are deep`);
+    const taken = without.box.volume - made.box.volume, right = 4 * roundArea(radius) * depth;
+    if (Math.abs(taken / right - 1) > 1e-3) faults.push(`${name}: the recesses take ${taken} mm³ and not ${right} mm³`);
+    for (const key in made) if (key !== 'box' && Buffer.compare(Buffer.from(made[key].positions.buffer), Buffer.from(without[key].positions.buffer))) faults.push(`${name}: the recesses change the ${key}`);
+  }
+  const { recess } = boxFrom({ ...defaults, recesses: true, recessWidth: 10, recessDepth: 1, recessInset: 8 });
+  if (JSON.stringify(recess) !== JSON.stringify(RECESS) || boxFrom(defaults).recess !== null) faults.push(`the settings give ${JSON.stringify(recess)}`);
+  return faults;
+}
+report('recesses under the base', [], checkRecesses());
 // What came of a sample, which only says so in words and numbers.
 function checkSample(changes) {
   const passed = [], faults = []; let parts = 0;
@@ -462,7 +517,7 @@ function checkSample(changes) {
     const box = { ...PLAIN, ...changes }, simple = !box.lid && !box.loose && !(box.trays && box.cutouts) && Object.values(box.walls).every(style => style === 'plain'), list = partsOf(changes), meshes = Object.fromEntries(list.map(p => [p.key, p.mesh]));
     const loose = box.loose && boxParts.looseIn(box), unfit = loose ? wrongDividers(box, meshes, loose) : []; faults.push(...unfit, ...box.lifts ? wrongLifts(box, meshes, boxParts.insideOf) : [], ...box.trays ? wrongTray(box, meshes) : []);
     for (const { key, name: part, mesh } of list) {
-      const wrong = [...wrongWith(mesh), ...simple && key === 'box' ? wrongLayout(box, mesh.volume) : [], ...box.holes && key === 'box' ? wrongHoles(box, mesh, boxParts.insideOf) : []];
+      const wrong = [...wrongWith(mesh), ...simple && key === 'box' ? wrongLayout(box, mesh.volume) : [], ...box.holes && key === 'box' ? wrongHoles(box, mesh, boxParts.insideOf) : [], ...box.recess && key === 'box' ? wrongFloor(box, mesh) : []];
       if (wrong.length) faults.push(`${part}: ${wrong.join(', ')}`); else passed.push(part.toLowerCase());
       parts++;
     }
