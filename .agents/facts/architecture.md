@@ -100,7 +100,7 @@ Each source file opens with a comment that states its purpose. That comment is i
 - Those under a box are for something at most 25 mm wide, which a printer can bridge without supports. 0.8 mm of floor stays above them (`SOLID` in `maker/checks/recesses.js`), whatever stands on it, and 0.8 mm of base beside them: to the edge, to the next one and to a hole in the floor. Slots for dividers and the ledge for trays go down to the floor, and lifting floors and trays stand on it, so none of them takes anything from that. The fit test has none.
 - Whatever else goes through the floor, cuts into it or into the edge of the base must keep clear of them. Add such a rule to `recessLacks` in `maker/checks/recesses.js`. `recessesFit` says whether they are right, for a rule whose ways out could move something too near them.
 - The mesh builder returns `open` and `forced`. Both are zero for a closed solid. The page looks only at `open`, so the lid and the fit test add their forced fills to it. The other parts do not yet.
-- A pattern on a large lid can still, very rarely, have forced fills: the bare lid between its lines is one face, which tiles do not divide. Such a lid is not offered.
+- `fill` cuts off one ear after another. When there is none left, it also cuts off needles: corners whose two sides lie on one line, give or take rounding. It takes those only then, as taking them sooner changes the order, and then other shapes get stuck. If it still had to force anything, it does that outline once more, with some slack when it looks for corners in the way of a bridge between a hole and the outline. Change neither for outlines that come out right without, or the parts people already have come out different.
 
 ## How an inside is divided
 

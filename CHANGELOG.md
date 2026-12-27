@@ -46,6 +46,10 @@ No version has been released yet, so everything is listed under Unreleased.
 - A picture that cannot be opened is refused with what is wrong with it, and what was there stays. An SVG with nothing to see in it, or a very large one, no longer gives a blank plate.
 - For contributors: the box geometry, the rules, the box maker's page and the mesh engine are split into short files with one job each. The pages and the parts they make are the same as before.
 
+### Fixed
+
+- A lid with a pattern could, very rarely, not be downloaded because it had gaps in it, until the size of the pattern was changed a little. Its flat faces are now cut into triangles properly. The same goes for every other part, and for the plates of the image converter.
+
 ### Removed
 
 - The faceplate gallery page and the script that rendered its previews. Its designs remain as sample pictures for the box maker.

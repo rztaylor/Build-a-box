@@ -321,6 +321,7 @@ export const samples = [
   // Large faces of exact diagonal lines were once not closed, or came out with ten times
   // the triangles. The last number is the most that a part may have.
   ['herringbone on a large lid', { lid: 3, pull: 'none', width: 345, depth: 389, height: 12, lidPattern: { style: 'herringbone', size: 12, line: 1.2, depth: 0.6 } }, 1e5],
+  ['big waves on a large lid, inset text', { lid: 3, width: 317, depth: 200, height: 12, lidPattern: { style: 'waves', size: 15.5, line: 5.2, depth: 0.6 }, ...INSET }], // cutting it leaves needles
   ['small herringbone on a large lid with a ridge', { lid: 3, width: 350, depth: 350, height: 12, lidPattern: { style: 'herringbone', size: 5, line: 0.8, depth: 0.6 } }, 5e5], // with tiles of 128 dots it has 4.8 million
   // Pictures on the lid, of which `colours` says how many they have: round each pull, at the
   // limits of the lid and of a step, where there is only just room, and on the widest lid.

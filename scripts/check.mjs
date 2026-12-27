@@ -39,7 +39,7 @@ import {
   picture, wording, INKS, FIVE, every, PLAIN, RAISED, INSET, grid, styles, samples, textOptions,
 } from './check-samples.mjs';
 import {
-  ROOT, engine, patterns, makeBoxParts, boxParts, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS,
+  ROOT, engine, fill, patterns, makeBoxParts, boxParts, defaults, SETTINGS, OTHER, TRAY_START, PRESETS, ITEMS,
   itemSettings, itemNote, boxFrom, limitsOf, RULES, makeChecks, describeParts, partsToDraw, printedSize,
   viewsOf, viewFor, fitOnBed, wordsForFit, wordsForGaps, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE,
   sections, measuring,
@@ -124,7 +124,7 @@ function partsOf(changes) {
 }
 const { resultOf, stopped } = shareOut(new URL(import.meta.url), samples.length, i => checkSample(...samples[i].slice(1))); // a thread stops here, and what a sample needs is above
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
-report('stamping levels onto a part', [], checkStamps(engine.solid));
+report('stamping levels onto a part', [], checkStamps(engine.solid, fill));
 // What the engine is given for a lid.
 const drawnLid = b => { let given; makeBoxParts((rects, more) => { given = more; return engine.solid(rects); }, patterns).makeLid(b); return given; };
 report('the lid', [], checkLids({ ...boxParts, withPicture, drawnLid, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET, styles: Object.keys(patterns.list) }));
