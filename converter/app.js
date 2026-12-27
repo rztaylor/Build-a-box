@@ -177,9 +177,10 @@ function finish(out) {
   document.querySelectorAll('#levels b').forEach((b, i) => { b.textContent = result.levels[i].name; });
   $('rematch').hidden = !Object.keys(overrides).length; $('reorder').hidden = !order.length;
   const top = result.levels[result.levels.length - 1].to, swaps = result.levels.length - 1;
-  say(out.open ? 'This STL has gaps in it. Try more smoothing.' : `Ready: ${swaps} filament change${swaps === 1 ? '' : 's'}`, out.open);
+  const sound = isSound(out);
+  say(sound ? `Ready: ${swaps} filament change${swaps === 1 ? '' : 's'}` : 'This plate has gaps in it. Try more smoothing, or a slightly different size.', !sound);
   $('facts').textContent = `${number(set.width)} × ${number(set.height)} × ${number(top)} mm, ${Math.round(out.volume / 1000)} cm³ if solid`;
-  $('stl').disabled = !!out.open; $('png').disabled = !viewer;
+  $('stl').disabled = !sound; $('png').disabled = !viewer;
 }
 
 // ---------- saving ----------

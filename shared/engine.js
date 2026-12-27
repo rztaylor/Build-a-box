@@ -106,3 +106,6 @@ function makeEngine() {
 // stick-on foot. It is a little bigger, so that what it is for goes in, and sits no higher
 // than the face round it. It is for the pages, not the worker, so that both make it alike.
 const pocketFor = (width, thickness) => ({ radius: (width + 0.3) / 2, depth: thickness + 0.1 });
+// Whether a mesh is a closed solid with no face filled by force, so that it may be downloaded.
+// It is for the pages too, so that neither offers a part that the other would refuse.
+const isSound = ({ open, forced }) => open === 0 && forced === 0;

@@ -80,7 +80,7 @@ node scripts/check.mjs
 
 It confirms that every script parses, then builds the ready-made boxes, those that start from an item and a range of sample boxes and reports whether each part is a closed solid.
 Then open each page and confirm it reports that it is ready.
-`scripts/check-saving.mjs` checks saving and opening designs in real browsers. It needs Playwright; see its first lines. `scripts/check-pictures.mjs` does the same for opening pictures, and SVG files in particular, and `scripts/check-gallery.mjs` for the gallery, with every one of its pictures made into a faceplate at three sizes. `scripts/check-making.mjs` checks the print order in the image converter.
+`scripts/check-saving.mjs` checks saving and opening designs in real browsers. It needs Playwright; see its first lines. `scripts/check-pictures.mjs` does the same for opening pictures, and SVG files in particular, and `scripts/check-gallery.mjs` for the gallery, with every one of its pictures made into a faceplate at three sizes. `scripts/check-making.mjs` checks the print order in the image converter, and that neither page offers a part that is not a closed solid.
 
 The sample pictures in `images/` are made from the designs in `gallery/designs.mjs` by `gallery/flat.mjs`.
 It needs [Playwright](https://playwright.dev), which is not part of this repository, and it fetches fonts from Google Fonts:

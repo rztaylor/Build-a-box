@@ -49,6 +49,7 @@ No version has been released yet, so everything is listed under Unreleased.
 ### Fixed
 
 - In the image converter, matching a colour with a filament that was not in use no longer puts that filament on top of a print order you set. It goes where it would without one, so a new background is printed first and the rest keep their order.
+- A part with a small flaw in its mesh is no longer offered as ready to print. The box maker names the part and the image converter its plate, with what may help. In the box maker the other parts can still be downloaded.
 
 ### Removed
 

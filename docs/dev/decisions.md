@@ -2,6 +2,12 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: A part with forced faces is refused like one with gaps
+
+When a face cannot be cut into triangles properly, the mesh builder forces the last ones, and a slicer may show or print a flaw there. Both pages used to look only for open edges, so such a part was offered as ready. Now neither page offers it, and says what may help. A warning beside the download would be passed over.
+
+It costs next to nothing. Of 278 photos made into plates in the converter, about half of them also at other sizes and with other settings, none had a forced face, and neither did any picture of the gallery. The user is told of gaps either way, as the difference does not change what to do.
+
 ## 2026-12-27: Big files are put together from pieces, without imports
 
 The box, the rules, the page and the engine had each grown into one function of 700 to 870 lines that did many jobs. Each is now a short file that puts together pieces from a folder, with one job for each piece.
