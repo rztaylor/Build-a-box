@@ -2,7 +2,7 @@
 
 ## Roots
 
-- `maker/index.html`, `maker/style.css`, `maker/app.js`
+- `maker/index.html`, `maker/style.css`, `maker/app.js`, and the jobs of the page in `maker/page/`
 - `converter/index.html`, `converter/style.css`, `converter/app.js`
 
 No framework or component library. Each page has its own CSS. The picture gallery is the same on both, so its look is in `shared/picturegallery.css`, which uses the colours and buttons of the page.
@@ -13,7 +13,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The editor has three parts, left to right: the list of sections, the settings of the chosen section, and the 3D preview.
 - The sections are Box dimensions, Inside, Lift-out trays, Lid, Outer walls, Faceplates (only when a wall has one or the lid has a picture) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
-- Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `app.js`.
+- Up to 900 pixels wide, the preview stays on top, the sections become a strip that scrolls sideways, and the settings run below. The width is in both `style.css` and `page/tabs.js`.
 - The preview turns to face what the open section changes. The trays and the lid are left off while Inside is open. While Lift-out trays is, the lid and the trays above the one being worked on are, so that each plan is of what is on show. When the recesses under the base are switched on, or one of their fields is entered, it turns to look from below, unless it does so already.
 
 ## The list of parts
@@ -47,7 +47,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The colours are those of the ticked filaments. The style is the print order: embossed text is printed last and inset text first, so the arrows under Print order change the style.
 - Text keeps 1 mm clear of the frame. If it does not fit, the reason gives its size, the room there is, the largest letters that fit and the size of box that would do. A size that no box can have is not offered.
 - A picture that is pasted or dropped on a faceplate made from text is shown in place of the text, which is kept. If text is chosen while a picture is on its way, the text stays on show.
-- The colours and print order are those of what was last made, so `current` in `maker/app.js` gives them only if that was from the picture or the text that the faceplate has now. Until then they are out of sight. Otherwise a choice made there would be stored for the wrong one.
+- The colours and print order are those of what was last made, so `current` in `maker/page/colours.js` gives them only if that was from the picture or the text that the faceplate has now. Until then they are out of sight. Otherwise a choice made there would be stored for the wrong one.
 - Pasting in a field for words puts in the words, even if a picture was copied with them.
 - A rule about what each faceplate has for itself gives its wall as `face`. If another faceplate is being worked on, the reason goes beside the choice of wall, as the controls in sight are not the ones it is about.
 
@@ -75,7 +75,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 - It is always in the Inside section, also with one open space, as its walls can be picked too. Until something is picked there is only the drawing and one line of text. Picking a section brings the controls for its size, merging and splitting, and picking anything brings a switch for each thing it can have.
 - It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high to press. A wall or divider looks thinner than that: its button takes some of the room of the sections beside it, and an outside wall's lies outside the drawing. If that takes more room than there is, it scrolls inside its own frame.
-- What can be switched on for a wall, divider or section is the list `haves` that `app.js` gives to `makePlan`: a label, the setting with the ids of those that have it, and why some cannot. A new one needs an entry there and its settings below the plan. Its switch is refused with the reason, but one that is on can always be switched off.
+- What can be switched on for a wall, divider or section is the list `haves` that `page/plans.js` gives to `makePlan`: a label, the setting with the ids of those that have it, and why some cannot. A new one needs an entry there and its settings below the plan. Its switch is refused with the reason, but one that is on can always be switched off.
 - An entry of `haves` with `inner` is for dividers only. Any can have `words` of its own for screen readers, a `look`, a class for those that have it, and `about`, what to say beside the switch of one that has it. For a lifting floor that is the room it leaves and how its tabs are held.
 - A cutout shows as a gap in the wall, as wide as it is. A removable divider is dashed.
 - A hole in the floor shows as a disc with a thin ring in its section, as wide as it is. The size goes inside the disc if it fits, or else below or beside it, so that it never runs over the edge where there is room. The ring has the colour of the text, so that it stands out in every state. A lifting floor shows as a thin frame inside its section, and the size stays within it.
@@ -92,9 +92,9 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 1. Describe it in `SETTINGS` in `maker/settings.js`: name, label, type, limits, starting value, its place on the page (`slot`) and the rule for when it applies (`when`). The page builds the control, reads it, checks its limits and saves it.
 2. If it needs a new place, add an element with that `data-slot` to `maker/index.html`. If it needs a new rule, add it to `RULES`.
-3. If it changes the box, pass it on in `boxFrom` in the same file, and add a sample to `scripts/check.mjs`.
+3. If it changes the box, pass it on in `boxFrom` in the same file, and add a sample to `scripts/check-samples.mjs`.
    A setting that each faceplate has for itself has `each: true`. `conversionOf` passes on what its picture needs. If it is about its text, begin its name with `plate`.
-4. If it can clash with another setting, add the rule to `faults()` in `maker/checks.js`, with its reason and the controls concerned, and a case for it to `scripts/check-rules.mjs`. A control of one wall style is hidden while another wall is worked on, so name one that is in sight too, such as `gallery`. Each control named, and each way out the reason offers, must help on its own. Mark a fault that the lid causes with `lid`, so that the lid is refused for it.
+4. If it can clash with another setting, add the rule to its feature in `maker/checks/`, or to `otherFaults` in `maker/checks.js`, with its reason and the controls concerned, and a case for it to `scripts/check-rules.mjs`. A control of one wall style is hidden while another wall is worked on, so name one that is in sight too, such as `gallery`. Each control named, and each way out the reason offers, must help on its own. Mark a fault that the lid causes with `lid`, so that the lid is refused for it.
 5. Think of all three ways of measuring. Measured on the inside or by section, the box grows by its walls, floor and lid, so making those thinner leaves no more room, and a lid takes none. By section there is no control for the width or depth: a rule that names one gets the fields of the columns or the rows instead.
 
 - A feature that is switched off shows its switch and nothing else.

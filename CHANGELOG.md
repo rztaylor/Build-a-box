@@ -44,6 +44,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - The ridge on the sliding lid is rounded instead of square, also on boxes you designed before. It is in the same place and as high, and leaves as much room for text. Nothing else about the lid has changed.
 - Your last box still opens, now with its pictures, and boxes with the same settings download exactly the same parts as before, apart from the ridge on the lid.
 - A picture that cannot be opened is refused with what is wrong with it, and what was there stays. An SVG with nothing to see in it, or a very large one, no longer gives a blank plate.
+- For contributors: the box geometry, the rules, the box maker's page and the mesh engine are split into short files with one job each. The pages and the parts they make are the same as before.
 
 ### Removed
 

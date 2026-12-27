@@ -2,7 +2,7 @@
 // and the questions asked before anything is lost. It knows what was last saved or
 // opened, and so whether there is anything to lose. What a design is belongs to
 // designs.js, where it is kept to shelf.js, remembering the box being worked on to
-// unsaved.js, and putting it on the page to app.js. shelflist.js draws the list.
+// unsaved.js, and putting it on the page to page/keeping.js. shelflist.js draws the list.
 //
 //   at        the parts of the page it looks after: `list` of designs and `none` for
 //             when it is empty, `loadNote` and `savedNote` to answer in, `where` to say
