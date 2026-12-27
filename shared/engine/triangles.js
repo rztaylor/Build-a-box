@@ -5,8 +5,9 @@ function engineTriangles() {
   // the way Mapbox's earcut does it.
   const area = (p, q, r) => (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y); // negative turns left
   const same = (p, q) => p.x === q.x && p.y === q.y;
-  const inside = (ax, ay, bx, by, cx, cy, px, py) => (cx - px) * (ay - py) >= (ax - px) * (cy - py)
-    && (ax - px) * (by - py) >= (bx - px) * (ay - py) && (bx - px) * (cy - py) >= (cx - px) * (by - py);
+  const ROUNDING = 1e-9; // in mm²: an area that should be 0 comes out as less than this
+  const inside = (ax, ay, bx, by, cx, cy, px, py, slack = 0) => (cx - px) * (ay - py) - (ax - px) * (cy - py) >= -slack
+    && (ax - px) * (by - py) - (bx - px) * (ay - py) >= -slack && (bx - px) * (cy - py) - (cx - px) * (by - py) >= -slack;
   const opens = (a, b) => area(a.prev, a, a.next) < 0
     ? area(a, b, a.next) >= 0 && area(a, a.prev, b) >= 0
     : area(a, b, a.prev) < 0 || area(a, a.next, b) < 0;
@@ -19,7 +20,9 @@ function engineTriangles() {
     }
     return last.next;
   }
-  function bridgeTo(hole, outer) {
+  // With some `slack`, a corner that lies on a bridge there is, but for rounding, counts as in the
+  // way. Without it, the new bridge can go behind that corner and cross what is there.
+  function bridgeTo(hole, outer, slack) {
     const hx = hole.x, hy = hole.y;
     let p = outer, qx = -Infinity, m = null;
     do {
@@ -34,7 +37,7 @@ function engineTriangles() {
     let least = Infinity;
     p = m;
     do {
-      if (hx > p.x && p.x >= mx && inside(hy < my ? hx : qx, hy, mx, my, hy < my ? qx : hx, hy, p.x, p.y)) {
+      if (hx > p.x && p.x >= mx && inside(hy < my ? hx : qx, hy, mx, my, hy < my ? qx : hx, hy, p.x, p.y, slack)) {
         const slope = Math.abs(hy - p.y) / (hx - p.x);
         if (opens(p, hole) && (slope < least || slope === least && (p.x > m.x || p.x === m.x && area(m.prev, m, p.prev) < 0 && area(p.next, m, m.next) < 0))) { m = p; least = slope; }
       }
@@ -46,15 +49,26 @@ function engineTriangles() {
     const a2 = { ...a }, b2 = { ...b }, an = a.next, bp = b.prev;
     a.next = b; b.prev = a; a2.next = an; an.prev = a2; b2.next = a2; a2.prev = b2; bp.next = b2; b2.prev = bp;
   }
-  // An ear smaller than `least` waits until there is no other, as it is next to a line.
+  // An ear smaller than `least` waits until there is no other, as it is next to a line. If any had
+  // to be forced, it is all done again with some slack for the bridges. That is not done at once,
+  // so that whatever comes out right without it stays the same.
   function fill(outerIds, holes, points, emit, least = 0) {
+    let cut, forced;
+    for (const slack of [0, ROUNDING]) {
+      cut = []; forced = clip(outerIds, holes, points, (...ids) => cut.push(ids), least, slack);
+      if (!forced) break;
+    }
+    for (const ids of cut) emit(...ids);
+    return forced;
+  }
+  function clip(outerIds, holes, points, emit, least, slack) {
     const outer = ring(outerIds, points);
     holes.map(ids => {
       const start = ring(ids, points);
       let p = start, low = start;
       do { if (p.x < low.x || p.x === low.x && p.y < low.y) low = p; p = p.next; } while (p !== start);
       return low;
-    }).sort((a, b) => a.x - b.x || a.y - b.y).forEach(h => split(bridgeTo(h, outer), h));
+    }).sort((a, b) => a.x - b.x || a.y - b.y).forEach(h => split(bridgeTo(h, outer, slack), h));
 
     const all = [];
     let p = outer, [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -80,10 +94,15 @@ function engineTriangles() {
       }
       return true;
     };
-    let left = all.length, ear = outer, misses = 0, forced = 0;
+    // A corner whose two sides lie on one line, so that the outline goes there and straight back.
+    // There is nothing in it, so it can always be cut off, as a triangle without any width. That
+    // waits until there is no ear left, as cutting it sooner would change the order of the rest.
+    const isNeedle = b => { const a = b.prev, c = b.next; return Math.abs(area(a, b, c)) < ROUNDING && (a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y) > 0; };
+    let left = all.length, ear = outer, misses = 0, forced = 0, needles = false;
     while (left > 2) {
       if (misses > left && least) { least = 0; misses = 0; }
-      if (misses > left || isEar(ear)) {
+      if (misses > left && !needles) { needles = true; misses = 0; }
+      if (misses > left || isEar(ear) || needles && isNeedle(ear)) {
         if (misses > left) forced++;
         emit(ear.prev.id, ear.id, ear.next.id);
         ear.gone = true; ear.prev.next = ear.next; ear.next.prev = ear.prev;

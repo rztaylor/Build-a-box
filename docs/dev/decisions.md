@@ -2,6 +2,17 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Rare shapes are cut into triangles without force, and the rest stay as they were
+
+Flat faces are cut into triangles one ear at a time. Very rarely there was no ear left, and the rest was filled by force. That made a part that could not be used, for no reason anyone could see. There were two causes.
+
+- What is left can have a needle: a corner whose two sides lie on one line. It has no area, so it was refused as an ear, and so were its neighbours. It is now cut off, as a triangle without any width, but only once no ear is left. Such triangles are not new, as rounding gives some along diagonal lines anyway. Taking needles from the start is simpler, but changes the order of cutting, and then other shapes get stuck.
+- A bridge from a hole can run through another corner of that hole, on a diagonal line. Rounding could hide that corner, so that the next bridge went behind it and crossed the hole. An outline that is still stuck is now done once more with some slack for that. With slack from the start, about 1 in 5,000 faces that were right would change.
+- An area below 1e-9 mm² counts as 0. On diagonal lines that do not start at a round number, it comes out as about 1e-14.
+- A face that was cut without force before is the same to the byte. So is every part, with one exception. A pattern or picture is tried with simpler outlines first and exact ones last. If only the simpler ones got stuck, the part was sound but had more exact outlines. It now has the simpler ones, like other parts, with fewer triangles.
+- An outline that crosses itself can still need force, so forced fills are still counted.
+- Compared with the engine before it, on 4,000 random patterned lids, 1,500 random patterned boxes, all samples and every gallery picture at four sizes: apart from the lid that was faulty, four of the random lids changed, all of the kind above. Nothing had to be forced. It takes as long as before.
+
 ## 2026-12-27: Two windows keep both boxes, instead of warning about one
 
 Every window stores its box as the last one, so the one changed last used to replace the other without a word.
