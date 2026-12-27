@@ -14,8 +14,8 @@
 //   options  for a choice: [value, text]. Without them, the page fills them in
 //
 // Settings with controls of their own kind are in OTHER: the style of each wall, the
-// sizes and merged sections of the inside, as sections.js describes them, and the list
-// of filaments.
+// sizes and merged sections of the inside and which edges have a cutout, as sections.js
+// describes them, and the list of filaments.
 const MOST_SIZE = 400; // how wide, deep or high a box can be, in mm
 const MOST_LINES = 20, LEAST_LINE = 12; // columns or rows of sections, and how wide or deep one must be, in mm
 const SETTINGS = (() => {
@@ -39,6 +39,9 @@ const SETTINGS = (() => {
     number('dividerHeight', 'Divider height above the floor (mm)', 50, 1, 400, 1, 'dividers', on('shortDividers')),
     number('divider', 'Divider thickness (mm)', 2, 0.8, 20, 0.2, 'insideFine', on('dividers')),
     number('raise', 'Raise the front row by (mm)', 0, 0, 350, 1, 'dividers', on('dividers')),
+
+    number('cutoutWidth', 'Cutout width (mm)', 25, 10, MOST_SIZE, 1, 'cutouts', on('cutouts')),
+    number('cutoutDepth', 'Cutout depth (mm)', 20, 3, MOST_SIZE, 1, 'cutouts', on('cutouts')),
 
     toggle('lid', 'Sliding lid', false, 'lid'),
     number('lidThickness', 'Lid thickness (mm)', 3, 2, 8, 0.2, 'lidFine', on('lid')),
@@ -85,7 +88,7 @@ const SETTINGS = (() => {
 })();
 const OTHER = {
   walls: { front: 'plate', back: 'ribs', left: 'ribs', right: 'ribs' },
-  columnWidths: [], rowDepths: [], mergedSections: [],
+  columnWidths: [], rowDepths: [], mergedSections: [], cutouts: [],
   inks: [['Blue', '#1f55a5'], ['Green', '#2f8049'], ['White', '#f3f2ec'], ['Black', '#1c1c1f'], ['Silver', '#b7bcc2'], ['Grey', '#747a80'], ['Brown', '#754a2b']]
     .map(([name, hex], i) => ({ id: 'f' + i, name, hex, on: true })),
 };
@@ -98,8 +101,8 @@ const RULES = (() => {
     asWhole: set => set.sizeBy !== 'section',
     bySection: set => set.sizeBy === 'section',
     dividers: set => set.dividers,
-    divided: set => set.dividers && set.columns * set.rows > 1,
     shortDividers: set => set.dividers && !set.fullDividers,
+    cutouts: set => set.cutouts.length > 0,
     lid: set => set.lid,
     lidText: set => set.lid && set.lidText.trim() !== '',
     frontPlate: set => set.walls.front === 'plate',
@@ -168,6 +171,7 @@ function boxFrom(set) {
   return { ...size, ...Object.fromEntries(['wall', 'floor', 'divider', 'ribWidth', 'ribDepth', 'ribPitch', 'frame', 'lip', 'gap'].map(k => [k, set[k]])),
     walls: { ...set.walls }, pattern: { size: set.patternSize, line: set.patternLine, depth: set.patternDepth, swap: set.patternSwap },
     layout: layoutFrom(set), raise: set.dividers ? set.raise : 0, dividerHeight: set.fullDividers ? null : set.dividerHeight,
+    cutouts: set.cutouts.length ? { at: set.cutouts, width: set.cutoutWidth, depth: set.cutoutDepth } : null,
     lid: lidThickness(set), pull: set.lid ? set.lidPull : null, text: set.lid && set.lidText.trim() ? { words: set.lidText, font: set.lidFont, size: set.lidTextSize, bold: set.lidTextBold, depth: wholeLayers(set, set.lidTextDepth) * (set.lidTextStyle === 'inset' ? -1 : 1) } : null,
     plate: wholeLayers(set, set.thickness, 2), step: wholeLayers(set, set.step) };
 }

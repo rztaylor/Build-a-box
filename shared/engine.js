@@ -412,7 +412,8 @@ function makeEngine() {
     const a2 = { ...a }, b2 = { ...b }, an = a.next, bp = b.prev;
     a.next = b; b.prev = a; a2.next = an; an.prev = a2; b2.next = a2; a2.prev = b2; bp.next = b2; b2.prev = bp;
   }
-  function fill(outerIds, holes, points, emit) {
+  // An ear smaller than `least` waits until there is no other, as it is next to a line.
+  function fill(outerIds, holes, points, emit, least = 0) {
     const outer = ring(outerIds, points);
     holes.map(ids => {
       const start = ring(ids, points);
@@ -430,7 +431,7 @@ function makeEngine() {
 
     const isEar = b => {
       const a = b.prev, c = b.next;
-      if (area(a, b, c) >= 0) return false;
+      if (area(a, b, c) >= -least) return false;
       const gx0 = Math.floor((Math.min(a.x, b.x, c.x) - x0) / size), gx1 = Math.floor((Math.max(a.x, b.x, c.x) - x0) / size);
       const gy0 = Math.floor((Math.min(a.y, b.y, c.y) - y0) / size), gy1 = Math.floor((Math.max(a.y, b.y, c.y) - y0) / size);
       for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) for (const q of grid[gy * cols + gx]) {
@@ -447,6 +448,7 @@ function makeEngine() {
     };
     let left = all.length, ear = outer, misses = 0, forced = 0;
     while (left > 2) {
+      if (misses > left && least) { least = 0; misses = 0; }
       if (misses > left || isEar(ear)) {
         if (misses > left) forced++;
         emit(ear.prev.id, ear.id, ear.next.id);
@@ -482,7 +484,7 @@ function makeEngine() {
     const level = ([x, y]) => x < 0 || y < 0 || x >= W || y >= H ? -1 : up[y * W + x];
 
     // Flat faces are cut into triangles where their corners end up.
-    const lie = z => bend ? points.map(p => bend([...p, heights[z]])) : points;
+    const bent = [], lie = z => bend ? bent[z] ||= points.map(p => bend([...p, heights[z]])) : points;
     const faces = new Map(), signed = ids => ids.reduce((s, id, i) => { const p = points[id], q = points[ids[(i + 1) % ids.length]]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
     const rims = [];
     let forced = 0;
@@ -553,14 +555,15 @@ function makeEngine() {
   }
 
   // Fills in a wall left out by buildMesh: a fine grid that follows the pattern,
-  // and a flat border joining the grid to the edges of the wall.
-  function addRelief({ local, world, us, zs, depth }, edges, corner, add, tris) {
+  // and a flat border joining the grid to the edges of the wall. `tall` says how many
+  // squares high the grid is in each column of it, as a wall may have a notch in its top.
+  function addRelief({ local, world, us, zs, depth, tall }, edges, corner, add, tris) {
     const next = new Map([...edges].map(e => e.split(',').map(Number))), start = next.keys().next().value;
-    const ids = [], flat = [], outline = [], hole = [], cols = us.length, rows = zs.length;
+    const ids = [], flat = [], outline = [], holes = [], cols = us.length, rows = zs.length;
     const put = (id, u, z) => { ids.push(id); return flat.push([u, z]) - 1; };
     let at = start;
     do { outline.push(put(at, ...local(corner(at)))); at = next.get(at); } while (at !== start);
-    const rim = (i, j) => !i || !j || i === cols - 1 || j === rows - 1;
+    const has = (i, j) => i >= 0 && j >= 0 && j < tall[i], rim = (i, j) => !(has(i - 1, j - 1) && has(i, j - 1) && has(i - 1, j) && has(i, j));
     const d = new Float32Array(cols * rows), grid = new Int32Array(cols * rows);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const n = j * cols + i;
@@ -568,17 +571,27 @@ function makeEngine() {
       grid[n] = add(world(us[i], zs[j], d[n]));
     }
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      if (!has(i, j)) continue;
       const n = j * cols + i, [a, b, c, e] = [n, n + 1, n + cols + 1, n + cols];
       // Cut each square along whichever diagonal bends less.
       if (Math.abs(d[a] - d[c]) <= Math.abs(d[b] - d[e])) tris.push(grid[a], grid[b], grid[c], grid[a], grid[c], grid[e]);
       else tris.push(grid[a], grid[b], grid[e], grid[b], grid[c], grid[e]);
     }
-    const edge = (i, j) => hole.push(put(grid[j * cols + i], us[i], zs[j]));
-    for (let j = 0; j < rows - 1; j++) edge(0, j);
-    for (let i = 0; i < cols - 1; i++) edge(i, rows - 1);
-    for (let j = rows - 1; j > 0; j--) edge(cols - 1, j);
-    for (let i = cols - 1; i > 0; i--) edge(i, 0);
-    return fill(outline, [hole], flat, (a, b, c) => tris.push(ids[a], ids[b], ids[c]));
+    // Round each piece of the grid: up its left side, along the top, down and back.
+    for (let i = 0; i < cols - 1; i++) {
+      if (!tall[i]) continue;
+      const hole = [], edge = (i, j) => hole.push(put(grid[j * cols + i], us[i], zs[j])), first = i;
+      let j = 0;
+      for (; tall[i]; i++) {
+        for (; j < tall[i]; j++) edge(i, j);
+        for (; j > tall[i]; j--) edge(i, j);
+        edge(i, j);
+      }
+      for (; j > 0; j--) edge(i, j);
+      for (let k = i; k > first; k--) edge(k, 0);
+      holes.push(hole);
+    }
+    return fill(outline, holes, flat, (a, b, c) => tris.push(ids[a], ids[b], ids[c]), tall.some(n => n < rows - 1) ? 1e-4 : 0);
   }
 
   // ---------- solid parts ----------

@@ -286,6 +286,33 @@ function tests() {
         await page.locator('#sectionSizes input').nth(column).fill('50'); await tab(page, 'inside'); await (value ? page.fill(control, value) : page.uncheck(control)); await tab(page, 'box'); await measure('outside'); same(await lists(), expected);
       }
     },
+    'finger cutouts come back, and taking one off again is no change': async ({ visit }) => {
+      let page = await visit(); const pick = id => page.click(`[data-id="${id}"]`), cutout = () => page.locator('[data-have=cutouts] input'), name = id => page.getAttribute(`[data-id="${id}"]`, 'aria-label'), kept = async () => (await last(page)).set.cutouts;
+      await preset(page, 'pens'); await ready(page); const without = await parts(page); await tab(page, 'inside'); ok(await page.isHidden('#cutoutWidth'));
+      for (const id of ['back1', 'x1,1', 'left0']) { await pick(id); await cutout().check(); } match(await name('back1'), /^Back wall at column 2, with a finger cutout$/); await set(page, 'cutoutWidth', 22);
+      const files = await parts(page); same(Object.keys(files).filter(f => files[f] !== without[f]), ['box.stl']);
+      await save(page, 'Cut'); await saved(page, 'Cut'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), files); same(await kept(), ['back1', 'left0', 'x1,1']);
+      // By keyboard, and back as it was.
+      await tab(page, 'inside'); await pick('back1'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await cutout().focus(); await page.keyboard.press('Space'); ok(await cutout().isChecked()); await page.keyboard.press('Space');
+      await leave(page, 'pens'); await isNamed(page, 'Pen holder'); same(await parts(page), without); // nothing to ask about
+      await openRow(page, 'Cut'); await isNamed(page, 'Cut'); same(await parts(page), files);
+      // A wall with a faceplate cannot have one and says why, one that is not there now is kept, and a lid does not go with one in the left wall.
+      await tab(page, 'inside'); await pick('front0'); await cutout().focus(); await page.keyboard.press('Space'); ok(!await cutout().isChecked()); match(await page.locator('#' + await cutout().getAttribute('aria-describedby')).textContent(), /has a faceplate/); match(await name('front0'), /cannot have/);
+      await set(page, 'columns', 1); await ready(page); match(await page.locator('#cutoutNote').textContent(), /2 cutouts are left out/); await set(page, 'columns', 4); same(await parts(page), files);
+      await tab(page, 'lid'); await page.click('#lid'); await page.waitForSelector('#why'); match(await page.locator('#why').textContent(), /^The back and left walls hold the lid/); await tab(page, 'inside'); match(await name('left0'), /with a finger cutout, needs a change$/);
+      for (const id of ['left0', 'back1']) { await pick(id); same(await cutout().getAttribute('aria-invalid'), 'true'); await cutout().uncheck(); } await ready(page); same(await kept(), ['x1,1']);
+      // A wall at fault is red also while it is picked, and a section that is picked can be read with the pointer on it.
+      const colour = (selector, what = 'backgroundColor') => page.locator(selector).evaluate((e, what) => getComputedStyle(e)[what], what);
+      await pick('x1,1'); const blue = await colour('[data-id="x1,1"]>span'); await set(page, 'cutoutDepth', 300); await page.waitForSelector('#why'); const red = await colour('[data-id="x1,1"]>span'); ok(red !== blue); same(await colour('[data-id="x1,1"]>span', 'outlineColor'), blue); await pick('x1,1'); same(await colour('[data-id="x1,1"]>span'), red);
+      await pick('s0,0'); same(await colour('[data-id="s0,0"]'), blue); await set(page, 'cutoutDepth', 20); await ready(page);
+      // One open space has nothing to do with its section, so that is let go of, and the keyboard still gets to the walls.
+      const only = async hint => { ok(await page.isHidden('.picked')); same(await page.locator('.plan [aria-pressed=true]').count(), 0); same(await page.locator('.plan [tabindex="0"]').evaluateAll(all => all.map(b => b.disabled)), [false]); match(await page.locator('.plan + p').textContent(), hint); };
+      await pick('s0,0'); await pick('s0,0'); await page.uncheck('#dividers'); await only(/Pick a wall to give it a finger cutout\.$/); await page.check('#dividers'); await only(/, or a wall or divider to give/);
+      await pick('s0,0'); await set(page, 'columns', 1); await set(page, 'rows', 1); await only(/Pick a wall to/); await page.focus('.plan [tabindex="0"]'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); ok(await page.isVisible('[data-have=cutouts]'));
+      // By section, one that is too wide leads to the sizes of the sections, as the box has no width to type in.
+      await tab(page, 'lid'); await page.uncheck('#lid'); await tab(page, 'box'); await page.selectOption('#sizeBy', 'section'); await tab(page, 'inside'); ok(await page.isHidden('.picked [data-go]')); await cutout().check(); await set(page, 'cutoutWidth', 200);
+      await page.waitForSelector('#why'); match(await page.locator('#why').textContent(), /make the section at least 206 mm wide under Box dimensions, or take this one off\.$/); await tab(page, 'box'); await page.locator('#sectionSizes input').first().fill('206'); await ready(page);
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);
@@ -423,14 +450,14 @@ function tests() {
       await alter(page, 'Pen holder (newer version)', { top: { version: 2 } }); await openRow(page, 'Pen holder (newer version)'); await isNamed(page, 'Pen holder (newer version)'); same(await parts(page), files); // as the newer version would
       const styled = await newer({ set: { walls: { front: 'plate', back: 'zigzag', left: 'ribs', right: 'ribs' } } }); await page.close(); page = await visit(); await page.click('#carryOn'); match(await said(page), /Style of the back wall.*As it was, this box is kept under Load design/); // a choice that is new
       await set(page, 'width', 170); await tab(page, 'load'); await row(page, 'Pen holder (newer version) (newer version)').waitFor(); same(await page.evaluate(id => new Promise(done => { indexedDB.open('box-maker').onsuccess = e => { e.target.result.transaction('designs').objectStore('designs').get(id).onsuccess = e => done(e.target.result.design.set.walls.back); }; }), copyOf(styled)), 'zigzag');
-      await newer({ set: { cutoutDepth: 3 } }); await page.close(); page = await visit(); await page.click('#carryOn'); match(await said(page), /left out: cutout depth.*As it was, this box is kept under Load design/);
+      await newer({ set: { madeUpThing: 3 } }); await page.close(); page = await visit(); await page.click('#carryOn'); match(await said(page), /left out: made up thing.*As it was, this box is kept under Load design/);
     },
     'what was left out of a saved design is not lost by saving again': async ({ visit }) => {
       const page = await visit(); await preset(page, 'pens'); await choose(page, 'koi'); await save(page, 'Mine'); await saved(page, 'Mine');
-      await alter(page, 'Mine', { set: { cutoutDepth: 3 } }); await openRow(page, 'Mine'); await page.waitForFunction(() => /cutout depth/.test(document.querySelector('#told').textContent));
+      await alter(page, 'Mine', { set: { madeUpThing: 3 } }); await openRow(page, 'Mine'); await page.waitForFunction(() => /made up thing/.test(document.querySelector('#told').textContent));
       await page.reload(); await page.click('#carryOn'); await save(page); match(await question(page), /Replace “Mine”.*left out/); await answer(page, 'Cancel');
       await save(page, 'Copy'); await saved(page, 'Copy'); await save(page); await saved(page, 'Copy'); // its own, and whole
-      await openRow(page, 'Mine'); await page.waitForFunction(() => /cutout depth/.test(document.querySelector('#told').textContent)); await save(page); await answer(page, 'Replace it'); await saved(page, 'Mine'); await set(page, 'designName', 'mine'); await save(page); await saved(page, 'mine'); // asked once
+      await openRow(page, 'Mine'); await page.waitForFunction(() => /made up thing/.test(document.querySelector('#told').textContent)); await save(page); await answer(page, 'Replace it'); await saved(page, 'Mine'); await set(page, 'designName', 'mine'); await save(page); await saved(page, 'mine'); // asked once
     },
     'a double click saves once, and what is said of it does not go stale': async ({ visit }) => {
       const page = await visit(); await preset(page, 'pens'); await ready(page); await tab(page, 'save'); await page.dblclick('#saveDesign'); await saved(page, 'Pen holder'); await page.waitForTimeout(500);
@@ -443,7 +470,7 @@ function tests() {
       const older = async (more = {}, notes = /^$/) => {
         await page.evaluate(more => {
           const box = JSON.parse(localStorage['pen-holder-maker']), was = JSON.parse(box.signature);
-          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
+          for (const { set, faces } of [box, ...was ? [{ set: was[1], faces: was[2] }] : []]) { for (const name of ['lidPull', 'columnWidths', 'rowDepths', 'mergedSections', 'cutouts', 'cutoutWidth', 'cutoutDepth']) delete set[name]; delete faces.front.fit; Object.assign(set, more); }
           localStorage['pen-holder-maker'] = JSON.stringify({ ...box, signature: was && JSON.stringify(was) });
         }, more);
         await page.close(); page = await visit(); await page.click('#carryOn'); await ready(page); match(await said(page), notes);

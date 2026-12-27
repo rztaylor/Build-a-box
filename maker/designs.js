@@ -5,13 +5,13 @@
 // shelf.js, and saving and opening them in library.js. The settings and their
 // starting values come from settings.js, by its SETTINGS and OTHER, the size of the
 // biggest picture from shared/picturefile.js, by its MOST_SIDE, and the check of how the
-// inside is divided from sections.js, by its soundSizes and soundMerges.
+// inside is divided from sections.js, by its soundSizes, soundMerges and soundEdges.
 //
 // A design is plain data:
 //   version   DESIGN_VERSION when it was saved. See UPDATES below
 //   name      what it is called
 //   set       every setting of the whole box, the sizes and merged sections of the
-//             inside, and the style of each wall
+//             inside, which edges have a cutout, and the style of each wall
 //   faces     for each wall with a faceplate: `picture` is the key of its picture,
 //             `name` and `label` what that is called, then its crop, and
 //             `matches`, from a colour of the picture to a filament, and `order`,
@@ -36,8 +36,9 @@ function makeDesigns({ sides, styles, fonts }) {
   const each = SETTINGS.filter(s => s.each), whole = SETTINGS.filter(s => !s.each);
   // The settings of a faceplate's text, which stay when its picture changes or is lost.
   const textOf = face => Object.fromEntries(each.filter(s => s.name.startsWith('plate')).map(s => [s.name, face[s.name]]));
-  // The lists that say how the inside is divided, each with its label and its check.
-  const LAYOUT = [['columnWidths', 'Column widths', soundSizes], ['rowDepths', 'Row depths', soundSizes], ['mergedSections', 'Merged sections', soundMerges]];
+  // The lists that say how the inside is divided and where its cutouts are, each with its
+  // label and its check.
+  const LAYOUT = [['columnWidths', 'Column widths', soundSizes], ['rowDepths', 'Row depths', soundSizes], ['mergedSections', 'Merged sections', soundMerges], ['cutouts', 'Finger cutouts', soundEdges]];
   // What a faceplate starts with. The crop is how far along its free travel it sits.
   const faceStart = { ...Object.fromEntries(each.map(s => [s.name, s.initial])), panX: 0.5, panY: 0.5 };
 

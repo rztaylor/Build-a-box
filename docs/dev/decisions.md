@@ -2,6 +2,17 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: Finger cutouts belong to a wall or divider in the plan, and share one size
+
+A cutout is chosen by picking its wall or divider in the plan, and kept by the id of that edge. It is always in the middle of it. A cutout meant for a section stays with it when other sizes change, which a place in mm would not.
+
+- One width and one depth serve all cutouts. Fingers do not differ from one section to the next, and a size for each would need a control for each.
+- The bottom is as round as the width and depth allow: a half circle when it is deep enough, otherwise a flat bottom with round corners. A round bottom has no corner where a thin divider would start to crack.
+- A wall with a faceplate cannot have one, as it would cut the frame that holds the plate. If a wall with a cutout is given a faceplate, the cutout is kept and left out, so trying a style loses nothing.
+- With a sliding lid, only the front wall and the dividers can have one. The other three walls hold the lid in a rim along the top, and a gap there would let it lift. The lid is refused then, rather than the cutouts dropped, as the two were both asked for.
+- 3 mm of wall must be left beside and below. Less is a thin post or strip that breaks off.
+- Ribs that meet a cutout end level instead of following the curve. A slanted end would leave a sliver at one side of the rib.
+
 ## 2026-12-27: Measured by section, the sizes of the columns and rows are the size of the box
 
 A box measured on the outside or the inside has a width and depth, and its columns and rows share them. By section it is the other way round: every column and row has a size, and the width and depth are what those come to. They are never kept as well, so nothing can disagree, and a set of settings needs no page to make it consistent. The height is the usable one, which is the same as that of the inside.

@@ -3,7 +3,7 @@
 // into a mesh; `patterns` is the gallery for the walls. The page also runs this
 // whole function inside its Web Worker.
 function makeBoxParts(solid, patterns) {
-  const { abs, min, max, sqrt, floor, sin, cos, PI } = Math, close = (a, b) => abs(a - b) < 1e-3;
+  const { abs, min, max, hypot, sqrt, floor, sin, cos, PI } = Math, close = (a, b) => abs(a - b) < 1e-3;
   const tidy = v => Math.round(v * 1e4) / 1e4; // as solid does it, so that a point is found again
   // Every wall is worked out as if it were the front one and then turned into
   // place: u runs left to right along it, and v is below zero outside the box.
@@ -109,6 +109,62 @@ function makeBoxParts(solid, patterns) {
   // level floor, down where the rest is.
   const floorOf = (b, { row, down }) => b.floor + (row === 0 && down === 1 ? b.raise : 0);
   const raisedBy = b => b.raise && b.layout && insideOf(b).sections.some(s => floorOf(b, s) > b.floor) ? b.raise : 0; // how far, or 0 if no section is
+  // ---------- finger cutouts ----------
+  // A cutout is a U cut down from the top of an outside wall or a divider, all through it
+  // and in the middle of its edge. Its sides are straight, with a round corner at the foot
+  // of each that is as big as will fit. `b.cutouts` has the ids of the edges with one, `at`,
+  // and the `width` and `depth` they share, or is null.
+  const sideOf = edge => SIDES.find(s => edge.id.startsWith(s)); // none for a divider
+  const dividerTop = b => min(b.lid ? b.height - b.lid - 0.4 : b.height, b.floor + (b.dividerHeight ?? Infinity));
+  // Why an edge can have none, if so: its wall has a frame, or a rim that holds the lid.
+  // The front wall lies wholly under the lid, so it can have one.
+  function cutoutBar(b, edge) {
+    const side = sideOf(edge);
+    return !side ? null : b.walls[side] === 'plate' ? 'plate' : b.lid && side !== 'front' ? 'lid' : null;
+  }
+  // Where the cutout of an edge lies: x0 to x1 and y0 to y1 at its top, and how high its
+  // `top` and `bottom` are. `middle` is halfway along its edge, `round` the radius at its
+  // foot, and `side` its outside wall. Null if the edge has none. Whatever else is cut from
+  // a wall, or holds on to it, goes by this.
+  function cutoutOn(b, edge) {
+    if (!b.cutouts?.at.includes(edge.id) || cutoutBar(b, edge)) return null;
+    const { width, depth } = b.cutouts, side = sideOf(edge), top = side ? b.height - b.lid : dividerTop(b), { along } = edge;
+    const place = { x0: side === 'left' ? 0 : edge.x0, y0: side === 'front' ? 0 : edge.y0, x1: side === 'right' ? b.width : edge.x1, y1: side === 'back' ? b.depth : edge.y1 };
+    const middle = (edge[along + 0] + edge[along + 1]) / 2;
+    return { id: edge.id, side, along, ...place, [along + 0]: middle - width / 2, [along + 1]: middle + width / 2, middle, width, round: min(width / 2, depth), top, bottom: top - depth };
+  }
+  const cutoutsOf = b => b.cutouts ? insideOf(b).edges.map(e => cutoutOn(b, e)).filter(Boolean) : [];
+  // The curve of a cutout both ways: how high it is this far from its middle, and how far
+  // from its middle it is at this height.
+  function cutoutHeight({ width, round, top, bottom }, from) {
+    const x = from - (width / 2 - round), rise = x > 0 ? round - sqrt(max(0, round * round - x * x)) : 0;
+    return from > width / 2 - 1e-6 ? top : tidy(bottom + (rise < 0.01 ? 0 : rise));
+  }
+  const cutoutReach = ({ width, round, bottom }, h) => width / 2 - round + sqrt(round * round - min(round, max(0, bottom + round - h)) ** 2);
+  // How far a point of a wall is from a cutout that is `at` this place along it.
+  function fromCutout({ at, width, round, bottom }, u, h) {
+    const x = abs(u - at) - width / 2 + round, y = bottom + round - h;
+    return hypot(max(x, 0), max(y, 0)) + min(max(x, y), 0) - round;
+  }
+  // What makes a cutout that is `at` this place along its wall: rectangles to lay on it,
+  // `heights` to have corners at, and its `sides`. Those start upright, at a `corner`, and
+  // are moved to where the curve is at each height from `low` up. `turn` and `v0` to `v1`
+  // place it all. `ends` are the points along the wall's face where ribs end, which must
+  // stay where they are. So there is a side between each two of them, which keeps a hair
+  // away from both, as it does from the other side in the middle.
+  function cutoutShape(cut, turn, v0, v1, ends) {
+    const HAIR = 0.02, { at, width, round, bottom } = cut, half = width / 2, rects = [], sides = [], steps = Math.ceil(PI / 4 / sqrt(0.1 / round)); // less than 0.05 mm from round
+    for (const way of [-1, 1]) {
+      const kept = [0, ...ends.map(u => way * (u - at)).filter(s => s > 0 && s < half).sort((a, b) => a - b), half], low = kept.map(s => cutoutHeight(cut, s));
+      for (let i = kept.length - 2; i >= 0; i--) { // the inner ones over the outer ones
+        const middle = at + way * (kept[i] + kept[i + 1]) / 2, [p, q] = [turn(at, v0), turn(middle, v1)];
+        rects.push([min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]), low[i]]);
+        const from = kept[i] + HAIR, to = kept[i + 1] - (kept[i + 1] < half ? HAIR : 0);
+        if (low[i] < low[i + 1]) for (const v of [v0, v1]) sides.push({ corner: turn(middle, v).map(tidy), low: low[i], place: h => turn(at + way * max(from, min(to, cutoutReach(cut, h))), v).map(tidy) });
+      }
+    }
+    return { rects, sides, heights: Array.from({ length: steps }, (_, i) => bottom + round * (1 - cos((i + 1) / steps * PI / 2))) };
+  }
   // Where the lid is, and where its springs click, measured from the front.
   function lidSizes(b) {
     const z = sizes(b), front = b.walls.front === 'plate' ? -z.slot - b.lip : 0, length = b.depth - RIM - b.gap - front;
@@ -140,23 +196,39 @@ function makeBoxParts(solid, patterns) {
     const plated = s => b.walls[s] === 'plate', thick = z.slot + b.lip;
     if (lid) out.push([RIM, 0, W - RIM, D - RIM, seat]);
     if (b.layout) { // a slab as high as the dividers, with the sections cut out of it
-      out.push([b.wall, b.wall, W - b.wall, D - b.wall, min(lid ? seat - 0.4 : H, b.floor + (b.dividerHeight ?? Infinity))]);
+      out.push([b.wall, b.wall, W - b.wall, D - b.wall, dividerTop(b)]);
       for (const s of insideOf(b).sections) out.push([s.x0, s.y0, s.x1, s.y1, floorOf(b, s)]);
     }
+    const cutouts = cutoutsOf(b), leaning = new Map();
+    const cutOut = (...shape) => {
+      const { rects, sides, heights } = cutoutShape(...shape);
+      out.push(...rects); levels.push(...heights); pins.push(...sides.map(s => s.corner));
+      for (const s of sides) leaning.set(s.corner.join(), s);
+    };
+    for (const c of cutouts) if (!c.side) cutOut({ ...c, at: c.middle }, c.along === 'x' ? (u, v) => [u, v] : (u, v) => [v, u], ...c.along === 'x' ? [c.y0, c.y1] : [c.x0, c.x1], []);
     const patterned = SIDES.filter(s => patterns.list[b.walls[s]]);
     const cell = max(0.5, sqrt(patterned.reduce((a, s) => a + onSide(b, s).run * H, 0) / 250000));
     SIDES.forEach((s, n) => {
       const { run, out: turn, into } = onSide(b, s), top = lid && s === 'front' ? seat : H;
       const add = (u0, v0, u1, v1, h) => { const [p, q] = [turn(u0, v0), turn(u1, v1)]; out.push([min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]), h]); };
-      const next = SIDES[(n + 1) % 4], before = SIDES[(n + 3) % 4];
+      const next = SIDES[(n + 1) % 4], before = SIDES[(n + 3) % 4], own = cutouts.filter(c => c.side === s).map(c => ({ ...c, at: into((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)[0] })), ends = [];
       if (b.walls[s] === 'ribs') {
         const plain = 4, from = plated(before) ? plain : 0, room = run - from - (plated(next) ? plain : 0); // smooth strip beside a frame
         const count = floor((room - b.ribWidth) / b.ribPitch) + 1, used = (count - 1) * b.ribPitch + b.ribWidth;
-        for (let i = 0; i < count; i++) { const u = from + (room - used) / 2 + i * b.ribPitch; add(u, -b.ribDepth, u + b.ribWidth, 0, top); }
+        // A rib that a cutout meets is cut off level, all across, where it comes nearest to the
+        // middle. One that only just does is made to stop short of it, or it would be a sliver.
+        const clear = u => own.reduce((u, { at, width }) => abs(abs(u - at) - width / 2) < 0.05 ? at + (u < at ? -1 : 1) * (width / 2 + 0.05) : u, u);
+        for (let i = 0; i < count; i++) {
+          const u = from + (room - used) / 2 + i * b.ribPitch, [u0, u1] = [clear(u), clear(u + b.ribWidth)];
+          ends.push(u0, u1);
+          add(u0, -b.ribDepth, u1, 0, min(top, ...own.map(c => cutoutHeight(c, max(0, u0 - c.at, c.at - u1)))));
+        }
       } else if (patterns.list[b.walls[s]]) {
         const line = to => { const n = Math.ceil((to - 2 * BORDER) / cell); return Array.from({ length: n + 1 }, (_, i) => BORDER + (to - 2 * BORDER) * i / n); };
+        const us = line(run), zs = line(top), far = (u, h) => min(...own.map(c => fromCutout(c, u, h)));
         reliefs.push({
-          us: line(run), zs: line(top), depth: patterns.height(b.walls[s], b.pattern, run, top, BORDER),
+          us, zs, depth: patterns.height(b.walls[s], b.pattern, run, top, BORDER, far),
+          tall: us.slice(1).map((u, i) => own.length ? zs.filter((h, j) => j && min(far(us[i], h), far(u, h)) > 1).length : zs.length - 1), // up to 1 mm from a cutout, where nothing stands out
           local: ([x, y, h]) => [into(x, y)[0], h], world: (u, h, d) => [...turn(u, -d), h],
           covers: (p, q) => { const [a, c] = [into(...p), into(...q)]; return close(a[1], 0) && close(c[1], 0) && c[0] > a[0]; },
         });
@@ -172,11 +244,14 @@ function makeBoxParts(solid, patterns) {
         }
         if (plated(next)) add(run, -thick, run + thick, 0, H); // square off the corner between two frames
       }
+      for (const c of own) cutOut(c, turn, 0, b.wall, ends);
     });
     if (lid) for (const x of [RIM, W - RIM]) for (const d of [-2.5, -0.8, 0.8, 2.5]) pins.push([x, lid.front + lid.click + d]);
     const bend = ([x, y, h]) => {
       const dent = dents.find(d => close(d[0], x) && close(d[1], y) && close(d[2], h));
       if (dent) return [dent[3], dent[4], h];
+      const side = leaning.get(x + ',' + y);
+      if (side && h >= side.low) return [...side.place(h), h];
       if (!lid || h < seat - 1e-3 || y > D - RIM + 1e-3) return [x, y, h];
       const lean = LEAN * (h - seat) / b.lid, left = close(x, RIM), right = close(x, W - RIM);
       const inward = lean - (LID_CLICK + 0.15) * bump(y - lid.front - lid.click, 0.8, 2.5);
@@ -304,12 +379,12 @@ function makeBoxParts(solid, patterns) {
     const plain = { front: 'plain', right: 'plain', back: 'plain', left: 'plain' }, parts = [];
     const plate = m => { const z = sizes(m); return solid([[0, 0, z.tongueWidth, z.tongueHeight, b.plate], [z.reach, z.reach + b.gap, z.tongueWidth - z.reach, z.tongueHeight, b.plate + b.step]]); };
     if (capped) {
-      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, walls: { ...plain, front: 'plate' } };
+      const m = { ...b, width: 44, height: 2 * b.frame + 16, depth: 5, lid: 0, layout: null, cutouts: null, walls: { ...plain, front: 'plate' } };
       parts.push(box(m), plate(m), cap(m));
     }
     if (b.lid) {
       const front = b.walls.front === 'plate' ? 'plate' : 'plain';
-      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, letters: null, walls: { ...plain, front } };
+      const m = { ...b, width: 44, height: front === 'plate' ? 2 * b.frame + 16 : 8 + b.lid, depth: 36, wall: 3, floor: 1, layout: { columns: [null], rows: [null], merged: [] }, raise: 0, dividerHeight: null, cutouts: null, letters: null, walls: { ...plain, front } };
       parts.push(box(m), lid(m));
       if (front === 'plate') parts.push(cap(m), ...capped ? [] : [plate(m)]);
     }
@@ -334,5 +409,5 @@ function makeBoxParts(solid, patterns) {
     return parts;
   }
 
-  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
+  return { sizes, lineUp, layOut, spaceIn, insideOf, floorOf, cutoutBar, cutoutOn, lidRoom, pullArea, leastLid, onSide, sides: SIDES, make: makeParts };
 }

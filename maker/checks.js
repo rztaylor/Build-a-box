@@ -4,11 +4,12 @@
 // and no geometry: the sizes of the box come from makeBoxParts. The settings, their
 // limits, when each applies and the box they describe come from settings.js, by its
 // SETTINGS, limitsOf, RULES, allowance, measured, linesIn, relined and boxFrom. What a
-// column or row is called, and what another number of them does to their sizes, comes
-// from sections.js, by its columnName, rowName and resized.
+// column, row or edge is called, which columns or rows an edge runs along, and what
+// another number of them or another size does to their sizes, comes from sections.js, by
+// its columnName, rowName, edgeName, linesAlong, resized and withSize.
 //
-//   sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSide, sides   those of makeBoxParts
-function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSide, sides }) {
+//   sizes, lineUp, spaceIn, insideOf, floorOf, cutoutOn, cutoutBar, lidRoom, leastLid, onSide, sides   those of makeBoxParts
+function makeChecks({ sizes, lineUp, spaceIn, insideOf, floorOf, cutoutOn, cutoutBar, lidRoom, leastLid, onSide, sides }) {
   // The least room above the floor, and above a raised front row. It is enough for a
   // few coins or cards, and lets a box with the usual floor and lid be 12 mm high.
   const ROOM = 5;
@@ -117,6 +118,84 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
     };
   }
 
+  // ---------- finger cutouts ----------
+  // This much of a wall or divider must be left on each side of a cutout and below it, in
+  // mm. What is on each side is held by the wall or divider that it ends at.
+  const KEPT = 3;
+  // A column whose size is a third of something comes out up to 0.001 mm off what it says,
+  // which must not make one too small that is just wide enough.
+  const tight = room => KEPT - room > 1e-3;
+  // Each cutout there is, with how much is left `beside` it and `below` it.
+  function cutoutRooms(set) {
+    const b = boxFrom(set), inside = insideOf(b), floors = Object.fromEntries(inside.sections.map(s => [s.id, floorOf(b, s)]));
+    return inside.edges.flatMap(e => {
+      const c = cutoutOn(b, e);
+      return c ? [{ edge: e, beside: (e[e.along + 1] - e[e.along + 0] - c.width) / 2, below: c.bottom - Math.max(...e.between.filter(Boolean).map(id => floors[id])) }] : [];
+    });
+  }
+  // Those that leave too little `beside` or `below`, as a fault with the ways out, or
+  // null. Each way is tried, and offered only if it clears all of them by itself and
+  // leaves every cutout where it is.
+  function roomFault(set, which) {
+    const all = cutoutRooms(set), short = all.filter(c => tight(c[which]));
+    if (!short.length) return null;
+    const limit = name => limitsOf(set, settingOf(name)), inside = insideOf(boxFrom(set)), bySection = RULES.bySection(set);
+    const clears = changes => { const now = { ...set, ...changes }, left = cutoutRooms(now); return left.length === all.length && !left.some(c => tight(c[which])) && !WAYS.some(way => (bySection ? sectionFault : misfit)(now, way)); };
+    const missing = Math.max(...short.map(c => KEPT - c[which])), ways = [], offer = (id, value, words) => { if (value >= limit(id)[0] - 1e-6 && value <= limit(id)[1] + 1e-6 && clears({ [id]: value })) ways.push([id, words]); };
+    const up = v => Math.ceil(v * 100 - 1e-4) / 100, down = v => Math.floor(v * 10 + 1e-4) / 10, box = (size, v) => `give the box a ${size} of ${number(v)} mm${set.sizeBy === 'outside' ? '' : ' inside'}`;
+    if (which === 'beside') {
+      const width = down(set.cutoutWidth - 2 * missing); offer('cutoutWidth', width, `make cutouts ${number(width)} mm wide or less`);
+      for (const way of WAYS.filter(way => short.some(c => c.edge.along === (way.size === 'width' ? 'x' : 'y')))) {
+        const { count, size, one } = way, fewer = !bySection && COUNTS.findLast(n => n < set[count] && clears({ [count]: n }));
+        if (bySection) { const wider = widerLines(set, way, short); if (wider && clears(wider.changes)) ways.push(['sectionSizes', wider.text]); continue; }
+        if (fewer) ways.push([count, useText(fewer, set[count], one)]);
+        let [low, high] = [Math.floor(set[size]) + 1, limit(size)[1]]; // the smallest in whole mm, as how much each section gets of it depends on the rest
+        if (low <= high && clears({ [size]: high })) { while (low < high) { const middle = Math.floor((low + high) / 2); if (clears({ [size]: middle })) high = middle; else low = middle + 1; } offer(size, low, box(size, low)); }
+      }
+    } else {
+      const depth = down(set.cutoutDepth - missing), height = up(set.height + missing); offer('cutoutDepth', depth, `make cutouts ${number(depth)} mm deep or less`);
+      if (RULES.raised(set) && clears({ raise: 0 })) ways.push(['raise', 'raise the front row less']);
+      if (RULES.shortDividers(set)) offer('dividerHeight', up(set.dividerHeight + missing), `make the dividers ${number(up(set.dividerHeight + missing))} mm high`);
+      offer('height', height, box('height', height));
+    }
+    const one = short.length === 1, words = [...ways.map(way => way[1]), one ? 'take this one off' : 'take these off'], last = words.pop(), offered = words.length ? `${words.join(', ')}, or ${last}` : last;
+    const what = one ? `The cutout in the ${edgeName(inside, short[0].edge)} leaves` : `${short.length} cutouts leave`, where = which === 'beside' ? 'on each side' : 'above the floor';
+    return { ids: [...ways.map(way => way[0]), 'plan'], line: { of: 'edges', at: short.map(c => c.edge.id) }, text: `${what} less than ${KEPT} mm of wall ${where}. ${offered[0].toUpperCase()}${offered.slice(1)}.` };
+  }
+  // By section, the columns or rows that these cutouts lie along are made wider instead, as
+  // the box has no width or depth to type in: the changes for it, and the offer in words.
+  function widerLines(set, way, short) {
+    const { list, wide, one, named } = way, inside = insideOf(boxFrom(set)), least = Math.ceil((set.cutoutWidth + 2 * KEPT) * 100 - 1e-4) / 100, runs = short.map(c => linesAlong(inside, c.edge));
+    let sizes = set[list];
+    for (const [first, last] of runs) { // one after the other, as they may share a column
+      const lines = Array.from({ length: last - first + 1 }, (_, i) => sizes[first + i]), room = lines.reduce((sum, v) => sum + set.divider + v);
+      if (lack(room, least)) sizes = withSize(sizes, first, lines[0] + least - room);
+    }
+    const single = runs.every(([first, last]) => first === last && first === runs[0][0]), what = linesOf(set, way) > 1 ? named(runs[0][0]) : inside.sections.length > 1 ? 'the sections' : 'the section';
+    return { changes: { [list]: sizes }, text: `make ${single ? `${what} at least ${number(least)} mm ${wide}` : `the ${one}s ${{ wide: 'wider', deep: 'deeper' }[wide]}`} under Box dimensions` };
+  }
+  // Those in a wall that holds the lid, as a fault, or null. To do without the lid is only
+  // offered if the box can be made then. `faces` are those that `faults` was given.
+  function rimFault(set, faces) {
+    const b = boxFrom(set), { edges } = insideOf(b), cut = edges.filter(e => b.cutouts.at.includes(e.id) && cutoutBar(b, e) === 'lid');
+    if (!cut.length) return null;
+    const walls = sides.filter(s => cut.some(e => e.id.startsWith(s))), last = walls.pop(), one = !walls.length && cut.length === 1, without = !faults({ ...set, lid: false }, null, faces).length;
+    return { ids: [without && 'lid', 'plan'].filter(Boolean), lid: true, line: { of: 'edges', at: cut.map(e => e.id) }, text: `The ${walls.length ? `${walls.join(', ')} and ${last} walls hold` : `${last} wall holds`} the lid, which slides in a rim along the top. ${one ? 'The cutout' : 'Cutouts'} there would cut that rim. Take ${one ? 'it' : 'them'} off${without ? ', or do without the lid' : ''}.${others(b, edges)}` };
+  }
+  // Where a cutout can go instead, if anywhere.
+  function others(b, edges) {
+    const free = [b.walls.front !== 'plate' && 'the front wall', edges.some(e => !e.between.includes(null)) && 'any divider'].filter(Boolean).join(' or ');
+    return free && ` You can have one in ${free}.`;
+  }
+  // Why some edges can have no cutout, whatever its size: the reason for each, by its id.
+  function cutoutBars(set) {
+    const b = boxFrom(set), { edges } = insideOf(b), WHY = {
+      plate: 'This wall has a faceplate, and a cutout would go through its frame. For a cutout here, give the wall another style first, under Outer walls.',
+      lid: `This wall holds the lid, which slides in a rim along the top. A cutout here would cut that rim. For one here, do without the lid.${others(b, edges)}`,
+    };
+    return Object.fromEntries(edges.map(e => [e.id, WHY[cutoutBar(b, e)]]).filter(([, why]) => why));
+  }
+
   // Everything wrong with the settings, the most basic first, as only the first is
   // shown. `letters` has the width and height of the text on the lid, if it has any.
   // `faces` has what each faceplate has for itself, by its wall, with the `letters` of its
@@ -131,7 +210,8 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
   //           among `ids`. They must be those of this wall
   //   lid     true if it would not be wrong, or not as wrong, without the lid
   //   line    whose sizes are at fault: `of` is 'columns' or 'rows', and `at` the place
-  //           of the one, or nothing if it is all those that are set
+  //           of the one, or nothing if it is all those that are set. Or whose cutouts
+  //           are: `of` is 'edges', and `at` their ids
   function faults(set, letters, faces = {}) {
     const bySection = RULES.bySection(set), found = [];
     // By section, the width and depth come from the sizes of the columns and rows.
@@ -223,6 +303,7 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
       tooSmall(s, 'height', lack(patternHeight, Math.min(ENOUGH, b.pattern.size + 2 * b.pattern.depth)), what, { own: ` patternSize${b.pattern.size < ENOUGH ? ' patternDepth' : ''}`, less: ' or the pattern smaller', lid: lidded && underLid });
       tooSmall(s, along(s), lack(run(s), 20), what);
     }
+    if (b.cutouts) found.push(...[rimFault(set, faces), roomFault(set, 'beside'), roomFault(set, 'below')].filter(Boolean));
     return found;
   }
 
@@ -255,5 +336,5 @@ function makeChecks({ sizes, lineUp, spaceIn, insideOf, lidRoom, leastLid, onSid
     return needed(tried, faults(tried).filter(f => f.lid), ['lidThickness']);
   }
 
-  return { faults, styleNeeds, lidNeeds };
+  return { faults, styleNeeds, lidNeeds, cutoutBars };
 }
