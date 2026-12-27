@@ -17,6 +17,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
    - It checks text on faceplates: that it has the filaments and the order chosen for it, even if they look alike, and that no small piece of it is lost.
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
+   - It checks the pictures of the gallery: that each has a name and a size and needs nothing from outside, that the script files match them, and which shape is offered for a wall (`scripts/gallery.mjs`).
    - Apart from the pulls, it does not check that a part prints without supports. It does not check that parts fit each other.
 
 2. Open each page, straight from the folder or from a local server:
@@ -48,10 +49,18 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    It opens SVG files that state a size, only a `viewBox`, nothing or something enormous, and compares the picture and the plate with the drawing. It also checks files that are damaged, empty, without a type or in another encoding, that a PNG or JPEG is opened as it is, and that nothing in an SVG runs or is fetched.
 
+6. After a change to the gallery, its pictures or the mesh engine, run the check of that. It is run in the same way and takes about four minutes, or a little over one side by side:
+
+   ```bash
+   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-gallery.mjs chromium
+   ```
+
+   It opens every picture, and makes a faceplate of each for a wall at its lowest, a usual one and the largest, which must all be closed solids. It is not part of `check.mjs` because Node cannot draw an SVG. It also checks which shape is offered first, that a picture goes to the right wall and leaves the others alone, colours matched by hand in saved designs, faceplates that show text, the keyboard, names for a screen reader, narrow and low pages, and that nothing is loaded before the gallery is opened. The three checks of the solids use most of the processor, so start them last.
+
 ## Browsers
 
 - Each ticket is checked in Chromium.
-- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs` and `scripts/check-pictures.mjs` with `firefox webkit`.
+- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs`, `scripts/check-pictures.mjs` and `scripts/check-gallery.mjs` with `firefox webkit`.
 
 ## Boundaries
 

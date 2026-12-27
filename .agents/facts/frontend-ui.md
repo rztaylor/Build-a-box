@@ -5,7 +5,7 @@
 - `maker/index.html`, `maker/style.css`, `maker/app.js`
 - `converter/index.html`, `converter/style.css`, `converter/app.js`
 
-No framework, component library or shared stylesheet. Each page has its own CSS.
+No framework or component library. Each page has its own CSS. The picture gallery is the same on both, so its look is in `shared/picturegallery.css`, which uses the colours and buttons of the page.
 
 ## Structure of the maker's page
 
@@ -92,6 +92,15 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - What was there stays, a picture or text. The converter gives the reason under the button, as its status line is out of sight on a narrow page. The maker gives it in the status line, which stays in view.
 - What an SVG needs from outside itself is never fetched. The converter says so in the same place, and the maker above the settings.
 
+## The picture gallery
+
+- “Choose from the gallery” is beside “Choose an image”, on both pages. It opens a dialog with one shape at a time, the one closest to the wall or plate first, under the four themes. The others are a button away.
+- Choosing a picture closes it and puts the picture on the wall that was being worked on, exactly as a chosen file would be. What it is called and where it is from shows under the button. The picture in use is marked when the gallery is opened again.
+- A faceplate made from text does not show the button. If text is chosen while a picture from the gallery is on its way, the text stays on show, as with a file.
+- No picture is left out because of its colours. The dialog says that each can be matched with another filament afterwards.
+- The Tab key stops once in each theme and the arrow keys go through all the pictures. Escape closes it, and the button gets the focus back. The Enter key does nothing more while it is held down, or it would choose the first picture unseen.
+- If its script files are missing, it says so and tries again the next time.
+
 ## Styling
 
 - Colours are CSS custom properties on `:root`, using `light-dark()` for light and dark themes.
@@ -101,6 +110,7 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 
 - The sections follow the ARIA tab pattern with arrow keys. On/off settings are switches. Toggle groups use `aria-pressed`.
 - In the list of parts, the chosen view has `aria-pressed`, and a live region of its own says what is now shown. Another says which parts are too big for the printer, only when that changes. What was said while the start screen was up is said again when the editor opens. The list keeps the keyboard's place while parts are made again, so its downloads are switched off with `aria-disabled`, not `disabled`.
+- Once a picture has been opened, a live region says which wall now has it, if that wall shows it and not text. The region is outside the sections, so that it is never hidden. In the converter the name of the picture is one.
 - The preview and the crop box work from the keyboard, and the status line is a live region. A reason beside a control is an alert, and describes that control.
 - The preview turns at once, without gliding, when less motion is asked for.
 - Keep these when changing the page.

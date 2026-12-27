@@ -208,14 +208,13 @@ $('copy').onclick = async () => {
 // ---------- pictures ----------
 const { isPicture, open: openPicture } = makePictureFiles();
 let coming = 0;
-async function open(file) {
-  if (!file) return;
-  const mine = ++coming, { canvas, note, message } = await openPicture(file).catch(e => e);
+async function open(source, label = source?.name || 'Pasted image', name = (source?.name || 'pasted image').replace(/\.[^.]+$/, '')) { // a file, or the text of an SVG
+  if (!source) return;
+  const mine = ++coming, { canvas, note, message } = await openPicture(source).catch(e => e);
   if (mine !== coming) return; // another picture was chosen meanwhile
   // What is wrong goes beside the button, as the last picture is still there and ready.
-  const label = file.name || 'Pasted image';
   $('told').textContent = canvas ? note && `${label} ${note}` : message; $('told').className = canvas ? 'small' : 'bad';
-  if (canvas) { $('name').textContent = label; use(canvas, (file.name || 'pasted image').replace(/\.[^.]+$/, '')); }
+  if (canvas) { $('name').textContent = label; use(canvas, name); }
 }
 function use(canvas, name) {
   picture = canvas; pictureName = name; pictureId++; overrides = {}; order = [];
@@ -237,6 +236,11 @@ function sample() { // a balloon, in colours that are not in the filament list
   return c;
 }
 $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+const gallery = makePictureGallery();
+$('fromGallery').onclick = async e => {
+  const chosen = await gallery.choose({ width: set.width, height: set.height, space: 'this plate', picked: $('name').textContent, from: e.target });
+  if (chosen) open(chosen.svg, chosen.label, chosen.name);
+};
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); open(e.dataTransfer.files[0]); });

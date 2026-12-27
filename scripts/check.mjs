@@ -1,9 +1,10 @@
 // The project's automatic check: every script parses, and every part of a range
 // of sample boxes is a closed solid with a sensible volume. It also runs the
 // checks of the list of parts, in check-parts.mjs, of the pulls of the lid, in
-// check-lids.mjs, of the rules that say whether a box can be made, in
-// check-rules.mjs, and of the format of saved designs, in check-designs.mjs. Run it
-// with `node scripts/check.mjs` after any change. It needs Node and nothing else.
+// check-lids.mjs, of the rules that say whether a box can be made, in check-rules.mjs,
+// of the format of saved designs, in check-designs.mjs, and of the files of the picture
+// gallery, in gallery.mjs. Run it with `node scripts/check.mjs` after any change. It
+// needs Node and nothing else.
 //
 // The geometry is loaded the way the pages load it into their Web Worker: as the
 // text of its functions, out of reach of anything defined in this file.
@@ -14,6 +15,7 @@ import { checkParts } from './check-parts.mjs';
 import { checkLids } from './check-lids.mjs';
 import { checkRules } from './check-rules.mjs';
 import { checkDesigns } from './check-designs.mjs';
+import { checkGallery } from './gallery.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let failures = 0;
@@ -24,12 +26,13 @@ const report = (name, passed, faults) => {
 };
 
 // ---------- every script parses ----------
-const scripts = ['shared', 'maker', 'converter', 'gallery', 'scripts'].flatMap(folder => readdirSync(ROOT + folder).filter(f => /\.m?js$/.test(f)).map(f => `${folder}/${f}`));
+const scripts = ['shared', 'maker', 'converter', 'gallery', 'scripts', 'images/gallery'].flatMap(folder => readdirSync(ROOT + folder).filter(f => /\.m?js$/.test(f)).map(f => `${folder}/${f}`));
 report(`syntax of ${scripts.length} scripts`, [], scripts.flatMap(file => {
   const { status, stderr } = spawnSync(process.execPath, ['--check', ROOT + file], { encoding: 'utf8' });
   return status ? [`${file} does not parse\n${stderr.trim()}`] : [];
 }));
 if (failures) process.exit(1);
+report('the pictures of the gallery', [], checkGallery());
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');

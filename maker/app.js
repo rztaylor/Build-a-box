@@ -329,15 +329,16 @@ $('copy').onclick = async () => {
 // A big one takes a moment, in which another wall may be chosen. So it goes to the wall
 // that was shown when it was chosen, unless something newer has come there meanwhile.
 const ARRIVING = 'Opening the picture…';
-async function open(file) {
-  if (!file || $('editor').hidden) return;
+async function open(source, label = source?.name || 'Pasted image', name = label.replace(/\.[^.]+$/, '')) { // a file, or the text of an SVG
+  if (!source || $('editor').hidden) return;
   if (!plated().length) { say('Give a wall a faceplate first, under Outer walls.', true); return; }
-  const s = side, f = faces[s], label = file.name || 'Pasted image', coming = f.coming = { label, from: f.plateFrom };
-  named(); say(ARRIVING);
-  const { canvas, note: more, message } = await pictures.fromFile(file).catch(e => e);
+  const s = side, f = faces[s], coming = f.coming = { label, from: f.plateFrom };
+  named(); $('placed').textContent = ''; say(ARRIVING);
+  const { canvas, note: more, message } = await pictures.fromFile(source).catch(e => e);
   if (f.coming !== coming) return; // another picture was chosen for this wall, or another design opened
   f.coming = null;
-  if (canvas) use(s, canvas, label.replace(/\.[^.]+$/, ''), label, f.plateFrom !== coming.from && f.plateFrom); else { named(); say(message, true); }
+  if (canvas) use(s, canvas, name, label, f.plateFrom !== coming.from && f.plateFrom); else { named(); say(message, true); }
+  if (canvas && set.walls[s] === 'plate' && !isText(f)) $('placed').textContent = `The ${s} wall now has ${label}.`;
   if (more) note(`${label} ${more}`);
 }
 const named = () => { $('name').textContent = face().coming ? `Opening ${face().coming.label}…` : face().label; };
@@ -370,6 +371,11 @@ function sample() { // a balloon, in colours that are not in the filament list
   return c;
 }
 $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+const gallery = makePictureGallery();
+$('fromGallery').onclick = async e => {
+  const chosen = await gallery.choose({ ...opening(), space: `the ${side} wall`, picked: face().label, from: e.target });
+  if (chosen) open(chosen.svg, chosen.label, chosen.name);
+};
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); open(e.dataTransfer.files[0]); });

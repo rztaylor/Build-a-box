@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Image to faceplate</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../shared/picturegallery.css">
 </head>
 <body>
 <main>
@@ -20,7 +21,7 @@
   </div>
   <div class="side">
     <section>
-      <div class="drop"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg" aria-describedby="kinds"></label><p class="small" id="kinds">A photo or drawing as PNG, JPEG or WebP, or a logo or icon as SVG</p><p class="small" id="name">Showing a sample picture</p><p id="told" role="alert"></p></div>
+      <div class="drop"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg" aria-describedby="kinds"></label><p class="small" id="kinds">A photo or drawing as PNG, JPEG or WebP, or a logo or icon as SVG</p><button id="fromGallery" aria-haspopup="dialog">Choose from the gallery</button><p class="small" id="name" role="status">Showing a sample picture</p><p id="told" role="alert"></p></div>
       <div class="bar"><button class="main" id="stl">Download STL</button><button id="png">Download render</button></div>
     </section>
     <section>
@@ -75,6 +76,7 @@
 <script src="../shared/engine.js"></script>
 <script src="../shared/viewer.js"></script>
 <script src="../shared/picturefile.js"></script>
+<script src="../shared/picturegallery.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

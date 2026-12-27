@@ -2,6 +2,16 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: The picture gallery is a chooser inside the two pages
+
+The gallery page was removed on 2026-12-26, and that still stands: there is no page of its own to look at designs. This gallery is a dialog, opened where a picture is wanted, that puts one there.
+It is one unit in `shared/`. It knows only the shape that is wanted and gives back a picture and its name, so that it can serve for any part.
+
+A page opened from disk may show the pictures in the folder but not read their pixels, in Chromium and WebKit. It may load a script from there. So `scripts/gallery.mjs` writes the pictures into script files, and they are kept twice. There is one script file for each shape, loaded when that shape is first shown, so the pages open as quickly as without a gallery.
+The previews come from the same files, so what is shown is always what is put on the wall.
+
+Pictures are not left out for how they look in the starting filaments. Each colour can be matched by hand, and other filaments may suit a picture better.
+
 ## 2026-12-27: Text on a faceplate is kept as words, and drawn in black and white
 
 A design keeps the words and their settings, and the page draws them again, as it does for the lid. On the same computer that gives exactly the same parts.

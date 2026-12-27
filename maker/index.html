@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Box maker</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../shared/picturegallery.css">
 </head>
 <body>
 <main id="start">
@@ -94,7 +95,7 @@
     <div class="seg wide" id="whichPlate" data-when="manyPlates" role="group" aria-label="Which faceplate"><button data-plate="front">Front</button><button data-plate="right">Right</button><button data-plate="back">Back</button><button data-plate="left">Left</button></div>
     <section>
       <div data-slot="plateFrom"></div>
-      <div class="drop" data-when="platePicture"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg"></label><p class="small" id="name"></p></div>
+      <div class="drop" data-when="platePicture"><p>Drop or paste an image here</p><label class="file">Choose an image<input type="file" id="file" accept="image/*,.svg"></label><button id="fromGallery" aria-haspopup="dialog">Choose from the gallery</button><p class="small" id="name"></p></div>
     </section>
     <section data-when="plateText">
       <div data-slot="plateText"></div>
@@ -181,6 +182,7 @@
     <ul id="parts" aria-labelledby="partsTitle"></ul>
     <p class="unseen" id="shown" role="status"></p>
     <p class="unseen" id="fitted" role="status"></p>
+    <p class="unseen" id="placed" role="status"></p>
     <div class="bar foot"><p id="status" role="status"></p><p class="small" id="facts"></p></div>
   </div>
 </main>
@@ -188,6 +190,7 @@
 <script src="../shared/engine.js"></script>
 <script src="../shared/viewer.js"></script>
 <script src="../shared/picturefile.js"></script>
+<script src="../shared/picturegallery.js"></script>
 <script src="patterns.js"></script>
 <script src="box.js"></script>
 <script src="settings.js"></script>

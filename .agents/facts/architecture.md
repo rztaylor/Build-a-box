@@ -9,6 +9,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `shared/engine.js` | `makeEngine`: image to filament levels, outlines, triangles, the mesh builder, and `solid`, which turns rectangles into a part | Touch the page or the network |
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
+| `shared/picturegallery.js` | `makePictureGallery`: the dialog to choose a picture from, given the shape that is wanted, which gives back a picture and its name. `GALLERY_SHAPES`, `GALLERY_THEMES` and `galleryShape`: the shapes and themes there are, and which shape suits a space. How it looks is in `shared/picturegallery.css` | Know what the picture is for, or turn it into a canvas |
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
@@ -29,12 +30,14 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `gallery/designs.mjs` | The sixteen designs as SVG art. Neither page loads it | |
 | `gallery/flat.mjs` | Script that renders the designs as sample pictures, with Playwright | Run as part of a page |
 | `scripts/presets.mjs` | Script that draws the pictures of the ready-made boxes, with Playwright | Run as part of a page |
+| `scripts/gallery.mjs` | Script that writes the pictures of the gallery into the script files the pages read, and `checkGallery`, run by `check.mjs`, which says what is wrong with them | Run as part of a page, or need a package |
 | `scripts/check.mjs` | The automatic check: ready-made and sample boxes, and whether each part is a closed solid | Hold geometry, or need a package |
 | `scripts/check-parts.mjs` | The check of the list of parts, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
+| `scripts/check-gallery.mjs` | The check of the gallery on both pages, and of the faceplate that each picture gives, with Playwright | Be needed by `check.mjs` |
 | `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright | Be needed by `check.mjs` |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
@@ -107,8 +110,18 @@ Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 - Addresses outside the file are taken off its elements, or Chromium draws a sign for a missing picture. The page says that parts may be missing.
 - The copy is a data URL. From a blob, Chromium and WebKit let nobody read the pixels of an SVG with a `foreignObject`.
 
+## The picture gallery
+
+- The pictures are SVG files in `images/gallery/`, in a folder for each theme. The shape follows from the size of a picture. Its name is its `<title>`, and no two may have the same one.
+- `images/gallery/square.js`, `wide.js` and `tall.js` hold the same pictures as text, because a page opened from disk may not read the pixels of a picture in the folder. `scripts/gallery.mjs` writes them. The page adds a script element for a shape when it is first shown.
+- `.gitattributes` keeps Git from changing the line endings in that folder, or the two would not match on Windows.
+- To add, change or remove a picture: see “To add a picture to the gallery” in the README. A new theme also goes in `GALLERY_THEMES`, and in `FOLDERS` in `scripts/check-gallery.mjs`. A new shape goes in `GALLERY_SHAPES`, in `SHAPES` and the `shape` of a picture in `scripts/check-gallery.mjs`, and in the `[data-shape=…]` rules of `shared/picturegallery.css`. The spaces in `checkGallery`, in `scripts/gallery.mjs`, may then suit another shape, so change those as well. Then run `scripts/gallery.mjs`, `scripts/check.mjs` and the solids of `scripts/check-gallery.mjs`.
+- A page calls `choose` with the width and height of the space, what to call it, the label of the picture that is there now, and the button that opened the gallery. It gives the text of an SVG, which goes through `shared/picturefile.js` like that of a file.
+- The label of a gallery picture, “Octopus” in quotes with “from the gallery”, is all that marks it as one. By that the gallery shows which picture is in use, also in a saved design, which keeps the picture itself like any other.
+
 ## Generated files
 
 - `images/*.png` are written by `gallery/flat.mjs`. Eight of the sixteen designs are kept there.
 - Edit `gallery/designs.mjs` and run the script again; do not edit the pictures.
+- `images/gallery/*.js` are written by `scripts/gallery.mjs` from the pictures beside them.
 - `images/presets/*.png` are written by `scripts/presets.mjs` from `maker/presets.js`.
