@@ -10,7 +10,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    node scripts/check.mjs
    ```
 
-   - It confirms that every script parses, then builds the ready-made boxes and the sample boxes and reports each part. It exits with 1 if anything fails.
+   - It confirms that every script parses, then builds the ready-made boxes, those of every item in every number, and the sample boxes and reports each part. It exits with 1 if anything fails.
    - The samples are spread over threads, two less than the computer can run at once and at most 6 (`scripts/check-threads.mjs`). The output is the same, in the order of the list. `node scripts/check.mjs --threads=1` does everything in one thread, which is easier for finding a mistake. If a thread stops, or is at one sample for 2 minutes, the sample it had and the reason are reported as failed.
    - A sample is added to the list as before. It must not count on another sample having been made. Whatever `checkSample` needs goes above the call of `shareOut` in `scripts/check.mjs`, or in a `function` or an import, as a thread gets no further than that call.
    - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The fit test reports its forced fills as open edges. A box with plain walls and no lid also fails if its volume is not what its sections, dividers and walls come to, less its cutouts and holes. Any box with holes in its floor also fails if one is missing, out of place, not round or not right through.
@@ -21,6 +21,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It checks how an inside is divided: where sections, dividers and stretches of wall lie, that their ids stay, what each is called, and what merging and splitting do (`scripts/check-layout.mjs`).
    - It checks the three ways to measure a box: that switching between them keeps it the same, and that by section its outside follows from the sections (`scripts/check-sizes.mjs`).
    - It checks the rules for what can be made: that each gives its reason beside the right controls, and that the size a wall style or a lid is said to need is just enough (`scripts/check-rules.mjs`).
+   - It checks the boxes that start from an item: that each section has the size worked out by hand, that a lid can be added, that the box stands and fits a bed of 220 mm, and that its words give the sizes it uses (`scripts/check-items.mjs`).
    - It checks text on faceplates: that it has the filaments and the order chosen for it, even if they look alike, and that no small piece of it is lost.
    - It checks the format of saved designs: that everything comes back, that older ones open, that bad values and pictures lose only themselves, that a newer version's settings and choices are named, and that filaments are found again (`scripts/check-designs.mjs`).
    - It checks the pictures of the gallery: that each has a name and a size and needs nothing from outside, that the script files match them, and which shape is offered for a wall (`scripts/gallery.mjs`).
@@ -45,7 +46,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-saving.mjs chromium
    ```
 
-   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
+   It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks starting from an item, an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
 
 5. After a change to how pictures are opened, run the check of that, on both pages. It is run in the same way, also side by side, and takes about a minute and a half:
 
