@@ -13,7 +13,7 @@ Everything runs in the browser. Your images and designs never leave your compute
 | Tool | Folder | What it does |
 |---|---|---|
 | Box maker | `maker/` | Starts you from a ready-made box, then designs the box, its lid, wall styles and faceplates, and saves each part as an STL file. |
-| Image to faceplate | `converter/` | Turns one image into a standalone layered plate, with optional magnet pockets. |
+| Image to faceplate | `converter/` | Turns one image, such as a photo, a drawing or an SVG logo, into a standalone layered plate, with optional magnet pockets. |
 
 ## Opening the tools
 
@@ -43,6 +43,11 @@ Your last box is kept in the browser. Save design keeps as many as you like, in 
 
 ![A pen holder open in the box maker, with the list of sections, the dimensions, the 3D preview and the list of parts](images/box-maker.png)
 
+## Pictures
+
+Both tools take PNG, JPEG, WebP and SVG files. Logos and icons often come as SVG, and their flat colours and clean edges print well.
+An SVG should have everything in it: pictures and fonts that it only links to are never fetched. Turn its text into outlines first if the font matters.
+
 ## Printing
 
 - Every part is saved the right way up to print without supports.
@@ -55,7 +60,7 @@ Your last box is kept in the browser. Save design keeps as many as you like, in 
 ```text
 maker/       Box maker page: controls, box geometry and wall patterns
 converter/   Image to faceplate page
-shared/      Code both pages use: the mesh engine and the 3D viewer
+shared/      Code both pages use: the mesh engine, the 3D viewer and opening pictures
 gallery/     Faceplate designs drawn in filament colours, and the script that renders them
 images/      Sample pictures made from those designs, to load into the box maker
 scripts/     The checks to run after a change, and the script that draws the ready-made boxes
@@ -72,7 +77,7 @@ node scripts/check.mjs
 
 It confirms that every script parses, then builds the ready-made boxes and a range of sample boxes and reports whether each part is a closed solid.
 Then open each page and confirm it reports that it is ready.
-`scripts/check-saving.mjs` checks saving and opening designs in real browsers. It needs Playwright; see its first lines.
+`scripts/check-saving.mjs` checks saving and opening designs in real browsers. It needs Playwright; see its first lines. `scripts/check-pictures.mjs` does the same for opening pictures, and SVG files in particular.
 
 The sample pictures in `images/` are made from the designs in `gallery/designs.mjs` by `gallery/flat.mjs`.
 It needs [Playwright](https://playwright.dev), which is not part of this repository, and it fetches fonts from Google Fonts:

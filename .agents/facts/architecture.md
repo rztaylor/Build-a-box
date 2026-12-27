@@ -8,6 +8,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 |---|---|---|
 | `shared/engine.js` | `makeEngine`: image to filament levels, outlines, triangles, the mesh builder, and `solid`, which turns rectangles into a part | Touch the page or the network |
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
+| `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
 | `maker/box.js` | `makeBoxParts`: the box, lid, caps and fit test, as rectangles handed to `solid` | Touch the page |
 | `maker/patterns.js` | `makePatterns`: the raised wall patterns, as distance functions | Touch the page |
 | `maker/settings.js` | Every setting described once, its limits, when each applies, `boxFrom`, which turns settings into the box `makeBoxParts` takes, and `conversionOf`, which says how the engine is to convert a faceplate | Touch the page |
@@ -19,7 +20,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
 | `maker/designs.js` | `makeDesigns`: the format of a design, bringing older ones up to date, checking one that came from anywhere else, finding its filaments again, and design files | Touch the page, or know where designs are kept |
 | `maker/shelf.js` | `makeShelf`: designs and pictures in IndexedDB, and moving in the designs that are still in `localStorage` | Touch the page, or read a design |
-| `maker/pictures.js` | `makePictures`: picture files to canvases, and canvases to bytes and back without loss | Decide which pictures may be used |
+| `maker/pictures.js` | `makePictures`: canvases to bytes and back without loss | Open a picture file itself, or decide which pictures may be used |
 | `maker/shelflist.js` | `makeShelfList`: the rows of the list of saved designs, with their buttons and the form for a new name | Decide which rows there are, or keep, open or delete a design |
 | `maker/unsaved.js` | `makeUnsaved`: the records and pictures of the last box and the one before it, and putting one aside if it would lose a picture that cannot be read | Touch the page, or say anything |
 | `maker/library.js` | `makeLibrary`: the Load design and Save design sections, and asking before anything is lost | Know the format of a design, or put one on the page |
@@ -33,6 +34,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-lids.mjs` | The check of the pulls of the sliding lid, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-rules.mjs` | The check of the rules in `maker/checks.js`, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
+| `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
 | `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright | Be needed by `check.mjs` |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
@@ -91,10 +93,19 @@ Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 - `read` is the only way in, for a file and for what this browser kept. It checks every value by itself, gives words for what it left out, and says with `less` that there was something. Check anything new there too. Nothing may be left out or changed without both. The page keeps to the same rule for what it must drop itself, with `library.forced` and a note.
 - The sample picture is always the same, so a design loses nothing if it is missing or damaged. Its crop, colour matches and print order stay, and the page draws it again.
 - A newer version is refused whole.
-- The size of a picture is read from the picture itself, without opening it, and checked. `pictures.js` then draws it only if the browser finds the same size.
+- The size of a picture is read from the picture itself, without opening it, and checked. `shared/picturefile.js` then draws it only if the browser finds the same size.
 - Colour matches are kept by the colour of the picture, not by its place in the list, because the list depends on the filaments. The engine gives each to the nearest colour, with `chosen` to say which it was, and reports those with none in `unmatched`. It marks one with `shifted` if the two colours can be told apart, 0.018 or more, and the page says so.
 - A print order is a list of filaments, the lowest first. The maker keeps it when the filaments change, so it asks the engine for `placeNew`: a filament that the order does not name gets its automatic place, and so does the background if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The converter clears its order when the filaments change, and does not ask for it.
 - A filament is the same if its name and colour are. Its id counts only with one of those, as every printer's list starts with the same ids.
+
+## Opening an SVG
+
+- It is drawn through an `<img>` only. There the browser runs nothing in it and fetches nothing for it. It is never put on the page, also not hidden or to measure it.
+- It is read with `DOMParser`, which loads nothing either, and the browser gets a copy with a size and a `viewBox` written in it. So its size does not depend on the browser. The picture is 2400 to `MOST_SIDE` pixels along its longer side.
+- Its size is its width and height, or follows from the `viewBox`. A percentage is no size. If there is nothing to go by, it is drawn in views from near to far, and the picture is what is seen in them. Percentages inside it are then of a page as big as the drawing. What is too fine to see from that far is not noticed, so a line thinner than about a ten-thousandth of the drawing may be cut off at the edge without a word.
+- One that comes out fully see-through is refused. One in a single colour is not.
+- Addresses outside the file are taken off its elements, or Chromium draws a sign for a missing picture. The page says that parts may be missing.
+- The copy is a data URL. From a blob, Chromium and WebKit let nobody read the pixels of an SVG with a `foreignObject`.
 
 ## Generated files
 

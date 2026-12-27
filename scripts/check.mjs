@@ -33,7 +33,8 @@ if (failures) process.exit(1);
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE } = new Function(`${text('shared/engine.js')}
+${text('shared/picturefile.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
 ${text('maker/settings.js')}
@@ -44,7 +45,7 @@ ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -202,7 +203,7 @@ function partsOf(changes) {
 report('the list of parts', [], checkParts({ partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, partsOf, colours }));
 report('the pulls of the lid', [], checkLids({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), RAISED, INSET }));
 report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
-report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
+report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 // Filaments chosen by hand stay with their colour of the picture, whatever the order of
 // the filaments and if it has shifted a little, and a colour that is gone is reported.
 // So does an order chosen by hand, but a background it does not know goes to the bottom.

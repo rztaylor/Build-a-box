@@ -5,8 +5,8 @@
 import { deepStrictEqual as same, notStrictEqual as differ, ok, match } from 'node:assert';
 import { crc32, deflateSync } from 'node:zlib';
 
-export function checkDesigns({ makeDesigns, DESIGN_VERSION, SETTINGS, PRESETS, defaults, sides, styles }) {
-  const designs = makeDesigns({ sides, styles, fonts: ['Futura'] }), { describe, signature, read, toFile, fromFile, barePng, faceStart, MOST_SIDE } = designs;
+export function checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides, styles }) {
+  const designs = makeDesigns({ sides, styles, fonts: ['Futura'] }), { describe, signature, read, toFile, fromFile, barePng, faceStart } = designs;
   const copy = v => JSON.parse(JSON.stringify(v)), every = style => Object.fromEntries(sides.map(s => [s, style])), INKS = defaults.inks;
 
   // ---------- samples ----------

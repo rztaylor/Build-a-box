@@ -3,7 +3,8 @@
 // into a design, brings older designs up to date, checks one that came from anywhere
 // else, and turns a design into a file and back. No page code here. Where designs are kept is in
 // shelf.js, and saving and opening them in library.js. The settings and their
-// starting values come from settings.js, by its SETTINGS and OTHER.
+// starting values come from settings.js, by its SETTINGS and OTHER, and the size of the
+// biggest picture from shared/picturefile.js, by its MOST_SIDE.
 //
 // A design is plain data:
 //   version   DESIGN_VERSION when it was saved. See UPDATES below
@@ -27,7 +28,6 @@ const DESIGN_VERSION = 2;
 //   styles   the names of the wall styles there are
 //   fonts    the fonts on this computer, for text
 function makeDesigns({ sides, styles, fonts }) {
-  const MOST_SIDE = 4000; // pixels: a bigger picture is made smaller when it is chosen, and refused in a design
   const MOST_LETTERS = 9e7; // enough for any picture of that size in a file
   const MOST_TEXT = 1000; // letters in one text
   const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), own = (v, key) => Object.hasOwn(v, key) ? v[key] : undefined;
@@ -302,5 +302,5 @@ function makeDesigns({ sides, styles, fonts }) {
   const fromFile = text => { try { return JSON.parse(text); } catch { return null; } }; // read says that it is not a design
   const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-') + '.json';
 
-  return { MOST_SIDE, MOST_TEXT, faceStart, textOf, TEXT_INKS, otherInk, inkChanged, notTicked, notHere, isSample, picturesOf, standIn, isAway, standsIn, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
+  return { MOST_TEXT, faceStart, textOf, TEXT_INKS, otherInk, inkChanged, notTicked, notHere, isSample, picturesOf, standIn, isAway, standsIn, describe, signature, read, dropPicture, fewColours, orderGone, barePng, soundInks, toFile, fromFile, fileName };
 }

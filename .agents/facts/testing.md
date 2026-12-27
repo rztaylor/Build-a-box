@@ -40,10 +40,18 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    It opens the page from disk, saves, reloads and opens designs, and compares every downloaded part. It also checks an interrupted move of old designs, two windows, also when one takes a picture that the other still needs, a slow picture, boxes and settings from a newer version, a browser that keeps nothing, never answers, answers late or cannot read pictures, what was chosen for the sample picture, one that is full, one that stops halfway, how long filaments chosen by hand last, faceplates of text, how big their letters are and where, and switching them to a picture and back, bad files, and that nothing goes over the network.
 
+5. After a change to how pictures are opened, run the check of that, on both pages. It is run in the same way, also side by side, and takes about a minute and a half:
+
+   ```bash
+   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-pictures.mjs chromium
+   ```
+
+   It opens SVG files that state a size, only a `viewBox`, nothing or something enormous, and compares the picture and the plate with the drawing. It also checks files that are damaged, empty, without a type or in another encoding, that a PNG or JPEG is opened as it is, and that nothing in an SVG runs or is fetched.
+
 ## Browsers
 
 - Each ticket is checked in Chromium.
-- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs` with `firefox webkit`.
+- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs` and `scripts/check-pictures.mjs` with `firefox webkit`.
 
 ## Boundaries
 

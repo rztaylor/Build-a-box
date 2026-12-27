@@ -206,20 +206,16 @@ $('copy').onclick = async () => {
 };
 
 // ---------- pictures ----------
+const { isPicture, open: openPicture } = makePictureFiles();
+let coming = 0;
 async function open(file) {
   if (!file) return;
-  const url = URL.createObjectURL(file), img = new Image();
-  try {
-    img.src = url; await img.decode();
-    // An SVG without a size reports none, so draw it at a sensible one.
-    const c = document.createElement('canvas'), w = img.naturalWidth || 1600, h = img.naturalHeight || 1000;
-    const big = file.type === 'image/svg+xml' ? Math.max(1, 2400 / Math.max(w, h)) : Math.min(1, 4000 / Math.max(w, h));
-    c.width = Math.max(1, Math.round(w * big)); c.height = Math.max(1, Math.round(h * big));
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    use(c, (file.name || 'pasted image').replace(/\.[^.]+$/, ''));
-    $('name').textContent = file.name || 'Pasted image';
-  } catch { say('That file is not an image this browser can open. Try a PNG or JPEG.', true); }
-  URL.revokeObjectURL(url);
+  const mine = ++coming, { canvas, note, message } = await openPicture(file).catch(e => e);
+  if (mine !== coming) return; // another picture was chosen meanwhile
+  // What is wrong goes beside the button, as the last picture is still there and ready.
+  const label = file.name || 'Pasted image';
+  $('told').textContent = canvas ? note && `${label} ${note}` : message; $('told').className = canvas ? 'small' : 'bad';
+  if (canvas) { $('name').textContent = label; use(canvas, (file.name || 'pasted image').replace(/\.[^.]+$/, '')); }
 }
 function use(canvas, name) {
   picture = canvas; pictureName = name; pictureId++; overrides = {}; order = [];
@@ -244,7 +240,7 @@ $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); open(e.dataTransfer.files[0]); });
-addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
+addEventListener('paste', e => { const f = [...e.clipboardData.files].find(isPicture); if (f) { e.preventDefault(); open(f); } });
 
 // ---------- controls ----------
 const FIELDS = Object.keys(DEFAULTS).filter(k => !['inks', 'panX', 'panY'].includes(k));

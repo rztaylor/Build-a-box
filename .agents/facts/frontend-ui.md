@@ -86,6 +86,12 @@ No framework, component library or shared stylesheet. Each page has its own CSS.
 - Names are unique, whatever their capitals. Saving under a name that is taken asks first, unless it is the design on the page. So does saving one that another window has changed since.
 - Where the browser keeps nothing, saving to a file and opening one still work, and both sections say so. When there is no room, the older copy of a design stays.
 
+## Opening a picture
+
+- Both pages take PNG, JPEG, WebP and SVG, and whatever else the browser can open, by choosing, dropping or pasting. The reasons for refusing one come from `shared/picturefile.js`, so they are the same.
+- What was there stays, a picture or text. The converter gives the reason under the button, as its status line is out of sight on a narrow page. The maker gives it in the status line, which stays in view.
+- What an SVG needs from outside itself is never fetched. The converter says so in the same place, and the maker above the settings.
+
 ## Styling
 
 - Colours are CSS custom properties on `:root`, using `light-dark()` for light and dark themes.

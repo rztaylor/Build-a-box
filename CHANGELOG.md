@@ -18,6 +18,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - Make a faceplate from typed text instead of a picture, with its own font, size, style and two of your filaments. Each faceplate can be switched between its picture and its text without losing either.
 - Shallow boxes and trays, down to 12 mm high, with or without a sliding lid. A wall style or lid that the box is too small for is greyed out and says what size it needs.
 - Four ways to pull the sliding lid open: a rounded ridge, a thumb scoop, a notch in the front edge, or nothing. The scoop and the notch do not stand above the top, so they are not in the way when boxes are stacked. Text on the lid keeps clear of the one you choose, and the lid in the fit test has it too, so you can try it first.
+- SVG files, such as logos and icons, can be used in the image converter and for faceplate pictures. The whole drawing shows, whatever the file says about its size. If a file needs pictures or fonts from elsewhere, the page says so and never fetches them.
 - A check for contributors, `node scripts/check.mjs`, that builds sample boxes and confirms every part is a closed solid.
 
 ### Changed
@@ -30,6 +31,7 @@ No version has been released yet, so everything is listed under Unreleased.
 - A picture that takes a while to open goes to the wall you chose it for, and the page shows that it is on its way.
 - The ridge on the sliding lid is rounded instead of square, also on boxes you designed before. It is in the same place and as high, and leaves as much room for text. Nothing else about the lid has changed.
 - Your last box still opens, now with its pictures, and boxes with the same settings download exactly the same parts as before, apart from the ridge on the lid.
+- A picture that cannot be opened is refused with what is wrong with it, and what was there stays. An SVG with nothing to see in it, or a very large one, no longer gives a blank plate.
 
 ### Removed
 

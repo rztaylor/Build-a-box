@@ -24,6 +24,12 @@ The square ridge caught on things and got in the way of stacking. A rounded one 
 - Both leave 0.8 mm of lid, as inset text does, and must be 1.6 mm deep to catch a finger. A lid thinner than 2.4 mm is refused with that reason. They are no deeper than 4 mm, however thick the lid. All pulls fit on the smallest lid there is, so there is no rule for its size.
 - The small lid of the fit test has the pull that was chosen. It is cheap to print, and shows whether the lid can be opened that way, also with no pull at all.
 
+## 2026-12-27: An SVG is measured by drawing it, never by putting it on the page
+
+An SVG that does not state its size came out differently in each browser. `getBBox` could measure it, but only once it is on the page, where its scripts could run and its addresses be fetched. It also leaves out the width of lines.
+Drawn as an image, an SVG can do neither. So the page draws it from several distances and looks where there is anything. That takes about a tenth of a second, and only for files without a size and a `viewBox`.
+Both pages open pictures with the same code, so a file that works in one works in the other.
+
 ## 2026-12-26: A picture is never written over, and one that cannot be read stays part of its box
 
 The browser's storage can be slow, or fail for one visit. The page waits three seconds and then carries on, as a box can be designed without it. It must not take that for an empty store, or the next change would lose a photo that is still there.

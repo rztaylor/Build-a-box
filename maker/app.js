@@ -334,10 +334,11 @@ async function open(file) {
   if (!plated().length) { say('Give a wall a faceplate first, under Outer walls.', true); return; }
   const s = side, f = faces[s], label = file.name || 'Pasted image', coming = f.coming = { label, from: f.plateFrom };
   named(); say(ARRIVING);
-  const canvas = await pictures.fromFile(file).catch(() => null);
+  const { canvas, note: more, message } = await pictures.fromFile(file).catch(e => e);
   if (f.coming !== coming) return; // another picture was chosen for this wall, or another design opened
   f.coming = null;
-  if (canvas) use(s, canvas, label.replace(/\.[^.]+$/, ''), label, f.plateFrom !== coming.from && f.plateFrom); else { named(); say('That file is not an image this browser can open. Try a PNG or JPEG.', true); }
+  if (canvas) use(s, canvas, label.replace(/\.[^.]+$/, ''), label, f.plateFrom !== coming.from && f.plateFrom); else { named(); say(message, true); }
+  if (more) note(`${label} ${more}`);
 }
 const named = () => { $('name').textContent = face().coming ? `Opening ${face().coming.label}…` : face().label; };
 const newKey = was => (was && designs.isSample(was) ? 'sample-' : '') + Math.random().toString(36).slice(2);
@@ -375,7 +376,7 @@ addEventListener('drop', e => { e.preventDefault(); document.body.classList.remo
 // Words copied from some programs come with a picture of them. In a field for words, those are what is wanted.
 addEventListener('paste', e => {
   if (e.target.matches?.('textarea, input[type=text], input[type=number]') && e.clipboardData.getData('text/plain')) return;
-  const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); }
+  const f = [...e.clipboardData.files].find(pictures.isPicture); if (f) { e.preventDefault(); open(f); }
 });
 
 // ---------- controls ----------
