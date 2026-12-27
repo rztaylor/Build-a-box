@@ -17,6 +17,7 @@
 //             sections may change it too, but are better seen on the whole box
 //   stands    true if it prints standing as it is used, so that a view of the whole
 //             box suits it too
+//   cure      what to try if the mesh turns out to have gaps
 //   wall      for a faceplate, the wall it goes on, and 'lid' for a lid with a picture
 //   look      how the viewer should draw it: its colours by height, and so on
 //   at        where each copy sits in the finished box, and how far it lifts when
@@ -58,25 +59,21 @@ function wordsForFit({ turn, over }) {
   const [wide, deep, tall] = over, each = [[wide, 'wide'], [deep, 'deep'], [tall, 'tall']].filter(([v]) => v).map(([v, way]) => `${v} mm too ${way}`), last = each.pop();
   return `Too big for the printer: ${each.length ? `${each.join(', ')} and ` : ''}${last}${turn && (wide || deep) ? ', even when turned a quarter turn' : ''}`;
 }
-// What to say if a part in the `list` has gaps in it, and so cannot be downloaded:
-// which one, if it is the lid, and what may help. Nothing if there are none.
-function wordsForGaps(list, box) {
-  const part = list.find(p => p.mesh.open);
-  if (part?.key === 'lid' && box.lidPicture) return 'The sliding lid has gaps in it. Try more smoothing for its picture, or a slightly different crop.';
-  if (part?.key === 'lid') return `The sliding lid has gaps in it. Try a slightly different size for its ${box.lidPattern ? 'pattern' : 'text'}.`;
-  return part ? 'One of the parts has gaps in it. Try more smoothing.' : '';
-}
+// What to say of the parts in the `list` that have gaps in them, or faces that could only be
+// filled by force, and so cannot be downloaded: which they are, and what may help. Nothing if
+// there are none.
+const wordsForGaps = list => list.filter(p => !isSound(p.mesh)).map(p => `There are gaps in the ${p.name[0].toLowerCase()}${p.name.slice(1)}. Try ${p.cure}.`).join(' ');
 const grams = volume => Math.round(volume / 1000 * 1.24);
 
 // `meshes` is what makeBoxParts made from `box`. `plates` has the name and mesh of
-// the faceplate of each wall that has one, `picture` the levels of the picture on the lid,
-// if it has one, `colours` those of the box and the lid, and `sizes` is the one from
-// makeBoxParts.
+// the faceplate of each wall that has one, and whether it shows `text`, `picture` the levels of
+// the picture on the lid, if it has one, `colours` those of the box and the lid, and `sizes` is
+// the one from makeBoxParts.
 function describeParts({ box, meshes, plates, picture, colours, layer, sizes }) {
   const sides = Object.keys(plates), list = [], high = box.height * 0.75;
-  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1), changing = levels => `${levels.length - 1} filament change${levels.length === 2 ? '' : 's'}`;
-  const add = (key, name, file, mesh, { at = [], look = plain(colours.box), sections = [], stands = false, wall = null, note = '' } = {}) => list.push({
-    key, name, file, mesh, at, look, sections, stands, wall, size: printedSize(mesh.positions), weight: Math.max(1, grams(mesh.volume)),
+  const plain = hex => ({ levels: [{ to: 1e3, hex }], layer }), capital = text => text[0].toUpperCase() + text.slice(1), forPicture = 'more smoothing for its picture, or a slightly different crop', changing = levels => `${levels.length - 1} filament change${levels.length === 2 ? '' : 's'}`;
+  const add = (key, name, file, mesh, { at = [], look = plain(colours.box), sections = [], stands = false, wall = null, note = '', cure = 'a slightly different size for the box' } = {}) => list.push({
+    key, name, file, mesh, at, look, sections, stands, wall, cure, size: printedSize(mesh.positions), weight: Math.max(1, grams(mesh.volume)),
     note: [at.length > 1 && `Print ${at.length}`, note].filter(Boolean).join('. '),
   });
   // Which way each wall faces: the cosine and sine of its turn, and its left end.
@@ -114,15 +111,16 @@ function describeParts({ box, meshes, plates, picture, colours, layer, sizes }) 
   if (meshes.lid) {
     const [x, y, z] = meshes.lid.at, raised = (box.lidPattern || box.text)?.depth;
     add('lid', 'Sliding lid', 'box-lid', meshes.lid, {
+      ...box.lidPicture ? { cure: forPicture } : raised && { cure: `a slightly different size for its ${box.lidPattern ? 'pattern' : 'text'}` },
       ...picture ? { sections: ['lid', 'picture'], wall: 'lid', note: changing(picture), look: { levels: picture, layer } }
         : { sections: ['lid'], look: { ...plain(colours.lid), mark: raised && [box.lid + raised, raised > 0 ? 1.35 : 0.75] } },
       at: [{ upright: true, shift: [x, z, -y], lift: high * ((meshes.frontCap ? 1.6 : 1.35) + (stacked ? trayUp - 0.9 : 0)) + Math.max(0, stacked - 1) * apart }],
     });
   }
   for (const side of sides) {
-    const { name, mesh } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side);
+    const { name, mesh, text } = plates[side], { levels, map, W, H } = mesh, z = sizes(box, side);
     add(side, sides.length > 1 ? `${capital(side)} faceplate` : 'Faceplate', `${name}${sides.length > 1 ? '-' + side : ''}-faceplate`, mesh, {
-      sections: ['walls', 'picture'], wall: side, note: changing(levels),
+      sections: ['walls', 'picture'], wall: side, note: changing(levels), cure: text ? 'a slightly different size for its text' : forPicture,
       look: { levels, layer, map, W, H, size: [z.tongueWidth, z.tongueHeight] }, at: [inFrame(side, z.bottom, high)],
     });
   }
@@ -133,7 +131,7 @@ function describeParts({ box, meshes, plates, picture, colours, layer, sizes }) 
       sections: ['walls'], note: key === 'frontCap' ? 'Goes under the lid' : '', at: on.map(side => inFrame(side, sizes(box, side).capAt, high * 1.35)),
     });
   }
-  if (meshes.fitTest) add('fitTest', 'Fit test', 'box-fit-test', meshes.fitTest);
+  if (meshes.fitTest) add('fitTest', 'Fit test', 'box-fit-test', meshes.fitTest, { cure: 'a slightly different gap' });
   return list;
 }
 

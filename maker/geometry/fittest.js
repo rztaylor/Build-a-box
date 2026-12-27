@@ -47,7 +47,8 @@ function makeFitTest({
       p.positions.forEach((v, i) => { positions[n++] = i % 3 === 1 ? v - low + edge : v; });
       edge += high - low + 6;
     }
-    return { positions, open: parts.reduce((n, p) => n + p.open + p.forced, 0), volume: parts.reduce((n, p) => n + p.volume, 0) };
+    const sum = of => parts.reduce((n, p) => n + p[of], 0);
+    return { positions, open: sum('open'), forced: sum('forced'), volume: sum('volume') };
   }
 
   return { fitTest };

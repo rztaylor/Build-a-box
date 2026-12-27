@@ -37,7 +37,7 @@ function makePreview({ viewer, list, toggle, title, front, angle, spoken, fit, b
     if (lying) { if (changed) viewer?.look(...LYING); } else if (lay) standing();
   }
   // Not `disabled`, which would lose the keyboard's place at every change.
-  const settle = () => { for (const b of list.querySelectorAll('[data-get]')) b.setAttribute('aria-disabled', !ready || !!partOf(b.dataset.get).mesh.open); };
+  const settle = () => { for (const b of list.querySelectorAll('[data-get]')) b.setAttribute('aria-disabled', !ready || !isSound(partOf(b.dataset.get).mesh)); };
   // Says which parts are too big for the printer, and which must be turned to fit. It
   // is written in place, so that the mouse and the keyboard keep hold of what they are
   // on. The title and the button count those that are too big, as one may be out of

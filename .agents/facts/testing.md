@@ -13,7 +13,7 @@ One automatic check covers the scripts and the box geometry. The pages themselve
    - It confirms that every script parses, then builds the ready-made boxes, those of every item in every number, and the sample boxes and reports each part. It exits with 1 if anything fails.
    - The samples are spread over threads, two less than the computer can run at once and at most 6 (`scripts/check-threads.mjs`). The output is the same, in the order of the list. `node scripts/check.mjs --threads=1` does everything in one thread, which is easier for finding a mistake. If a thread stops, or is at one sample for 2 minutes, the sample it had and the reason are reported as failed.
    - A sample is added to the list in `scripts/check-samples.mjs`. It must not count on another sample having been made. Whatever `checkSample` needs goes above the call of `shareOut` in `scripts/check.mjs`, or in a `function` or an import, as a thread gets no further than that call.
-   - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. The lid and the fit test report their forced fills as open edges, so that the page does not offer them, and a stand-in for the engine checks that for the lid. A box with plain walls and no lid also fails if its volume is not what its sections, dividers and walls come to, less its cutouts, holes and recesses, unless it has removable dividers. Any box with holes in its floor also fails if one is missing, out of place, not round or not right through. One with recesses under its base fails if the floor above them is anywhere lower than the floor is thick.
+   - A part fails if it has an open edge or a forced fill, or if its volume is not above zero and within the space it fills. A stand-in for the engine that cannot cut anything properly checks that every kind of part passes its forced fills on, and that the page names it with what may help. A box with plain walls and no lid also fails if its volume is not what its sections, dividers and walls come to, less its cutouts, holes and recesses, unless it has removable dividers. Any box with holes in its floor also fails if one is missing, out of place, not round or not right through. One with recesses under its base fails if the floor above them is anywhere lower than the floor is thick.
    - It also checks the list of parts: names, printed sizes, what is shown together, taken apart and alone, and which parts are too big for the printer or must be turned to fit (`scripts/check-parts.mjs`).
    - It checks the pulls of the lid: that nothing on them faces down, that there is something steep to pull on, that enough lid is left, and that each stays within its area, clear of text. It checks patterns on the lid: that they add nothing to its edges, underside, springs or pull, are clear of the box in every position, and leave the text as it is on a plain lid, with 3 mm round it. It checks pictures of two to five filaments on the lid: that each stands at its height, that the edges, underside, springs and pull stay as they are, and that the engine gets every level divided into tiles (`scripts/check-lids.mjs`).
    - It checks stamping a map with several heights onto a part: levels side by side, where three meet, at the edge of the map and in random maps (`scripts/check-stamps.mjs`).
@@ -69,10 +69,18 @@ One automatic check covers the scripts and the box geometry. The pages themselve
 
    It opens every picture, and makes a faceplate of each for a wall at its lowest, a usual one and the largest, and puts each on the largest lid. All must be closed solids. It is not part of `check.mjs` because Node cannot draw an SVG. It also checks which shape is offered first, that a picture goes to the right wall, or to the lid, and leaves the others alone, colours matched by hand in saved designs, faceplates that show text, the keyboard, names for a screen reader, narrow and low pages, and that nothing is loaded before the gallery is opened. The four checks of the solids use most of the processor, so start them last, and the one of the largest lid after all others. By itself that takes most of a minute.
 
+7. After a change to the print order, to how parts are offered or to the words for one that is not, run the check of that, on both pages. It is run in the same way and takes less than a minute:
+
+   ```bash
+   PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node scripts/check-making.mjs chromium
+   ```
+
+   It matches the background of the converter with another filament after the print order was set by hand. It also changes what comes back from the worker, so that a part has forced fills or open edges, and looks whether each page refuses it and names it.
+
 ## Browsers
 
 - Each ticket is checked in Chromium.
-- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs`, `scripts/check-pictures.mjs` and `scripts/check-gallery.mjs` with `firefox webkit`.
+- Firefox and WebKit are checked before a release: open each page in both, and run `scripts/check-saving.mjs`, `scripts/check-pictures.mjs`, `scripts/check-gallery.mjs` and `scripts/check-making.mjs` with `firefox webkit`.
 
 ## Boundaries
 

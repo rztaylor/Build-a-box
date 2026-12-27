@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 
 | Path | Owns | Must not |
 |---|---|---|
-| `shared/engine.js` | `makeEngine`: puts the engine together from `shared/engine/`, and `convert`, image to filament levels and a mesh. `engineText`: all of it as text, for the worker. `pocketFor`: how big the round pocket for a magnet or a foot is, for both pages | Touch the page or the network |
+| `shared/engine.js` | `makeEngine`: puts the engine together from `shared/engine/`, and `convert`, image to filament levels and a mesh. `engineText`: all of it as text, for the worker. `pocketFor`: how big the round pocket for a magnet or a foot is, and `isSound`: whether a mesh may be downloaded, for both pages | Touch the page or the network |
 | `shared/engine/` | One step each: `colours.js` (telling colours apart, reducing a picture to a few, matching filaments), `bitmaps.js` (tidying the map of them), `outlines.js` (following its edges), `triangles.js` (filling an outline), `mesh.js` (the closed mesh) and `solids.js` (`solid`, which turns rectangles into a part) | Use anything that it is not given |
 | `shared/viewer.js` | `makeViewer`: draws meshes with WebGL 2 as they would look printed | Know about boxes or settings |
 | `shared/picturefile.js` | `makePictureFiles`: a picture file, or the text of an SVG, to a canvas, or the reason in words why it cannot be used. `MOST_SIDE`: the most pixels a picture may have along a side, on both pages and in a design | Put an SVG on the page, keep a picture, or decide where a reason is shown |
@@ -22,7 +22,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `maker/presets.js` | The ready-made boxes on the start screen | Touch the page |
 | `maker/items.js` | `ITEMS`: the items a box can be started from, with their size, the room they get, how several are arranged and which aids they have. `itemSettings`: an item and how many of it to settings. `itemNote`: what to know about a lid | Touch the page, or need a setting of its own |
 | `maker/itemform.js` | `makeItemForm`: the form on the start screen to choose an item and how many | Know what an item comes to, or open a design |
-| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so. `wordsForGaps`: what to say of a part with gaps | Touch the page, or hold geometry |
+| `maker/parts.js` | `describeParts`: every part of a design described once, with its printed size, weight, file and place in the box. `partsToDraw`: what each view shows. `viewFor`: which view to show as parts and sections change. `fitOnBed`: whether and how a part fits on the printer's bed, and `wordsForFit` to say so. `wordsForGaps`: what to say of parts with gaps | Touch the page, or hold geometry |
 | `maker/bed.js` | `BED`: the fields for the size of the printer's bed. `soundBed`: which sizes make sense. `makeBed`: looking after the fields | Know about parts or designs |
 | `maker/preview.js` | `makePreview`: the view chosen, and the list of parts it is chosen and downloaded from, with those too big for the printer marked | Know what the parts are, or decide which view suits a section |
 | `maker/plan.js` | `makePlan`: the plan of an inside, picking a section, wall or divider from it, and the controls for what is picked: size, merging and splitting, and a switch for each thing that `app.js` says it can have | Know the settings, or decide which sizes will do or why an edge cannot have something |
@@ -61,6 +61,7 @@ Plain HTML, CSS and JavaScript. No build step, package manager or runtime depend
 | `scripts/check-designs.mjs` | The check of the format of designs, run by `check.mjs` | Load the maker's files itself |
 | `scripts/check-pictures.mjs` | The check of opening picture files on both pages, with Playwright | Be needed by `check.mjs` |
 | `scripts/check-gallery.mjs` | The check of the gallery on both pages, and of the faceplate that each picture gives, with Playwright | Be needed by `check.mjs` |
+| `scripts/check-making.mjs` | The check of what both pages do with what the engine made, with Playwright: the print order in the converter, and refusing a part that is not a closed solid | Be needed by `check.mjs` |
 | `scripts/check-saving.mjs` | The check of saving and opening on the page itself, with Playwright. The checks are in `scripts/saving/`, by subject, and `page.mjs` there uses the page as a person would | Be needed by `check.mjs` |
 
 Dependencies point one way: pages use `shared/`, and `shared/` uses nothing.
@@ -99,7 +100,7 @@ Each source file opens with a comment that states its purpose. That comment is i
 - `recessesOf` in `maker/geometry/openings.js` gives the circles of those under a box, as `[x, y, radius]` each. They are placed from the edges of the box itself, without the frames, ribs and patterns that stand out from its walls.
 - Those under a box are for something at most 25 mm wide, which a printer can bridge without supports. 0.8 mm of floor stays above them (`SOLID` in `maker/checks/recesses.js`), whatever stands on it, and 0.8 mm of base beside them: to the edge, to the next one and to a hole in the floor. Slots for dividers and the ledge for trays go down to the floor, and lifting floors and trays stand on it, so none of them takes anything from that. The fit test has none.
 - Whatever else goes through the floor, cuts into it or into the edge of the base must keep clear of them. Add such a rule to `recessLacks` in `maker/checks/recesses.js`. `recessesFit` says whether they are right, for a rule whose ways out could move something too near them.
-- The mesh builder returns `open` and `forced`. Both are zero for a closed solid. The page looks only at `open`, so the lid and the fit test add their forced fills to it. The other parts do not yet.
+- The mesh builder returns `open` and `forced`, and every part passes both on. Both are zero for a closed solid. Both pages ask `isSound` in `shared/engine.js` before they offer a part, so that neither counts for less. To the user, both are gaps. `cure` in `describeParts` says what may help for each part.
 - A pattern on a large lid can still, very rarely, have forced fills: the bare lid between its lines is one face, which tiles do not divide. Such a lid is not offered.
 
 ## How an inside is divided
@@ -222,7 +223,7 @@ Described at the top of `maker/designs.js`. `DESIGN_VERSION` is 2.
 - A newer version is refused whole.
 - The size of a picture is read from the picture itself, without opening it, and checked. `shared/picturefile.js` then draws it only if the browser finds the same size.
 - Colour matches are kept by the colour of the picture, not by its place in the list, because the list depends on the filaments. The engine gives each to the nearest colour, with `chosen` to say which it was, and reports those with none in `unmatched`. It marks one with `shifted` if the two colours can be told apart, 0.018 or more, and the page says so.
-- A print order is a list of filaments, the lowest first. The maker keeps it when the filaments change, so it asks the engine for `placeNew`: a filament that the order does not name gets its automatic place, and so does the background if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The converter clears its order when the filaments change, and does not ask for it.
+- A print order is a list of filaments, the lowest first. It can be older than the filaments in use, as one is matched with another colour or the crop changes. So the engine gives a filament that the order does not name its automatic place, and the background too if the filament at the bottom is no longer used. Otherwise the background could end up on top, which takes much more filament. The maker keeps the order when a filament is ticked or unticked, and the converter clears it.
 - A filament is the same if its name and colour are. Its id counts only with one of those, as every printer's list starts with the same ids.
 
 ## Opening an SVG
