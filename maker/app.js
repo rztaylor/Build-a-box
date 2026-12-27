@@ -2,8 +2,9 @@
 // worker, and saves the result. Whether a box can be made is decided in checks.js.
 // What the parts are is in parts.js, showing and listing them in preview.js, the
 // size of the printer's bed in bed.js, the plan of the inside in plan.js, the sizes
-// of a box measured by section in sectionsizes.js, drawing text in letters.js, and
-// keeping designs in library.js. Nothing leaves this computer.
+// of a box measured by section in sectionsizes.js, drawing text in letters.js, starting
+// from an item in itemform.js, and keeping designs in library.js. Nothing leaves this
+// computer.
 {
 const $ = id => document.getElementById(id);
 const BEDSIZE = 'box-maker-bed';
@@ -640,7 +641,16 @@ function starting(on) {
   $('lastNote').textContent = `${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm`;
   $('ask').focus({ preventScroll: true });
 }
-$('presets').onclick = async e => { const b = e.target.closest('[data-preset]'); if (b) { await ready; const p = PRESETS[b.dataset.preset]; library.openPreset({ name: p.name, set: { ...DEFAULTS, ...p.set } }); } };
+const begin = async (name, changes, notes) => { await ready; library.openPreset({ name, set: { ...DEFAULTS, ...changes }, notes }); };
+$('presets').onclick = e => { const b = e.target.closest('[data-preset]'); if (b) { const p = PRESETS[b.dataset.preset]; begin(p.name, p.set); } };
+makeItemForm({
+  at: { form: $('items'), list: $('itemList'), count: $('itemCount'), assumes: $('itemAssumes'), result: $('itemResult') },
+  describe: changes => {
+    const b = boxFrom({ ...DEFAULTS, ...changes }), n = boxParts.insideOf(b).sections.length;
+    return `This makes ${n === 1 ? 'one section' : `${n} sections`}, in a box of ${number(b.width)} × ${number(b.depth)} × ${number(b.height)} mm on the outside.`;
+  },
+  begin: (item, count) => begin(item.name, itemSettings(item, count), [itemNote(item)].filter(Boolean)),
+});
 $('again').onclick = () => { $('resume').hidden = $('carryOn').hidden = false; starting(true); };
 // What was said while the editor was hidden has not been read out. The line is
 // emptied and filled again a moment later, as only a change is read out. If it is no
@@ -674,7 +684,7 @@ const library = makeLibrary({
     return { design, canvases, own: Object.keys(canvases).some(key => !designs.isSample(key)), away };
   },
   inks: () => set.inks, place, tell, note, newKey, download: save,
-  placed: () => { starting(false); openTab('box', true); run(); },
+  placed: () => { const away = $('editor').hidden; starting(false); openTab('box', true); run(); if (away) sayAgain(); }, // or a note about it would not be read out
   listed: n => { $('sum-load').textContent = n === null ? 'Not available now' : n ? `${n} saved` : 'None saved yet'; },
 });
 // Puts a design on the page, in place of the one there. Filaments stay. A wall whose

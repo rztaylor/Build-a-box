@@ -336,6 +336,35 @@ function tests() {
       await page.waitForSelector('#why'); const text = await page.locator('#why').textContent(); match(text, /^The hole leaves less than 3 mm of floor on each side\. .*make the section at least 106 mm deep under Box dimensions, or take this one off\.$/); ok(!/give the box/.test(text)); ok(await disc() !== blue);
       await page.click('.picked [data-go]'); await page.locator('#sectionSizes input').last().fill('106'); await ready(page);
     },
+    'a box started from an item is one like any other': async ({ visit }) => {
+      let page = await visit(); const count = page => page.locator('#itemCount input'), go = page => page.click('#itemCount button'), item = (page, id, n) => page.check(`#itemList [value=${id}]`).then(() => count(page).fill(String(n)));
+      const text = (page, id) => page.textContent('#' + id), of = async (page, id, n) => { await item(page, id, n); await go(page); };
+      // By keyboard: the list, how many, and Enter.
+      ok(await page.isHidden('#itemCount')); same(await page.getByRole('radiogroup', { name: 'Start from what it will hold' }).getByRole('radio').count(), 6);
+      await page.focus('#itemList [value=cards]'); await page.keyboard.press('Space'); await page.keyboard.press('ArrowDown'); match(await text(page, 'itemAssumes'), /66 × 91 mm/); await page.keyboard.press('ArrowUp'); match(await text(page, 'itemAssumes'), /63\.5 × 89 mm/); same(await page.locator('#itemList :checked').inputValue(), 'cards');
+      await page.keyboard.press('Tab'); same(await page.getByLabel('How many decks, from 1 to 6').inputValue(), '2'); await page.keyboard.type('4'); match(await text(page, 'itemResult'), /4 sections, in a box of 143 × 194 × 24 mm/);
+      // A number that will not do is refused once it is meant, and not while it is typed.
+      await count(page).fill('12'); ok(!await page.locator('#whyItem').count()); ok(await page.isHidden('#itemResult')); await page.keyboard.press('Enter'); same([await text(page, 'whyItem'), await count(page).getAttribute('aria-describedby'), await page.isVisible('#start')], ['Choose a whole number from 1 to 6.', 'whyItem', true]);
+      for (const wrong of ['', '2.5', '0']) { await count(page).fill(wrong); ok(await page.isVisible('#whyItem'), wrong); } await count(page).fill('4'); ok(!await page.locator('#whyItem').count()); same(await count(page).getAttribute('aria-invalid'), null);
+      await page.keyboard.press('Enter'); await isNamed(page, 'Playing cards'); const cards = await parts(page), { set: made } = await last(page); same([made.sizeBy, made.columnWidths, made.rowDepths, made.height, made.floorHoles.length, made.cutouts], ['section', [66.5, 66.5], [92, 92], 20, 4, ['front0', 'front1', 'y0,0', 'y1,0']]); same(await said(page), '');
+      // The plan writes the size of a section clear of the hole in it.
+      const written = () => page.locator('.plan button.cut:not(.edge)').evaluateAll(all => all.map(b => { const [text, disc, all] = [...b.children, b].map(e => e.getBoundingClientRect()); return !text.height ? 'nowhere' : text.top >= disc.bottom && text.bottom <= all.bottom ? 'below' : text.left >= disc.right && text.right <= all.right ? 'beside' : 'over it'; }));
+      await tab(page, 'inside'); same(await written(), ['below', 'below', 'below', 'below']);
+      await page.click('#again'); await of(page, 'index', 2); await isNamed(page, 'Index cards'); await page.locator('#sectionSizes input').first().fill('150'); await page.locator('#sectionSizes input').nth(1).fill('20'); // a low, wide section
+      await tab(page, 'inside'); await page.click('[data-id="s0,0"]'); await page.check('[data-have=floorHoles] input'); await set(page, 'floorHoleWidth', 14); await ready(page); same(await written(), ['beside']);
+      // The reason moves nothing, so a click that leaves the field gets where it was meant to.
+      await page.click('#again'); await item(page, 'cards', 12); const { x, y } = await page.locator('#presets button').last().boundingBox(); await page.mouse.click(x + 40, y + 2); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box');
+      // Leaving it as it is asks nothing. Once it is changed, it does, and the choice on the start screen is still there.
+      await page.click('#again'); await page.evaluate(() => { window.told = 0; new MutationObserver(all => { if (all.some(m => m.addedNodes.length)) window.told++; }).observe(document.querySelector('#told'), { childList: true }); });
+      await of(page, 'pens', 24); await isNamed(page, 'Pens and pencils'); await page.waitForFunction(() => window.told === 2); await ready(page); match(await said(page), /a lid would not close over them.* usable height at least 191 mm/); // put there again once it is in sight, or it would not be read out
+      await tab(page, 'lid'); ok(await page.isVisible('#told'));
+      await tab(page, 'box'); await set(page, 'height', 90); const pens = await parts(page); await page.click('#again'); same(await count(page).inputValue(), '24'); await of(page, 'cards', 4); match(await question(page), /“Pens and pencils”/); await answer(page, 'Cancel'); ok(await page.isVisible('#start'));
+      await go(page); await answer(page, 'Open without saving'); await isNamed(page, 'Playing cards'); same(await parts(page), cards); same(await said(page), '');
+      await openRow(page, 'The box before this one (Pens and pencils)'); await isNamed(page, 'Pens and pencils'); same(await parts(page), pens);
+      // It is saved and comes back like any other, with a lid too.
+      await leave(page, 'plain'); await answer(page, 'Open without saving'); await isNamed(page, 'Plain box'); await page.click('#again'); await of(page, 'small', 7); await isNamed(page, 'Small loose items'); await tab(page, 'lid'); await page.check('#lid'); const small = await parts(page); same(Object.keys(small).length, 3);
+      await save(page, 'Screws'); await saved(page, 'Screws'); await page.close(); page = await visit(); await page.click('#carryOn'); same(await parts(page), small); await leave(page, 'plain'); await isNamed(page, 'Plain box'); await openRow(page, 'Screws'); await isNamed(page, 'Screws'); same(await parts(page), small);
+    },
     'the last box keeps its pictures, and so does the one before it': async ({ visit }) => {
       let page = await visit();
       await decorate(page); const files = await parts(page);

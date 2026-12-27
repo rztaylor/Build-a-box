@@ -104,7 +104,22 @@ function makePlan({ at, more, layOut, number, haves, changed }) {
       b.style.setProperty('--open', `${100 * t.open}%`); b.classList.toggle('cut', t.open > 0);
       b.classList.toggle('bad', t.bad); b.setAttribute('aria-label', t.name); b.setAttribute('aria-pressed', t.id === picked?.id); b.tabIndex = t.id === here ? 0 : -1;
     }
+    writeSizes();
   }
+  // The size of a section with a hole is written inside the disc if it fits there, or else
+  // below or beside it, whichever has more room. If that is still too little, it covers
+  // as little of the disc as it can, on the background of the section.
+  function writeSizes() {
+    const GAP = 3;
+    const moves = shown.filter(t => !t.along).map(t => {
+      const b = button(t.id), text = b.firstChild, [w, h, wide, high] = [b.clientWidth, b.clientHeight, text.offsetWidth, text.offsetHeight], disc = t.open * w, below = (h - disc) / 2 - high, beside = (w - disc) / 2 - wide;
+      if (!disc || Math.hypot(wide, high) < disc) return [text, '', ''];
+      const to = below >= GAP || below >= beside ? [0, Math.min((disc + high) / 2 + GAP, (h - high) / 2)] : [Math.min((disc + wide) / 2 + GAP, (w - wide) / 2), 0];
+      return [text, to.map(v => `${v}px`).join(' '), 'inherit'];
+    });
+    for (const [text, translate, background] of moves) Object.assign(text.style, { translate, background });
+  }
+  new ResizeObserver(writeSizes).observe(drawing); // also when it comes into sight
   // One too small to have its size written on it says what it is when it is pointed at.
   drawing.onpointerover = e => { const b = e.target.closest('[data-id]'); if (b) b.title = b.innerText.trim() ? '' : b.getAttribute('aria-label'); };
   // The nearest one that way, before all others one that lies straight ahead. A wall has no

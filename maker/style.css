@@ -10,6 +10,10 @@ h1,h2,h3{margin:0;line-height:1.15;font-weight:800}h1{font-size:34px;letter-spac
 #presets button{width:100%;height:100%;display:grid;grid-template-rows:auto auto 1fr;gap:2px;justify-content:stretch;align-content:start;text-align:left;padding:0 0 14px;border:0;border-radius:8px;background:var(--wall);overflow:hidden}
 #presets img{width:100%;height:auto;aspect-ratio:8/5;display:block;object-fit:cover;transition:transform .2s}#presets button:hover img{transform:scale(1.04)}
 #presets b,#presets span{padding:0 16px;align-self:start}#presets b{font-size:19px;font-weight:800}#presets span{font-weight:400;font-size:15px;color:var(--soft)}
+/* The items to begin from. Each is a radio button that looks like the other buttons */
+#items{display:grid;gap:12px}.kinds{display:flex;flex-wrap:wrap;gap:8px}.kinds label:has(:checked){background:var(--ink);color:var(--bg)}#items .row{grid-template-columns:auto 90px}#items .bar{gap:14px}#items p{max-width:110ch}#items p:empty,.answer:has(:empty){position:absolute} /* which takes no room, and is still there to be read out once it is filled */
+.answer{display:grid;min-height:42px}.answer>*{grid-area:1/1;align-self:start} /* as high as the reason that may take its place */
+@media(forced-colors:active){.kinds label:has(:checked){forced-color-adjust:none;background:Highlight;border-color:Highlight;color:HighlightText}}
 /* The editor: a list of sections, the settings of one, and the preview */
 #editor{display:grid;grid-template-columns:232px 384px minmax(0,1fr);height:100vh}
 .nav{background:var(--wall);display:flex;flex-direction:column;gap:14px;padding:16px 0 14px 14px;overflow-y:auto}#again{margin-right:14px}
@@ -44,7 +48,7 @@ h1,h2,h3{margin:0;line-height:1.15;font-weight:800}h1{font-size:34px;letter-spac
 .plan .front>span{margin-top:0}.plan .back>span{margin-bottom:0}.plan .left>span{margin-right:0}.plan .right>span{margin-left:0}
 .plan .edge:hover>span{background:color-mix(in srgb,var(--blue) 60%,var(--soft))}.plan .edge[aria-pressed=true]>span{background:var(--blue);outline:2px solid var(--blue)}.plan .edge.bad>span{background:var(--bad)} .plan .edge.bad[aria-pressed=true]>span::after{content:'';position:absolute;inset:0;outline:2px solid var(--blue)} /* also when it is picked, which its outline shows, drawn once more above the gap */
 .plan .edge i{display:none;position:absolute;inset:0;margin:auto;background:var(--bg)}.plan .cut i{display:block}.plan .edge[aria-pressed=true] i{background:color-mix(in srgb,var(--blue) 25%,var(--bg))}.plan .edge.bad i{background:color-mix(in srgb,var(--bad) 35%,var(--bg))}.plan .x i{width:var(--open);height:calc(100% + 4px);top:-2px}.plan .y i{height:var(--open);width:calc(100% + 4px);left:-2px} /* a cutout is a gap in it */
-.plan button>i{display:none;position:absolute;top:50%;left:50%;translate:-50% -50%;width:var(--open);aspect-ratio:1;border-radius:50%;border:1px solid;background:color-mix(in srgb,var(--soft) 45%,var(--bg))}.plan .bad>i{background:var(--bg)}.plan button[aria-pressed=true]>i{background:color-mix(in srgb,var(--blue) 55%,var(--ink))}.plan .bad[aria-pressed=true]>i{background:var(--bad)} /* a hole in the floor, behind the size */
+.plan button>i{display:none;position:absolute;top:50%;left:50%;translate:-50% -50%;width:var(--open);aspect-ratio:1;border-radius:50%;border:1px solid;background:color-mix(in srgb,var(--soft) 45%,var(--bg))}.plan .bad>i{background:var(--bg)}.plan button[aria-pressed=true]>i{background:color-mix(in srgb,var(--blue) 55%,var(--ink))}.plan .bad[aria-pressed=true]>i{background:var(--bad)} /* a hole in the floor. writeSizes in plan.js keeps the size clear of it */
 @container (min-width:44px) and (min-height:36px){.plan button>span{display:block}}@container (min-width:88px) and (min-height:18px){.plan button>span{display:block}}
 .sizes>div{display:flex;gap:6px}.sizes label{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:center}.sizes div:has(button:not([hidden])) label{grid-template-columns:minmax(0,1fr) 82px} /* less the button, so that the field starts where it did */
 .merges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.merges span{grid-column:1/-1}.merges button{padding:6px 4px;font-size:15px}#planMore .bar{justify-content:flex-start}#planMore .bar:not(:has(button:not([hidden]))){display:none}
@@ -64,10 +68,10 @@ dialog{width:min(540px,calc(100% - 32px));padding:24px;border:0;border-radius:8p
 section{display:grid;gap:12px}:where([data-slot]:not([class])){display:contents}
 .drop{border:2px dashed var(--soft);border-radius:6px;padding:18px;text-align:center;display:grid;gap:8px;justify-items:center}
 body.over .drop{border-color:var(--blue);background:var(--wall)}
-button,.file{font:inherit;font-weight:700;min-height:44px;padding:9px 16px;border:2px solid var(--ink);border-radius:5px;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button,.file,.kinds label{font:inherit;font-weight:700;min-height:44px;padding:9px 16px;border:2px solid var(--ink);border-radius:5px;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 button.main{background:var(--blue);border-color:var(--blue);color:var(--on)}button:disabled,[aria-disabled=true]{opacity:.45;cursor:default}
 button.plain{min-width:44px;justify-content:center;padding:6px 10px;border-color:var(--rule)}
-.file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within,:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.file input,.kinds input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within,.kinds label:has(:focus-visible),:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 label.row{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:center}
 label.row:has(#fit,#lidPull,#sizeBy){grid-template-columns:auto minmax(0,1fr)}
 input[type=number],input[type=text],select,textarea{font:inherit;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--soft);border-radius:5px;background:var(--bg);color:inherit}
@@ -113,4 +117,4 @@ details{border-top:1px solid var(--rule);padding-top:12px}summary{cursor:pointer
   #parts{display:none;position:absolute;top:100%;left:0;right:0;margin:0;padding:8px;max-height:50vh;border-block:1px solid var(--rule);box-shadow:0 8px 16px #0004}#parts.open{display:grid}
   #parts [data-get]{min-height:44px}
 }
-@media(max-width:560px){h1{font-size:28px}#presets{grid-template-columns:1fr 1fr;gap:12px}#presets b,#presets span{padding:0 10px}#presets b{font-size:16px}#presets span{font-size:14px}}
+@media(max-width:560px){h1{font-size:28px}.kinds{display:grid;grid-template-columns:1fr 1fr}.kinds label{padding:8px 10px;font-size:15px;line-height:1.2;text-align:center}#presets{grid-template-columns:1fr 1fr;gap:12px}#presets b,#presets span{padding:0 10px}#presets b{font-size:16px}#presets span{font-size:14px}}

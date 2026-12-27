@@ -4,9 +4,10 @@
 // check-lids.mjs, of the finger cutouts, in check-cutouts.mjs, of the holes in the floor,
 // in check-holes.mjs, of how an inside is divided, in check-layout.mjs, of the three ways
 // to measure a box, in check-sizes.mjs, of the rules that say whether a box can be made,
-// in check-rules.mjs, of the format of saved designs, in check-designs.mjs, and of the
-// files of the picture gallery, in gallery.mjs. Run it with `node scripts/check.mjs` after
-// any change. It needs Node and nothing else.
+// in check-rules.mjs, of the boxes that start from an item, in check-items.mjs, of the
+// format of saved designs, in check-designs.mjs, and of the files of the picture gallery,
+// in gallery.mjs. Run it with `node scripts/check.mjs` after any change. It needs Node and
+// nothing else.
 //
 // The samples are spread over threads by check-threads.mjs, and each of those runs this
 // file as far as the call of shareOut. `--threads=1` does everything in one.
@@ -26,6 +27,7 @@ import { checkLayout } from './check-layout.mjs';
 import { checkSizes } from './check-sizes.mjs';
 import { checkCutouts } from './check-cutouts.mjs';
 import { checkHoles, wrongHoles } from './check-holes.mjs';
+import { checkItems, countsOf } from './check-items.mjs';
 import { shareOut } from './check-threads.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -49,7 +51,7 @@ if (isMainThread) {
 
 // ---------- the geometry ----------
 const text = file => readFileSync(ROOT + file, 'utf8');
-const { engine, patterns, boxParts, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
+const { engine, patterns, boxParts, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections, measuring } = new Function(`${text('shared/engine.js')}
 ${text('shared/picturefile.js')}
 ${text('maker/patterns.js')}
 ${text('maker/box.js')}
@@ -57,12 +59,13 @@ ${text('maker/settings.js')}
 ${text('maker/sections.js')}
 ${text('maker/checks.js')}
 ${text('maker/presets.js')}
+${text('maker/items.js')}
 ${text('maker/parts.js')}
 ${text('maker/bed.js')}
 ${text('maker/designs.js')}
   const engine = makeEngine(), patterns = makePatterns();
   const defaults = { ...Object.fromEntries(SETTINGS.map(s => [s.name, s.initial])), ...OTHER };
-  return { engine, patterns, defaults, SETTINGS, PRESETS, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
+  return { engine, patterns, defaults, SETTINGS, OTHER, PRESETS, ITEMS, itemSettings, itemNote, boxFrom, limitsOf, conversionOf, LETTER, BEHIND, makeChecks, describeParts, partsToDraw, printedSize, viewsOf, viewFor, fitOnBed, wordsForFit, soundBed, makeDesigns, DESIGN_VERSION, MOST_SIDE, sections: { withSize, withMerge, withoutMerge, grown, soundSizes, soundMerges, withId, edgeName, soundEdges, sectionName, soundSections }, measuring: { measured, remeasured, relined, resized, joined, parted }, boxParts: makeBoxParts(engine.solid, patterns) };`)();
 
 // A bitmap in the form the engine reads: bottom row first, `mm` to a pixel.
 function bitmap(width, height, mm, at) {
@@ -115,6 +118,8 @@ const SIDED = { front: 'plate', right: 'ribs', back: 'ribs', left: 'ribs' }, gri
 const styles = ['plain', 'ribs', 'plate', ...Object.keys(patterns.list)];
 const samples = [
   ...PRESETS.map(p => { const b = boxFrom({ ...defaults, ...p.set }); return [`ready-made: ${p.name}`, { ...b, letters: b.text && letters }]; }),
+  // Every number of every item, but for those that give the same box as a smaller number.
+  ...ITEMS.flatMap(item => { const seen = new Set(); return countsOf(item).flatMap(n => { const set = itemSettings(item, n), key = JSON.stringify(set); return seen.has(key) ? [] : (seen.add(key), [[`from an item: ${item.name}, ${n} ${item.many}`, boxFrom({ ...defaults, ...set })]]); }); }),
   ...styles.flatMap(style => [0, 3].map(lid => [`${style} walls, ${lid ? 'lid' : 'no lid'}`, { walls: every(style), lid }])),
   ...[0, 3].flatMap(lid => {
     const end = lid ? ', lid' : ', no lid';
@@ -298,6 +303,7 @@ report('finger cutouts', [], checkCutouts({ ...boxParts, boxOf: changes => ({ ..
 report('holes in the floor', [], checkHoles({ ...boxParts, boxOf: changes => ({ ...PLAIN, ...changes }), grid }));
 report('how the inside is divided', [], checkLayout({ ...boxParts, ...sections, boxFrom, defaults }));
 report('the three ways to measure a box', [], checkSizes({ ...boxParts, ...measuring, ...makeChecks(boxParts), boxFrom, limitsOf, SETTINGS, PRESETS, defaults }));
+report('the boxes that start from an item', [], checkItems({ ...boxParts, ...makeChecks(boxParts), ...measuring, ITEMS, itemSettings, itemNote, boxFrom, designs: makeDesigns({ sides: boxParts.sides, styles, fonts: [] }), SETTINGS, OTHER, defaults }));
 report('the rules for what can be made', [], checkRules({ ...makeChecks(boxParts), ...measuring, limitsOf, boxFrom, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 report('the format of saved designs', [], checkDesigns({ makeDesigns, DESIGN_VERSION, MOST_SIDE, SETTINGS, PRESETS, defaults, sides: boxParts.sides, styles }));
 // Filaments chosen by hand stay with their colour of the picture, whatever the order of

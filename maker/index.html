@@ -9,8 +9,16 @@
 </head>
 <body>
 <main id="start">
-  <div class="intro"><h1 id="ask" tabindex="-1">What would you like to make?</h1><p>Pick the closest box. You can change everything afterwards.</p></div>
+  <div class="intro"><h1 id="ask" tabindex="-1">What would you like to make?</h1><p>Choose what it will hold, or pick the closest box. You can change everything afterwards.</p></div>
   <div class="bar" id="resume" hidden><button class="main" id="carryOn">Carry on with your last box</button><span class="small" id="lastNote"></span></div>
+  <form id="items" autocomplete="off" novalidate aria-labelledby="itemsTitle">
+    <h2 id="itemsTitle">Start from what it will hold</h2>
+    <div class="kinds" id="itemList" role="radiogroup" aria-labelledby="itemsTitle"></div>
+    <div class="bar" id="itemCount" hidden></div>
+    <p class="small" id="itemAssumes" role="status"></p>
+    <div class="answer"><p class="small" id="itemResult" role="status"></p></div>
+  </form>
+  <h2>Or from a ready-made box</h2>
   <ul id="presets"></ul>
   <div class="bar"><button id="startLoad">Open a saved design</button></div>
 </main>
@@ -212,6 +220,8 @@
 <script src="sections.js"></script>
 <script src="checks.js"></script>
 <script src="presets.js"></script>
+<script src="items.js"></script>
+<script src="itemform.js"></script>
 <script src="parts.js"></script>
 <script src="bed.js"></script>
 <script src="preview.js"></script>

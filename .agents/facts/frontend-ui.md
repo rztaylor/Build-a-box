@@ -9,7 +9,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 
 ## Structure of the maker's page
 
-- It opens on a start screen of ready-made boxes, with "Carry on with your last box" when there is one. Picking a box opens the editor on Box dimensions.
+- It opens on a start screen with "Carry on with your last box" when there is one, then the items to start from, then the ready-made boxes. Either way the editor opens on Box dimensions.
 - The editor has three parts, left to right: the list of sections, the settings of the chosen section, and the 3D preview.
 - The sections are Box dimensions, Inside, Lid, Outer walls, Faceplates (only when a wall has one) and Print and download. Under "Settings" are Filaments, Load design and Save design. Each shows a short summary of its state.
 - Rarely changed settings are folded under "Fine-tune" in their own section.
@@ -61,7 +61,7 @@ No framework or component library. Each page has its own CSS. The picture galler
 - It is drawn to scale from above, with the front at the bottom. Nothing in it is less than 24 pixels wide or high to press. A wall or divider looks thinner than that: its button takes some of the room of the sections beside it, and an outside wall's lies outside the drawing. If that takes more room than there is, it scrolls inside its own frame.
 - What can be switched on for a wall, divider or section is the list `haves` that `app.js` gives to `makePlan`: a label, the setting with the ids of those that have it, and why some cannot. A new one needs an entry there and its settings below the plan. Its switch is refused with the reason, but one that is on can always be switched off.
 - A cutout shows as a gap in the wall, as wide as it is.
-- A hole in the floor shows as a disc with a thin ring in its section, as wide as it is, behind the size. The ring has the colour of the text, so that it stands out in every state.
+- A hole in the floor shows as a disc with a thin ring in its section, as wide as it is. The size goes inside the disc if it fits, or else below or beside it, so that it never runs over the edge where there is room. The ring has the colour of the text, so that it stands out in every state.
 - Settings that all cutouts share are under the plan, and show once there is one. So are those of all holes. The note there says how many are left out for now.
 - A size that is set is bold. An empty field is automatic: the automatic columns or rows share what is left. In a box measured by section every size is set, under Box dimensions, so the plan has no fields for them and no Make all equal.
 - Merging makes the smallest rectangle with both sections, and takes any section it would cut in whole.
@@ -93,6 +93,16 @@ No framework or component library. Each page has its own CSS. The picture galler
 - The pull of the lid is a plain list, so none is greyed out. One that needs a thicker lid is refused with the reason beside it.
 - Nothing already chosen is changed. If the height is lowered under a style or a lid, that stays, and the reason goes beside the height. A lid that is on can always be taken off.
 - The least heights, with the starting settings: 12 mm for plain walls, ribs and a lid, 20.4 mm for patterns (23.4 mm in front, under a lid) and 34.6 mm for faceplates. They follow from the rules and change with the floor, lid, frame, gap and pattern.
+
+## Starting from an item
+
+- The items are in `maker/items.js`. Choosing one shows how many, what is assumed of it with the room it gets, the size of the box that comes of it, and one button. Until then there is only the list.
+- It gives ordinary settings, measured by section, and opens like a ready-made box. Nothing remembers the item, so nothing is locked.
+- What is assumed is said before the box is made, with every size in mm, as things differ by maker. If you change a size of an item, change its words too: the check compares them.
+- An item sets its sections, height, cutouts and holes, and plain walls, as a faceplate goes with neither a cutout nor a low box. Everything else starts as usual.
+- Cutouts are only in the front wall and in dividers, so that a lid can be added. If an item stands out of its box, a lid can still be chosen but would not close, which the page cannot know from the settings. So a note above the settings gives the usable height it must have for one.
+- A number that will not do is refused when the field is left or the box is asked for, not while it is typed. The reason takes the place of the size of the box, so that nothing moves from under the mouse.
+- To add an item: add it to `ITEMS`, and its sizes, worked out by hand, to `scripts/check-items.mjs`. Think of how it goes in and comes out, whether the box stands, and a bed of 220 mm.
 
 ## Ready-made boxes and saved designs
 

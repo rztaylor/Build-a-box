@@ -2,6 +2,19 @@
 
 Durable product and architecture decisions, newest first. Each says what was decided and why.
 
+## 2026-12-27: An item is data that gives ordinary settings
+
+A box can be started from an item and how many there are. That gives settings, measured by section, and nothing remembers the item. A design that did would have to say what happens to it once a size is changed.
+
+- Sizes are the usual ones: poker cards of 63.5 × 89 mm, sleeves of 66 × 91 mm, notes of 76 × 76 mm, index cards of 5 × 3 inches. How thick they are differs by maker, so those are rounded up a little, and said with “about”. Your own sizes are not asked for: the fields for the sections are one step further.
+- Decks lie flat, each in its own section, with a hole in the floor, which lifts a loose deck as a whole. A row behind is reached by that hole, as there is no room for a finger between two decks. The cutouts in the dividers are for when the deck in front is out.
+- Sticky notes are peeled from their front edge, so there is never a row behind. More pads make two higher piles.
+- Index cards and pens stick out of the top, which is how they are taken out, so they need no aid. A lid would not close over them, and the page says what height would do.
+- Pens have at least two by two sections, as a narrower box would fall over with long pens in it. The height is more than half a new pencil, so none tips out.
+- Small items have no aid, as they would fall out through it. If the sections do not fill the box, some are merged with their neighbour, so there are as many as there are kinds.
+- No box is wider or deeper than 220 mm, a common bed, which sets the most of each item.
+- Walls and floor are as thick as in any new box, and there is no lid. Both are a matter of taste, not of the item.
+
 ## 2026-12-27: A hole in the floor belongs to a section, and all holes share one diameter
 
 A hole is chosen and kept as a finger cutout is: by picking its section in the plan, by the id of that section, in the middle of it, and with one size for all.

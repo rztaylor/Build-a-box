@@ -33,7 +33,8 @@
 //               It does not make a saved box unsaved, but the saved design is then not
 //               replaced without asking. Call keep after it, and say what was changed
 //   refresh     reads the list of designs again
-//   openPreset  opens a ready-made box, given its name and all its settings
+//   openPreset  opens a ready-made box, or one that starts from an item, given its name and
+//               all its settings, with `notes`, a list of things to know about it, if any
 function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, place, placed, listed, tell, note, newKey, download }) {
   // What was last saved or opened: its signature, and which design on the shelf it is.
   // No signature means that the box on the page is kept nowhere. `known.less` means that
@@ -204,7 +205,7 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
   // pictures are on the shelf by their keys. Or it gives an error.
   const MOST_FILE = 4e8; // more than four of the biggest pictures take
   let opening = false;
-  async function open(find, { quiet } = {}) {
+  async function open(find, told) { // told: what to say of it instead of what came up in reading it
     if (opening) return;
     opening = true; at.loadNote.textContent = '';
     try {
@@ -214,11 +215,11 @@ function makeLibrary({ at, designs, shelf, pictures, LAST, BEFORE, now, inks, pl
       if (!await mayLeave()) return;
       place(design, canvases);
       signature = loose ? null : designs.signature(now().design); known = id ? { id, stamp, less } : null; filed = false;
-      at.savedNote.textContent = ''; introduce(quiet ? [] : notes);
+      at.savedNote.textContent = ''; introduce(told || notes);
       keep(); refresh(true); placed();
     } catch (error) { at.loadNote.textContent = 'That design could not be opened.'; console.error(error); } finally { opening = false; }
   }
-  const openPreset = ({ name, set }) => open(async () => ({ given: { version: 1, name, set } }), { quiet: true });
+  const openPreset = ({ name, set, notes = [] }) => open(async () => ({ given: { version: 1, name, set } }), notes);
   const openRow = row => open(async () => {
     const refused = why => ({ error: `${unreadable(why)}, so nothing was opened. Nothing was deleted either. Close this page and open it again.` });
     if (row.old || row.before) {
